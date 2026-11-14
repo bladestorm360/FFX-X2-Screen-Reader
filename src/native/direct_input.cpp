@@ -63,7 +63,9 @@ void deviceData(Event& e) {
         const bool control=((nextHeld[DIK_LCONTROL] | nextHeld[DIK_RCONTROL]) & 0x80) != 0;
         const bool systemModifier=((nextHeld[DIK_LMENU] | nextHeld[DIK_RMENU] | nextHeld[DIK_LWIN] | nextHeld[DIK_RWIN]) & 0x80) != 0;
         if (down && !wasDown) nextSwallowed[scan]=peek?capturesKey(virtualKey(scan),shift,control,systemModifier):consumeKey(virtualKey(scan),shift,control,systemModifier);
-        if(inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive())) nextSwallowed[scan]=true;
+        // A modal owns new presses only. A release is suppressed only when its
+        // press was; one the game saw pressed must reach it or the key sticks.
+        if(down && (inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive()))) nextSwallowed[scan]=true;
         const bool suppress=nextSwallowed[scan];
         if(!down) nextSwallowed[scan]=false;
         if(!suppress) {

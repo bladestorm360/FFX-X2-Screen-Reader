@@ -74,12 +74,18 @@ void received(Event& e) {
     const bool control=(GetKeyState(VK_CONTROL)&0x8000)!=0;
     const bool systemModifier=vk=='L' && (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
         (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
+    // Only a fresh press decides who owns a key. A repeat or release keeps the
+    // owner of the original press, so a release whose press reached the game
+    // reaches it too, even after a menu has opened while the key was held.
     bool captured=swallowedMessages[vk];
     if(down && !repeat) captured=keyboard?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
     // Retain the original L press owner across modifier changes. Modals still
-    // take all keyboard input, including keys already held when they opened.
-    else if(!captured) captured=vk=='L'?modMenuActive():capturesKey(vk,shift,control);
+    // take a held L, including its release.
+    else if(!captured && vk=='L') captured=modMenuActive();
     swallowedMessages[vk]=down && captured;
+    // A menu that opened mid-hold still eats repeats of a game-owned key, but
+    // does not take ownership of it.
+    if(repeat && !captured && vk!='L') captured=capturesKey(vk,shift,control);
     if(captured) {
         message.message=WM_NULL; write<MSG>(e.args[0],message);
     }
