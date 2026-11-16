@@ -9,6 +9,7 @@
 #include "settings.hpp"
 #include "utilities.hpp"
 #include "auto_walk.hpp"
+#include "mod_state.hpp"
 
 namespace ffx {
 namespace {
@@ -16,6 +17,7 @@ std::atomic<uintptr_t> keyboard{0};
 std::array<uint8_t, 256> held{};
 enum class KeyOwner : uint8_t {Game,DrainedGame,Mod};
 std::array<KeyOwner,256> owners{};
+bool seedState=false,seedData=false;
 uintptr_t activeKeyboard=0;
 bool japaneseScanCodes=false;
 void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);}
@@ -39,6 +41,7 @@ unsigned virtualKey(unsigned dik) {
     return MapVirtualKeyW(scan & 0x80 ? 0xe000 | (scan & 0x7f) : scan, MAPVK_VSC_TO_VK_EX);
 }
 void deviceState(Event& e) {
+    if(!modEnabled.load()) {clearKeyboardHistory();return;}
     if((controllerOwned() || inputDialogActive()) && e.before[31]==2 && e.args[1]<=sizeof(DIJOYSTATE2)) {
         uint8_t neutral[sizeof(DIJOYSTATE2)]{};
         if(e.args[1]>=sizeof(DIJOYSTATE)) for(unsigned i=0;i<4;++i) reinterpret_cast<DIJOYSTATE*>(neutral)->rgdwPOV[i]=0xffffffff;
@@ -49,6 +52,7 @@ void deviceState(Event& e) {
     if(FAILED(static_cast<HRESULT>(e.result))) {clearKeyboardHistory();return;}
     std::array<uint8_t, 256> keys{};
     if (!copy(e.args[2], keys.data(), keys.size())) return;
+    if(seedState) {held=keys;owners.fill(KeyOwner::Game);seedState=false;}
     const bool shift = (keys[DIK_LSHIFT] | keys[DIK_RSHIFT]) & 0x80;
     const bool control = (keys[DIK_LCONTROL] | keys[DIK_RCONTROL]) & 0x80;
     const bool systemModifier=(keys[DIK_LMENU] | keys[DIK_RMENU] | keys[DIK_LWIN] | keys[DIK_RWIN]) & 0x80;
@@ -67,6 +71,7 @@ void deviceState(Event& e) {
     for(unsigned scan=0;scan<keys.size();++scan) if(keys[scan]!=held[scan]) write<uint8_t>(e.args[2]+scan,keys[scan]);
 }
 void deviceData(Event& e) {
+    if(!modEnabled.load()) {clearKeyboardHistory();return;}
     if((controllerOwned() || inputDialogActive()) && e.before[31]==2) { write<unsigned>(e.args[3],0); e.result=DI_OK; e.overrideResult=true; return; }
     if (e.args[0] != keyboard || FAILED(static_cast<HRESULT>(e.result))) return;
     const unsigned count = read<unsigned>(e.args[3]);
@@ -88,7 +93,7 @@ void deviceData(Event& e) {
         auto& owner=nextOwners[scan];
         if(down && !wasDown) {
             const auto vk=virtualKey(scan);
-            const bool captured=peek?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
+            const bool captured=!seedData && (peek?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier));
             owner=captured || modal?KeyOwner::Mod:KeyOwner::Game;
         }
         if(down && modal && owner==KeyOwner::Game) owner=KeyOwner::DrainedGame;
@@ -101,7 +106,7 @@ void deviceData(Event& e) {
             }
         }
     }
-    if(!peek) {held=nextHeld;owners=nextOwners;}
+    if(!peek) {held=nextHeld;owners=nextOwners;seedData=false;}
     write<unsigned>(e.args[3],kept);
 }
 // Windows SDK IDirectInputDevice8 has exactly32 methods. Each template
@@ -118,6 +123,7 @@ unsigned usedTables=0;
 template<size_t I> ULONG WINAPI releaseAdapter(void* object) {
     using Function=ULONG(WINAPI*)(void*);
     const auto result=reinterpret_cast<Function>(tables[I].original[2])(object);
+    if(!modEnabled.load()) return result;
     const auto error=GetLastError();
     if(!result) {
         auto token=reinterpret_cast<uintptr_t>(object);
@@ -131,6 +137,7 @@ template<size_t I> ULONG WINAPI releaseAdapter(void* object) {
 template<size_t I> HRESULT WINAPI stateAdapter(void* object,DWORD size,void* buffer) {
     using Function=HRESULT(WINAPI*)(void*,DWORD,void*);
     const auto result=reinterpret_cast<Function>(tables[I].original[9])(object,size,buffer);
+    if(!modEnabled.load()) return result;
     const auto error=GetLastError();HRESULT filtered=result;
     NativeReaderAccess access;
     if(access) {
@@ -145,6 +152,7 @@ template<size_t I> HRESULT WINAPI stateAdapter(void* object,DWORD size,void* buf
 template<size_t I> HRESULT WINAPI dataAdapter(void* object,DWORD stride,void* buffer,DWORD* count,DWORD flags) {
     using Function=HRESULT(WINAPI*)(void*,DWORD,void*,DWORD*,DWORD);
     const auto result=reinterpret_cast<Function>(tables[I].original[10])(object,stride,buffer,count,flags);
+    if(!modEnabled.load()) return result;
     const auto error=GetLastError();HRESULT filtered=result;
     NativeReaderAccess access;
     if(access) {
@@ -200,6 +208,7 @@ void installDirectInputKeyboard() {
     japaneseScanCodes=GetKeyboardType(0)==7;
     hook(0x22d770,keyboardUpdating,nullptr);hook(0x22db80,padUpdating,nullptr);
 }
+void resetDirectInput() {clearKeyboardHistory();seedState=seedData=true;}
 #ifdef FFX_READER_TEST
 void directInputKeyboardTypeForTest(int type) {japaneseScanCodes=type==7;}
 void directInputStateForTest(Event& e,bool pad) {e.before[31]=pad?2:1;deviceState(e);}
