@@ -6,6 +6,11 @@
 #include <limits>
 #include <queue>
 namespace ffx {
+// Talk reach lost on a named socket face; see interactionEndpoint. A narrow
+// band outside a pedestal keep-out (Kilika: 5.5 to 5.8) keeps half its width.
+template<class Zone> double faceReachMargin(const Zone& zone) {
+    return zone.obstacleRadius>0?std::clamp((zone.range-zone.obstacleRadius-.5)/2,0.0,1.0):1.0;
+}
 namespace {
 std::vector<Point> crossWaterRoute(const Mesh&,Point,const InteractionZone&,bool);
 Point onSegment(Point a,Point b,Point p) {
@@ -60,14 +65,23 @@ Point onFloor(const Triangle& t,Point p) {
     }
     return best;
 }
+double talkInset(const InteractionShape& zone) {
+    return zone.preciseTalk?std::min(1.0,zone.range*.5):0;
+}
 bool insideShape(const InteractionShape& zone,Point p,bool target=true,bool horizontal=false) {
     if(!zone.valid) return false;
     const auto closest=onShape(zone,p);
+    // Djose wall controls are boxes. The expanded corner is selectable in
+    // the model but a confirm there missed in play. Aim inside the circle
+    // inscribed in the copied box, independent of its rotation or approach.
+    if(target && zone.preciseTalk && zone.shape==3 &&
+        distanceXZ(zone.center,p)>=std::min(zone.width,zone.depth)) return false;
     if(!horizontal && zone.height>0 && std::abs(p.y-closest.y)>=zone.height) return false;
     if(zone.shape==1 && (zone.height==0 || zone.range<=0)) return false;
     const double planar=distanceXZ(closest,p);
     const double distance=zone.shape==1 && zone.height<0 && !horizontal?std::hypot(planar,p.y-closest.y):planar;
-    return zone.range>0?distance<std::max(0.0,zone.range-(target?.1:zone.shape==1?0:-.00001)):distance<.001;
+    const double inset=target?std::max(.1,talkInset(zone)):(zone.shape==1?0:-.00001);
+    return zone.range>0?distance<std::max(0.0,zone.range-inset):distance<.001;
 }
 double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     // 866920 scores circles by distance squared. 866C60 and 8665B0
@@ -75,6 +89,9 @@ double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     if(zone.shape!=1) return zone.range*zone.range;
     const double x=p.x-zone.center.x,z=p.z-zone.center.z,y=zone.height<0 && !horizontal?p.y-zone.center.y:0;
     return x*x+y*y+z*z;
+}
+template<class Zone> bool pedestalSocket(const Zone& zone) {
+    return zone.preciseTalk && zone.shape==1 && zone.approach.x!=0 && zone.obstacleRadius>0;
 }
 std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) {
     if(zone.contactRadius>0) {
@@ -85,8 +102,15 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
         for(const auto side:sides) anchors.push_back({zone.center.x+side.x*radius,zone.center.y,zone.center.z+side.z*radius});
         return anchors;
     }
-    const auto closest=onShape(zone,player);
-    const double d=distanceXZ(player,closest),radius=std::max(0.0,zone.range-.25);
+    if(distanceXZ(zone.approach,{})>.1) {
+        const double reach=std::max(0.0,zone.range-(zone.talk?faceReachMargin(zone)+.25:.5));
+        const auto origin=pedestalSocket(zone)?zone.obstacle:zone.center;
+        return {{origin.x+zone.approach.x*reach,origin.y,origin.z+zone.approach.z*reach}};
+    }
+    const bool recessBox=zone.preciseTalk && zone.shape==3;
+    const auto closest=recessBox?zone.center:onShape(zone,player);
+    const double d=distanceXZ(player,closest);
+    const double radius=std::max(0.0,recessBox?std::min(zone.width,zone.depth)-.5:zone.range-talkInset(zone)-.25);
     Point desired=closest;
     if(d>1e-8 && radius>0) { desired.x+=(player.x-closest.x)*std::min(1.0,radius/d); desired.z+=(player.z-closest.z)*std::min(1.0,radius/d); }
     if(zone.crossing && zone.shape==2 && d>1e-8) {
@@ -153,10 +177,23 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
         return (static_cast<int>(std::round(std::atan2(p.z-zone.center.z,p.x-zone.center.x)/countAngle))+count)%count;
     };
     const int first=index(player),last=index(goal);
+    const double from=distanceXZ(player,zone.center);
     std::vector<Point> best; double bestLength=std::numeric_limits<double>::infinity();
     for(int side:{-1,1}) {
         std::vector<Point> candidate{player}; bool valid=true;
         int at=first;
+        // The Djose charger requires a west stand. From the east, a radial
+        // first leg aims straight into the body if the player runs on.
+        if(zone.obstacleRadius>0 && zone.shape==3 && !zone.talk && from>radius) {
+            const double angle=std::atan2(player.z-zone.center.z,player.x-zone.center.x)+side*std::acos(radius/from);
+            const int next=(static_cast<int>(side>0?std::ceil(angle/countAngle):std::floor(angle/countAngle))+count)%count;
+            const auto ahead=[&](int i) {return ((i-first)*side+static_cast<int>(count))%static_cast<int>(count);};
+            if(ahead(next)<=ahead(last)) {
+                const Point tangent{zone.center.x+radius*std::cos(angle),zone.center.y,zone.center.z+radius*std::sin(angle)};
+                const auto entry=routePoints(mesh,player,tangent);
+                if(clearsPedestal(entry,zone)) {candidate.insert(candidate.end(),entry.begin()+1,entry.end());at=next;}
+            }
+        }
         for(unsigned n=0;n<count;++n) {
             nav::checkComputation();
             const double angle=at*countAngle;
@@ -202,6 +239,17 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         return std::min(std::abs(x),std::abs(z))<=.65;
     }
     if(!insideShape(zone,p,true,horizontal)) return false;
+    // A guide sphere step names one face of a talk zone (Djose pedestal).
+    if(distanceXZ(zone.approach,{})>.1) {
+        const bool socket=pedestalSocket(zone);
+        const auto origin=socket?zone.obstacle:zone.center;
+        const double x=p.x-origin.x,z=p.z-origin.z,along=x*zone.approach.x+z*zone.approach.z;
+        if(socket && along<=2) return false; // W42 never assigns a socket side inside two units.
+        if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>.65) return false;
+        // Live Djose pedestal (range 10): the socket answered at 9.3 units
+        // but not at 9.7 or 9.8, so arrival needs a 1-unit margin on the face.
+        if(zone.talk && std::hypot(x,z)>zone.range-faceReachMargin(zone)) return false;
+    }
     if(!zone.talk) return true;
     if(zone.viewAngle<=0) return false;
     const double facing=std::atan2(zone.center.z-p.z,zone.center.x-p.x);
@@ -216,6 +264,10 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
     return true;
 }
 bool inInteractionZone(const InteractionZone& zone,Point p) { return interactionEndpoint(zone,p,false); }
+InteractionZone guideTileZone(const Entity& tile) {
+    InteractionZone zone;zone.worker=tile.worker;zone.shape=1;zone.center=zone.end=tile.position;zone.range=.75;zone.height=2;zone.crossing=true;
+    zone.valid=std::isfinite(tile.position.x) && std::isfinite(tile.position.y) && std::isfinite(tile.position.z);return zone;
+}
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) { return zone.competing.count<=zone.competing.rows.size() && interactionEndpoint(zone,p,false); }
 void extendInteractionApproach(const Mesh& mesh,const Entity& target,std::vector<Point>& points) {
     const auto& zone=target.zone;

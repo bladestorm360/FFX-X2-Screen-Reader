@@ -2,7 +2,9 @@
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
 #include "interaction_region.hpp"
+#include "camera_direction.hpp"
 #include "exit_labels.hpp"
+#include "field_controls.hpp"
 #include "room_areas.hpp"
 #include "utility_memory.hpp"
 #include "swimming_navigation.hpp"
@@ -48,7 +50,7 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     char name[9]{};if(!copy(span.chunk+nameAt,name,8)) return;
     const unsigned* rows=nullptr;unsigned count=0;
     static constexpr unsigned besaid[]={0x5c0000cc,0x5c000100},kilika[]={0x0c00005a,0x0c000064};
-    static constexpr unsigned djose[]={0x0c000099,0x0c00009a,0x0c00009b,0x0c00009d,0x0c00009e,0x0c0000d9,0x0c0000db,0x0c0000de,0x0c0000df,0x0c0000e0,0x0c0000e1,0x0c0000e2};
+    static constexpr unsigned djose[]={0x0c000099,0x0c00009a,0x0c00009b,0x0c00009d,0x0c00009e,0x0c0000a1,0x0c0000d9,0x0c0000db,0x0c0000de,0x0c0000df,0x0c0000e0,0x0c0000e1,0x0c0000e2};
     static constexpr unsigned macalania[]={0x0c000096,0x0c000097,0x0c0000a3,0x0c0000c6},bevelle[]={0x0c000007,0x0c000008,0x0c00001f,0x0c000020,0x0c000024,0x0c000029};
     if(!std::strcmp(name,"bsyt0100")) {rows=besaid;count=_countof(besaid);}
     else if(!std::strcmp(name,"klyt1000")) {rows=kilika;count=_countof(kilika);}
@@ -77,7 +79,13 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     if(!guide) return;
     for(unsigned i=0;i<guideCount;++i) {
         const auto& wanted=guide[i];bool have=false;for(unsigned row=0;row<part.bindings.count;++row) if(part.bindings.rows[row].binding==wanted.low && part.bindings.rows[row].high==wanted.high && part.bindings.rows[row].element==wanted.element) {have=true;break;}
-        if(have) continue;int value=0;if(part.bindings.count==part.bindings.rows.size() || !captureUtilityValue(script,wanted.low,wanted.high,wanted.element,value)) return;
+        if(have) continue;int value=0;if(part.bindings.count==part.bindings.rows.size()) return;
+        if(!captureUtilityValue(script,wanted.low,wanted.high,wanted.element,value)) {
+            // Keep upstream entry recovery available when a later tracker fact
+            // is absent. A later step requiring it still fails through value().
+            if((guide==guide_klyt1000 || guide==guide_djyt0600) && wanted.low!=0x01000a70) continue;
+            return;
+        }
         part.bindings.rows[part.bindings.count++]={wanted.low,value,wanted.high,wanted.element};
     }
     part.guideReady=true;
@@ -86,6 +94,8 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     else if(guide==guide_klyt1000) {progress=kilikaProgress;progressCount=_countof(kilikaProgress);}
     else if(guide==guide_djyt0600) {progress=djoseProgress;progressCount=_countof(djoseProgress);}
     for(unsigned i=0;i<progressCount && part.bindings.count<part.bindings.rows.size();++i) {
+        bool have=false;for(unsigned row=0;row<part.bindings.count;++row) if(part.bindings.rows[row].binding==progress[i] && part.bindings.rows[row].high==1 && part.bindings.rows[row].element==0) {have=true;break;}
+        if(have) continue;
         int value=0;
         if(captureUtilityValue(script,progress[i],1,0,value)) part.bindings.rows[part.bindings.count++]={progress[i],value};
     }
@@ -94,6 +104,7 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
 void prepareNavigationSceneStorage() {cachedAreaNames.prepare();}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
+    static unsigned observationSerial=0;s.observationSerial=++observationSerial;
     s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
     s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=s.surfaceReady=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
@@ -119,6 +130,7 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     s.swimming=read<uint8_t>(player+0x186)==2;s.dive=read<uint8_t>(address(swimming_rva::DiveEnabled))!=0;
     s.cameraValid=cameraBasis(s.forward,s.right);s.extraTalkRange=read<float>(s.controller+0x1f0);prepareCopiedControlSnapshot(s.controls);
     s.confirmMask=pedestalConfirmMask();
+    s.visibleMessage=nativeVisibleMessageText();
     using Person=uintptr_t(__cdecl*)(unsigned);const auto person=reinterpret_cast<Person>(address(0x385070));
     for(unsigned i=0;i<s.people.size();++i) s.people[i].length=copyReadyGameText(person(i),s.people[i].bytes.data(),s.people[i].bytes.size());
     s.pedestal=capturePedestalNavigationState();
@@ -246,7 +258,7 @@ PedestalPlan copiedPedestalPlan(const Scene& s,const WorkerFact& w,const Entity&
     switch(e.pushControl) {
     case 1:value(0x5c0000cc);value(0x5c000100);break;
     case 2:value(0x0c00005a);value(0x0c000064);break;
-    case 3:for(unsigned low:{0x99u,0x9au,0x9bu,0x9du,0x9eu,0xd9u,0xdbu}) value(0x0c000000+low);break;
+    case 3:for(unsigned low:{0x99u,0x9au,0x9bu,0x9du,0x9eu,0xa1u,0xd9u,0xdbu}) value(0x0c000000+low);break;
     case 4:for(unsigned low:{0x96u,0x97u,0xa3u,0xc6u}) value(0x0c000000+low);break;
     case 5:value(0x0c0000de+e.pushLocal-56);break;
     case 6:value(0x0c000021);break;
@@ -290,7 +302,14 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
             return;
         }
         if(e.pushControl==5 || e.pushControl==6) return;
-        if(plan.complete || !plan.blocked.empty() || plan.moves.empty()) {e.inactive=true;return;}
+        if(plan.complete || !plan.blocked.empty() || plan.moves.empty()) {
+            // Live Djose 2026-11-25 step 11: with no push left the pedestal had
+            // no keep-out, so the guide walk to its east socket face ran
+            // straight through it and touched the push face. Keep the body.
+            const double body=actor?radius(*actor)+radius(player):0;
+            if(std::isfinite(body) && body>0) {e.zone.obstacle=e.position;e.zone.obstacleRadius=body;}
+            e.inactive=true;return;
+        }
         const auto p=e.position,goal=plan.moves.front().goal;const double x=goal.x-p.x,z=goal.z-p.z;
         const auto delta=std::abs(x)>std::abs(z)?Point{x>0?1.0:-1.0,0,0}:Point{0,0,z>0?1.0:-1.0};auto& zone=e.zone;
         if(e.pushControl==7 && plan.phase==0) {
@@ -300,6 +319,7 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
             zone.valid=edgeZone.valid && std::isfinite(r) && r>0;e.inactive=!zone.valid || !edge || entries(*edge,rows[edge->global].channels,EntryMask{1u<<6}).empty();return;
         }
         const double r=actor?radius(*actor)+radius(player):0,approach=std::max(5.0,r+.7);
+        if(e.pushControl==3) {zone=djosePushStand(p,delta,r);e.inactive=!zone.valid;return;}
         zone={};zone.shape=3;zone.height=9.5;zone.width=zone.depth=.4;zone.center={p.x-delta.x*approach,p.y,p.z-delta.z*approach};
         zone.obstacle=p;zone.obstacleRadius=r;zone.valid=std::isfinite(r) && r>0 && approach+.4<9.6;
         if(e.pushControl==7) {zone.height=2;zone.center={p.x,p.y,std::max(268.0,p.z+approach)};}e.inactive=!zone.valid;
@@ -318,6 +338,25 @@ InteractionZone touchZone(const Scene& s,const WorkerFact& w) {
     zone.shape=1;zone.height=-1;zone.worker=w.global;zone.center=w.position;
     const double ar=radius(actor),pr=radius(player);zone.range=ar+pr;contactBounds(zone,actor,player);
     zone.valid=std::isfinite(ar) && ar>0 && std::isfinite(pr) && pr>0 && std::isfinite(zone.range) && zone.range>0 && validNativePoint(zone.center);return zone;
+}
+// The jump rectangles extend into the gap. Route to the connected landing
+// used by the opposite player animation, then let normal movement start it.
+void djoseGapApproach(Entity& target,const Scene& observation,unsigned part,unsigned destination) {
+    if((destination!=61 && destination!=54) || observation.primary!=observation.parts[part].span.chunk ||
+        partBinding(observation.parts[part],0x0c0000d9)!=1 || std::abs(observation.player.y+18)>=10) return;
+    const bool northbound=destination==61;
+    // W68 is centred at Z 89.764, W69 at 154.480 (both have half-depth 5).
+    if(northbound?observation.player.z>94.764:observation.player.z<149.480) return;
+    target.viaForWorker=target.worker;target.worker=target.actor=-1;
+    target.position={0,-18,northbound?74.6:162.9};
+    target.distance=distanceXZ(observation.player,target.position);
+    target.zone={};target.inactive=false;
+    target.name+=L" via pedestal. ";
+    if(observation.cameraValid) {
+        const auto heading=cameraDirectionLabel({0,0,northbound?1.0:-1.0},observation.forward,true);
+        target.name+=std::wstring(L"Hold ")+heading+L" to cross";
+    } else target.name+=L"Move toward the pedestal to cross";
+    target.name+=L", then request the path again";
 }
 bool visibleButterfly(const ActorBody& actor) {
     const auto& b=actor.bytes;const auto alpha=field<float>(b,0x354),targetAlpha=field<float>(b,0x358);
@@ -351,6 +390,11 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
+        if(catalog && script.name=="djyt0600" && index==63) {
+            Entity lift;
+            if(djoseLiftTarget(s,w.part,lift)) context.entities.push_back(std::move(lift));
+            continue;
+        }
         if(w.type==4) {
             if(catalog && script.name=="cdsp0000" && index==30 && s.primary==s.parts[w.part].span.chunk && s.room==71 &&
                 (s.area==19 || s.area==20) && s.control && s.controlled && field<uint16_t>(s.actors[s.playerIndex].bytes,2)) {
@@ -375,11 +419,12 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(activeEntries.empty() && !trial && !region && !presence) continue;
         Entity e;e.worker=i;e.inactive=activeEntries.empty();e.swimApproach=catalog && script.name=="stbv0000" && (index==16 || index==17 || index==25 || index==26);
         e.usefulEntries=useful;e.authoredTrialControl=trial;
+        e.resetTile=trial && script.name=="djyt0600" && index==67;
         if(bound && (!field<uint16_t>(s.actors[w.actor].bytes,2) || field<unsigned>(s.actors[w.actor].bytes,0x824)==0xcdcdcdcd)) continue;
         if(w.type==1 && !bound) continue;int room=-1;
         if(nativeObject) {
             if(model==0x5002 && !target) {const auto result=scanWorker(script,index,&activeEntries);if(!result.interactive && !result.request && !result.exit && !result.truncated && !result.unresolved) continue;}
-            e.category=e.name=saveSphere?L"Save Sphere":L"Treasure Chest";
+            e.category=saveSphere?L"Save Sphere":L"Treasure Chest";e.name=saveSphere?L"Save Sphere":navigationChestName(target);
         } else if(target || presence) {e.category=categories[navigationEntityCategory(target,model,bound)];room=target?target->room:-1;e.name=navigationEntityName(target,model,bound,context.people);}
         else if(!catalog) {
             const auto result=scanWorker(script,index,&activeEntries);
@@ -388,14 +433,29 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         } else continue;
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?1u:region?0x20u:0u,s.extraTalkRange);
+        e.zone.preciseTalk=trial && script.name=="djyt0600" && (index==53 || index==54) && e.zone.talk;
         if(w.type==6 && !e.zone.valid) e.inactive=true;
         if(!e.pushControl || e.pushControl>2) competitors(e,s,context.rows);pedestalZone(e,s,w,context.rows,script);butterflyStarter(e,s,w,row,course);
         if(e.category==L"Exit" && room!=-2) {if(room<0) room=scanWorker(script,index,&activeEntries).room;e.name=navigationExitName(script,index,room,e.name,context.areas);}
         if(e.pushControl>=2 && e.pushControl<=4) {
             Entity recess=e;recess.name=L"Pedestal sphere recess";recess.pushControl=recess.pushLocal=0;recess.usefulEntries=EntryMask{1u<<2};
             recess.zone=sceneInteractionZone(w,1,s.extraTalkRange);competitors(recess,s,context.rows);recess.inactive=!(row.channels&1) || !recess.usefulEntries.contains(w.interactions.entries[0]);recess.unreachable=false;
+            if(e.pushControl==3 && recess.zone.valid && w.actor>=0) {
+                const auto& part=s.parts[w.part];
+                const int held=partBinding(part,0x0c000094),east=partBinding(part,0x0c00009d),west=partBinding(part,0x0c00009e);
+                if(held>=0 && east>=0 && west>=0) {
+                    recess.zone.approach=djoseSocketFace(held!=0,east,west);
+                    // W1's talk callback also requires W42 side 2 or 8.
+                    // Extra talk range cannot extend that actor-relative window.
+                    recess.zone.preciseTalk=true;
+                    recess.zone.range=std::min(recess.zone.range,DjoseSideReach);
+                    recess.zone.obstacle=e.position;
+                    recess.zone.obstacleRadius=radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]);
+                }
+            }
             if(recess.zone.valid) context.entities.push_back(std::move(recess));
         }
+        if(trial && script.name=="djyt0600") djoseGapApproach(e,s,w.part,index);
         context.entities.push_back(std::move(e));
     }
 }

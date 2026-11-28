@@ -8,6 +8,7 @@
 #include "../utility_trials_data.hpp"
 #include "../utility_warps.hpp"
 #include "../navigation_targets.hpp"
+#include "../navigation_targets_data.hpp"
 #include "../puzzle_solver.hpp"
 #include "../puzzle_solver_data.hpp"
 #include "../puzzle_completion.hpp"
@@ -30,6 +31,9 @@
 #include "../settings.hpp"
 #include "../via_purifico.hpp"
 #include "../via_purifico_data.hpp"
+#include "../puzzle_tiles.hpp"
+#include "../puzzle_tiles_data.hpp"
+#include "../zanarkand_patterns.hpp"
 #include <map>
 #include <fstream>
 #include <cstdio>
@@ -66,7 +70,8 @@ unsigned epoch=1, writes=0, requests=0, warps=0, dialogue=0, targetLocal=0;
 unsigned nextRoom=0, nextSpawn=0, initPc=0;
 int storyAtWarp=-1;
 bool viaLoaded=false;
-bool fixtureNativeOwner=true;
+bool fixtureNativeOwner=true,fixtureGuideAutoWalk=false;
+nav::Intent fixtureGuideIntent=nav::Intent::Start;
 bool gagAutomatic=false,gagCues=true,gagFocus=true;
 unsigned gagBeeps=0;
 float gagLastFrequency=0;
@@ -255,7 +260,7 @@ void hotkey(unsigned id,void(*callback)(bool)) { keys[id]=callback; }
 void hotkeyChordWhen(unsigned vk,bool shift,void(*callback)(bool),bool(*available)(),bool exclusive) { check(exclusive,"developer console chord is exclusive under queue pressure");consoleVk=vk; consoleShift=shift; consoleCallback=callback; consoleAvailable=available; }
 void installModMenu() { hotkey(VK_F8,[](bool){}); }
 bool modMenuActive() { return false; }
-int setting(Setting s) { return s==Setting::AutoDetail?patternAutoDetail:s==Setting::GagazetAssist?gagAutomatic:s==Setting::GagazetCues?gagCues:0; }
+int setting(Setting s) { return s==Setting::AutoWalk?fixtureGuideAutoWalk:s==Setting::AutoDetail?patternAutoDetail:s==Setting::GagazetAssist?gagAutomatic:s==Setting::GagazetCues?gagCues:0; }
 bool gameFocused() {return gagFocus;}
 void navAudioOverdriveBeep(float,unsigned) {++gagBeeps;}
 void navAudioCancelGagazetBeep() {}
@@ -298,6 +303,20 @@ std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* sep) { s
 }
 #include "via_purifico_fixture.inc"
 namespace {
+// Player control and assisted-push state copied into the guide scene.
+bool fixtureGuideControl=true;
+// An open game message window (Scene::visibleMessage).
+bool fixtureGuideMessage=false;
+ffx::PedestalNavigationState fixtureGuidePedestal{};
+const ffx::nav::Scene* fixtureGuideScene=nullptr;
+// Live scene workers for the guide: {local worker, interaction channels}.
+std::vector<std::pair<unsigned,unsigned>> fixtureGuideWorkers;
+// Placed workers with a bound actor: {local worker, position}; the player
+// position and collision map for path requests.
+std::vector<std::pair<unsigned,ffx::Point>> fixtureGuidePlaced;
+ffx::Point fixtureGuidePlayer{};
+ffx::Mesh fixtureGuideMesh{};
+std::vector<ffx::Entity> fixtureGuideEntities;
 std::wstring fixturePuzzleGuideSync(ffx::OwnedGuideAction action) {
     using namespace ffx;
     UtilityScript script=utilityScript();
@@ -306,7 +325,13 @@ std::wstring fixturePuzzleGuideSync(ffx::OwnedGuideAction action) {
     script.worker=worker0;script.header=read<uintptr_t>(worker0);
     nav::Scene& guideScene=*([]()->nav::Scene* { static nav::Scene value{};return &value; })();
     std::memset(&guideScene,0,sizeof(guideScene));guideScene.epoch=generation();guideScene.revision=1;guideScene.primary=script.chunk;guideScene.partCount=1;
-    guideScene.allowed=guideScene.control=guideScene.controlled=true;guideScene.message=dialogue!=0;
+    guideScene.allowed=guideScene.controlled=true;guideScene.control=fixtureGuideControl;guideScene.message=dialogue!=0;
+    guideScene.visibleMessage=fixtureGuideMessage;guideScene.pedestal=fixtureGuidePedestal;fixtureGuideScene=&guideScene;
+    for(const auto& [local,channels]:fixtureGuideWorkers) {auto& fact=guideScene.workers[guideScene.count++];
+        fact.valid=true;fact.part=0;fact.local=local;fact.global=guideScene.count-1;fact.interactions.channels=channels;}
+    for(const auto& [local,position]:fixtureGuidePlaced) {auto& fact=guideScene.workers[guideScene.count++];
+        fact.valid=true;fact.part=0;fact.local=local;fact.global=guideScene.count-1;fact.type=1;fact.actor=0;fact.position=position;}
+    guideScene.player=fixtureGuidePlayer;
     auto& part=guideScene.parts[0];
     check(nativeAtelSpan(script.chunk,part.span),"Native guide fixture captures resource span");
     part.span.epoch=guideScene.epoch;part.guideReady=true;part.bindingsReady=true;part.identityReady=true;
@@ -318,87 +343,27 @@ std::wstring fixturePuzzleGuideSync(ffx::OwnedGuideAction action) {
         const auto [low,high]=declarations[i];auto& row=part.bindings.rows[i];row.binding=low;row.high=high;
         row.value=utilityValue(script,low,high);
     }
+    // Array checks (Bevelle sphere locations) read one element per binding row.
+    for(const auto& route:puzzleRoutes) if(script.name==route.script) for(const auto& step:route.steps) if(step.check && step.done.element) {
+        check(part.bindings.count<part.bindings.rows.size(),"Native guide fixture element row bound");
+        auto& row=part.bindings.rows[part.bindings.count++];row.binding=step.done.low;row.high=step.done.high;row.element=step.done.element;
+        row.value=utilityValue(script,step.done.low,step.done.high,step.done.element);
+    }
+    // A pickup's source check (`also`) can read another array element.
+    for(const auto& route:puzzleRoutes) if(script.name==route.script) for(const auto& step:route.steps) if(step.check && step.also.element) {
+        bool have=false;for(unsigned i=0;i<part.bindings.count;++i) {const auto& row=part.bindings.rows[i];
+            if(row.binding==step.also.low && row.high==step.also.high && row.element==step.also.element) have=true;}
+        if(have) continue;
+        check(part.bindings.count<part.bindings.rows.size(),"Native guide fixture element row bound");
+        auto& row=part.bindings.rows[part.bindings.count++];row.binding=step.also.low;row.high=step.also.high;row.element=step.also.element;
+        row.value=utilityValue(script,step.also.low,step.also.high,step.also.element);
+    }
     speechq::Header header{};header.generation=guideScene.epoch;
     struct WorkerGuard {bool previous;WorkerGuard():previous(fixtureNativeOwner){fixtureNativeOwner=false;}~WorkerGuard(){fixtureNativeOwner=previous;}} guard;
-    return puzzleGuideOwned(action,guideScene,Mesh{},std::vector<Entity>{},header,0,0);
+    return puzzleGuideOwned(action,guideScene,fixtureGuideMesh,fixtureGuideEntities,header,0,0);
 }
-void prepareGuideFixture(unsigned trial,const unsigned* progress=nullptr,unsigned progressCount=0) {
-    load(trialUtilities[trial],trialUtilities[trial].collect);
-    resetOwnedPuzzleGuide();
-    for(const auto& step:puzzleRoutes[trial].steps) if(step.check) declaration(step.done.low,step.done.high);
-    for(unsigned i=0;i<progressCount;++i) declaration(progress[i],1);
-    if(trial==5) for(const auto& row:nav::guide_dome0700) declaration(row.low,row.high);
-    put(chunk,0x402,static_cast<uint16_t>(declarations.size()));
-    utility_fixture_resources::prepareUtilityResources(ptr(chunk),chunk.data(),chunk.size());
-}
-void trialGuideProgressFixtures() {
-    using namespace nav;
-    const auto read=[](OwnedGuideAction action=OwnedGuideAction::Expected) {return fixturePuzzleGuideSync(action);};
-    const auto step=[&](unsigned number,const char* reason) {
-        const auto text=read();
-        const bool matches=text.find(L"Step "+std::to_wstring(number)+L" of")!=std::wstring::npos;
-        if(!matches) std::fwprintf(stderr,L"Expected guide step %u, received [%ls]\n",number,text.c_str());
-        check(matches,reason);
-    };
-    const auto fact=[](unsigned key,int current) {setValue(key,1,current);};
-    const auto uncertain=[&](const char* reason) {check(read().find(L"does not identify an exact puzzle step")!=std::wstring::npos,reason);};
+#include "trial_guide_progress_fixture.inc"
 
-    prepareGuideFixture(0,besaidProgress,_countof(besaidProgress));
-    fact(0x5c0000d4,1);fact(besaidHeld,2);step(4,"Besaid takes the Glyph Sphere to the door");
-    fact(besaidHeld,0);fact(besaidGlyphSource,2);step(3,"Besaid returns to the initial Glyph Sphere source");
-    fact(besaidGlyphSource,0);fact(besaidDoor,2);fact(0x5c0000d8,1);step(5,"Besaid follows the planned door pickup");
-    fact(besaidDoor,0);fact(besaidHeld,2);step(6,"Besaid keeps progress after the planned pickup");
-    fact(besaidDoor,2);fact(besaidHeld,0);step(5,"Besaid can retrieve a sphere put back in the open door");
-    fact(besaidDoor,0);fact(besaidHiddenOpened,1);fact(0x5c0000e4,1);fact(besaidHeld,1);
-    step(9,"Besaid takes the revealed sphere to the pedestal");
-    fact(besaidHeld,0);fact(besaidSphereSource,1);step(8,"Besaid returns to the revealed sphere source after a put-back");
-    fact(besaidSphereSource,0);fact(besaidPedestal,1);step(10,"Besaid pedestal placement advances to the Destruction Sphere");
-    fact(besaidPedestal,0);fact(besaidHeld,1);step(9,"Besaid pedestal removal before the chest rewinds");
-    fact(besaidPedestal,1);fact(besaidHeld,3);step(11,"Besaid carries the Destruction Sphere");
-    fact(besaidHeld,0);fact(besaidDestructionSource,3);step(10,"Besaid returns to the Destruction Sphere source");
-    fact(besaidDestructionSource,0);fact(0x5c0000e8,1);step(12,"Besaid reveals the chest");
-    fact(besaidPedestal,0);fact(besaidHeld,1);step(9,"Besaid pedestal removal immediately after the reveal still rewinds");
-    fact(0x01000a70,1);step(9,"Besaid pedestal remains necessary after the chest is collected");
-    fact(besaidPedestal,2);
-    check(read().find(L"Besaid Sphere must be in the pedestal")!=std::wstring::npos,"another sphere in the pedestal preserves the final prerequisite report");
-    fact(besaidPedestal,0);
-    fact(besaidHeld,0);fact(besaidSphereSource,1);step(8,"Besaid after chest can recover the sphere at its original source");
-    fact(besaidSphereSource,0);fact(besaidPedestal,1);step(13,"Besaid reinsertion resumes the final push with the chest collected");
-    check(read(OwnedGuideAction::Step).find(L"Step 1 of 13")!=std::wstring::npos,"rollback leaves manually selected Besaid step alone");
-
-    prepareGuideFixture(1,kilikaProgress,_countof(kilikaProgress));
-    fact(kilikaSource,1);step(1,"Kilika expects the original entry sphere");
-    fact(kilikaSource,0);fact(kilikaHeld,1);step(2,"Kilika native pickup advances to insertion");
-    fact(kilikaSource,1);fact(kilikaHeld,0);step(1,"Kilika source put-back rewinds");
-    fact(kilikaSource,0);fact(kilikaDoor,1);step(3,"Kilika follows the planned removal");
-    fact(kilikaDoor,0);fact(kilikaHeld,1);fact(kilikaDoorStage,1);
-    uncertain("Kilika native door completion cannot infer a later unchecked step");
-    fact(0x01000a70,2);uncertain("Kilika retains its unchecked post-chest removal");
-
-    prepareGuideFixture(2,djoseProgress,_countof(djoseProgress));
-    fact(djoseSource1,1);fact(djoseSource2,1);step(1,"Djose expects the first entry sphere");
-    fact(djoseSource1,0);fact(djoseHeld,1);step(2,"Djose distinguishes the first held sphere by its source");
-    fact(djoseSource1,1);fact(djoseHeld,0);step(1,"Djose first source put-back rewinds");
-    fact(djoseSource1,0);fact(djoseDoor1,1);step(3,"Djose first door placement advances to the other pickup");
-    fact(djoseDoor1,0);fact(djoseHeld,1);step(2,"Djose removing the first placed sphere rewinds");
-    fact(djoseDoor1,1);fact(djoseSource2,0);step(4,"Djose second sphere in hand leaves the first placement passed");
-    fact(djoseSource2,1);fact(djoseHeld,0);step(3,"Djose second source put-back rewinds to its own pickup");
-    fact(djoseSource2,0);fact(djoseHeld,1);dialogue=1;uncertain("guide does not infer a sphere transfer during a message");
-    dialogue=0;step(4,"Djose retries from a complete field observation");
-    fact(djoseHeld,0);fact(djoseDoor2,1);fact(djoseDoorOpening,1);uncertain("Djose in-flight doorway does not infer a rollback");
-    fact(djoseDoor1,0);fact(djoseDoor2,0);fact(djoseDoorOpen,1);fact(djoseDoorOpening,0);
-    uncertain("Djose scripted cleanup of both sockets preserves the later manual fallback");
-    fact(0x01000a70,4);step(38,"Djose native chest flag still finds the exit");
-
-    for(unsigned trial:{3u,4u,5u}) {
-        prepareGuideFixture(trial);
-        check(read(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"manual guide still starts at its first step");
-        uncertain("an unchecked first step still uses manual selection");
-        check(read(OwnedGuideAction::Previous).find(L"Step 1 of")!=std::wstring::npos,"previous still clamps at the first step");
-    }
-    resetOwnedPuzzleGuide();
-    std::puts("PASS: all six trial guides, exact Besaid, Kilika and Djose sphere rollback, native door commits, chest checkpoints and manual selection.");
-}
 }
 namespace ffx::nav {
 bool submitNavigationQuery(Query query,bool,unsigned,unsigned,uintptr_t,unsigned) {
@@ -419,12 +384,15 @@ bool scenePedestalPlan(const Scene&,const Entity&,PedestalPlan&) { return false;
 InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) { return {}; }
 unsigned navigationIntentRevision() { return 0; }
 void invalidateNavigationIntents() {}
-bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned) { return false; }
+bool submitNavigationIntent(const Scene&,const Entity&,Intent kind,unsigned,unsigned) {
+    fixtureGuideIntent=kind;return fixtureGuideAutoWalk;
+}
 }
 namespace ffx {
 OwnedTextContext copiedControlContext(const CopiedControls&) { return {}; }
 bool cameraBasis(Point&,Point&) { return false; }
-std::vector<Point> navigationRouteOwned(const Mesh&,Point,const Entity&,const std::vector<Entity>&) { std::abort(); }
+// Only the guide path fixtures use an open plane: a straight route to the target.
+std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point origin,const Entity& target,const std::vector<Entity>&) { if(!mesh.openPlane) std::abort();return {origin,target.position}; }
 bool queuePuzzleGuidePoint(Point,int,bool,const wchar_t*,const UtilityText&) { return false; }
 bool takePuzzleGuideTarget(unsigned,unsigned,QueuedPuzzleTarget&) { return false; }
 void startPuzzleGuideTargets() { std::abort(); }
@@ -441,7 +409,26 @@ void retirePuzzleGuideTargets() { std::abort(); }
 #include "trial_collection_fixture.inc"
 #include "gagazet_fixture.inc"
 #include "gagazet_timing_fixture.inc"
+#include "puzzle_guide_route_fixture.inc"
 int main() try { SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);std::setvbuf(stdout,nullptr,_IONBF,0);installUtilities();
+    {
+        static nav::Scene copied;copied.partCount=copied.count=1;copied.workers[0].valid=true;
+        copied.workers[0].part=0;copied.workers[0].local=54;
+        Entity door;door.worker=0;door.position={20,0,20};door.zone.center=door.position;
+        door.zone.valid=door.zone.preciseTalk=door.zone.talk=true;door.zone.shape=3;
+        door.zone.width=door.zone.depth=5;door.zone.range=4;door.zone.height=7;
+        auto requested=door;requested.worker=54;
+        Mesh floor;floor.openPlane=true;fixtureGuideAutoWalk=true;fixtureNativeOwner=false;
+        copied.player={19,0,20};
+        auto text=puzzleTargetPathOwned(copied,floor,{door},requested,L"",0,0);
+        check(fixtureGuideIntent==nav::Intent::Face && text.find(L"within interaction range")!=text.npos,
+            "guide faces a reachable talk target without starting another walk");
+        copied.player={14,0,20};door.position=copied.player; // Short route alone cannot prove a usable endpoint.
+        text=puzzleTargetPathOwned(copied,floor,{door},requested,L"",0,0);
+        check(fixtureGuideIntent==nav::Intent::Start && text.find(L"within interaction range")==text.npos,
+            "guide walks from the fringe even when the returned route is short");
+        fixtureGuideAutoWalk=false;fixtureNativeOwner=true;
+    }
     nativeQueuedKilikaFixture();
     trialCollectionFixtures();
     djoseSolverFixtures();
@@ -477,6 +464,7 @@ int main() try { SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);std:
     setValue(0x5c0000dc,1,1);
     check(fixturePuzzleGuideSync(OwnedGuideAction::Expected).find(L"Step 7 of")!=std::wstring::npos,"durable checkpoint recovers expected step past emptied carried sphere");
     trialGuideProgressFixtures();
+    puzzleGuideRouteFixtures();
     // Both Kilika entry sphere/recess choices activate the same full native
     // destruction insertion. Only its one owned window1 choice is automatic.
     for(unsigned local:{28u,29u}) {

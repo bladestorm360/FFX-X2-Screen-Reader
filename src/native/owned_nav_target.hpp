@@ -30,7 +30,7 @@ inline void copyInteractionShape(const InteractionShape& from, InteractionShape&
     to.width=from.width; to.depth=from.depth; to.range=from.range;
     to.height=from.height; to.viewAngle=from.viewAngle; to.shape=from.shape;
     to.worker=from.worker; to.valid=from.valid; to.crossing=from.crossing;
-    to.talk=from.talk;
+    to.talk=from.talk; to.preciseTalk=from.preciseTalk;
 }
 
 inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destination) noexcept {
@@ -49,7 +49,7 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
     native.id=source.id; native.actor=source.actor; native.worker=source.worker;
     native.position=source.position; native.pushControl=source.pushControl;
     native.pushLocal=source.pushLocal; native.inactive=source.inactive;
-    native.butterfly=source.butterfly; native.swimDepth=source.swimDepth;
+    native.butterfly=source.butterfly; native.swimDepth=source.swimDepth; native.resetTile=source.resetTile;
     native.swimChunk=source.swimChunk;
     copyInteractionShape(static_cast<const InteractionShape&>(source.zone),
                          static_cast<InteractionShape&>(native.zone));
@@ -99,6 +99,7 @@ inline bool restoreOwnedNavTarget(const OwnedNavTarget& source, Entity& destinat
     restored.pushControl=source.native.pushControl; restored.pushLocal=source.native.pushLocal;
     restored.usefulEntries=source.usefulEntries;
     restored.authoredTrialControl=source.authoredTrialControl;
+    restored.resetTile=source.native.resetTile;
     restored.butterfly=source.native.butterfly;
     restored.hazardous=source.hazardous; restored.butterflyStart=source.butterflyStart;
     restored.butterflyEpoch=source.butterflyEpoch;

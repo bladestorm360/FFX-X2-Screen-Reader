@@ -1,5 +1,16 @@
 # Cloisters of Trials — solver, guidance and development utilities
 
+Expected-step tracking extends through Kilika, Djose,
+Macalania, Bevelle and Zanarkand. Besaid and the Kilika/Djose entry sphere
+recovery retain the upstream exact-fact rules. Later trackers use owned script
+bindings and explicit reset/lift position witnesses; scenes and messages hold
+the last step. Besaid manual selection remains independent of expected-step reads.
+
+Final socket approaches alternate movement and release on native updates.
+Arrival requires a subsequent distinct stationary native pose, with repeated
+worker processing of the same pose ignored. The existing 600 ms pending-route
+failure bound still applies.
+
 October15 correction: Zanarkand has separate first-visit and return-visit
 assistance. First visit opens only the normal trial gate and stops; the player
 takes the native exit and completes the encounter/story sequence. Return-visit
@@ -113,6 +124,23 @@ catalog now contains 2,442 targets across 397 scripts; audit:
 `navigation_audit_20261004_122952.json`. Kilika's Destruction Sphere identity
 is 6; Djose's upper pedestal uses binding 0181F0, and Macalania's pedestal
 sphere uses 015A8F rather than its position state.
+
+At the lower Djose push stand, a second route request announces arrival
+immediately. Hold the configured push control when ready. The movement
+timeout starts when you hold the control.
+
+For the lower Djose pedestal, the sphere recess row uses the east or west
+face that can accept or supply the sphere. Auto walk releases movement at
+that face and corrects a slide into a corner before announcing arrival.
+Press Confirm once after the arrival line.
+
+In Djose, the gap switch and charged door recess use the pedestal crossing
+when approached from the opposite bank. Once the loaded pedestal lands,
+the field script sets D9 to 1. The list and guide route to the walkable takeoff on the current bank.
+At the spoken instruction, hold the announced direction toward the
+pedestal until the game jumps. Request the path again after landing
+to walk to the named control. Crossing and first-Enter interaction on this
+build still need a gameplay check.
 
 The local development build was installed at 2026-10-04 13:33 UTC after
 rechecking that FFX and its launcher were closed. The canonical deploy script

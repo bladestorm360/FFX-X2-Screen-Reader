@@ -70,6 +70,8 @@ checked-in paths, installer tests, offline extraction tools and the Frida
 launcher. See [path configuration](Docs/features/repository_content_20261020.md#configuration-and-guard-behavior)
 for overrides. Historical artifacts and their recorded paths remain as evidence.
 
+[Djose gap navigation](Docs/cloisters.md) guides to the reachable takeoff on either bank once the gap flag is set. The game owns the jump. Disconnected-bank fixtures cover both directions. Gameplay verification is pending.
+
 [Release1.0.2](Docs/release.md#release102--november4) is built, guarded-deployed,
 packaged and [published Latest](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.2).
 807 installer/130 final-EXE dependency/20 scan-gate

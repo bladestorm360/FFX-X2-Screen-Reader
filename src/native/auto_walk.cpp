@@ -34,7 +34,7 @@ std::atomic<uint64_t> stamp{0};
 unsigned epoch=0;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
-bool unstickRight=false;
+bool unstickRight=false,approachPulse=false;
 double best=-1;
 Point last;
 FieldControlsSnapshot messageGuard;
@@ -103,7 +103,10 @@ void textOpened(Event& e) {
 }
 // Common 005E is also used by normal exits and authored events. Its owner
 // cancels immediately and leaves the native transition/message to announce.
-void controlDisabled(Event&) { stop("native player control disabled"); }
+void controlDisabled(Event&) {
+    if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
+    stop("native player control disabled");
+}
 }
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
 void stopAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;}}
@@ -126,7 +129,7 @@ void startAutoWalk() {
     if(leg.target.swimDepth && ((nativeInputUsesController() && diveButton<0) || (!nativeInputUsesController() && !diveScan))) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPulse=false;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
     last=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
@@ -150,19 +153,18 @@ void updateAutoWalk() {
     if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
     previous=now;
     const auto observationRevision=navRouteObservationRevision.load(std::memory_order_acquire);
-    if(navRouteObservationPending.load(std::memory_order_acquire)) {mask=0;arrivalReleased=false;return;}
+    const auto withhold=[&]() {
+        mask=0;arrivalReleased=false;approachPulse=false;
+        if(!collisionPendingSince) collisionPendingSince=now;
+        else if(now-collisionPendingSince>600) stop("route update unavailable",L"route blocked",true);
+    };
+    if(navRouteObservationPending.load(std::memory_order_acquire)) {withhold();return;}
     NavLeg leg;
     if(!navLeg(leg)) { stop("route lost",L"route lost",true); return; }
-    if(leg.pendingObservation) {mask=0;arrivalReleased=false;return;}
     // Withhold only synthetic input while the worker rebuilds a changed gate.
     // No wait occurs on this owner. An unavailable result stops immediately;
     // a pending result has the existing600ms field-recovery bound.
-    if(leg.pendingCollision) {
-        mask=0;
-        if(!collisionPendingSince) collisionPendingSince=now;
-        else if(now-collisionPendingSince>600) stop("collision route update unavailable",L"route blocked",true);
-        return;
-    }
+    if(leg.pendingObservation || leg.pendingCollision) {withhold();return;}
     if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
@@ -208,7 +210,11 @@ void updateAutoWalk() {
     }
     Point steer=leg.goal;
     const auto x=leg.goal.x-leg.start.x,z=leg.goal.z-leg.start.z,length2=x*x+z*z;
-    if(length2>.001) {
+    const auto& zone=leg.target.zone;
+    const bool finalStand=leg.target.pushControl==3 && zone.valid && zone.shape==3 && !zone.talk &&
+        distanceXZ(leg.goal,leg.final)<.01 && distanceXZ(player,leg.final)<12;
+    if(finalStand) steer=zone.center;
+    else if(length2>.001) {
         const auto t=std::clamp(((player.x-leg.start.x)*x+(player.z-leg.start.z)*z)/length2,0.0,1.0);
         Point nearest{leg.start.x+t*x,player.y,leg.start.z+t*z};
         if(distanceXZ(nearest,player)>.35) {
@@ -220,13 +226,19 @@ void updateAutoWalk() {
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
     int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
-    if(octant>=0 && desired!=octant) {
+    if(!finalStand && octant>=0 && desired!=octant) {
         auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
         const int gap=std::abs(desired-octant);
         if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
     }
     if(desired!=octant) { octant=desired; octantSince=now; }
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
+    // Release for one native update between final-approach movement samples.
+    // Keep intermediate ring legs continuous so their corners remain reachable.
+    const bool preciseStop=(zone.talk && (zone.obstacleRadius>0 || zone.preciseTalk)) || leg.target.pushControl==3;
+    if(preciseStop && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
+        approachPulse=!approachPulse;if(!approachPulse) {mask=0;stamp=now;return;}
+    } else approachPulse=false;
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;
     maskObservationRevision=observationRevision;
 }
@@ -238,7 +250,22 @@ void autoWalkPlayerInput(unsigned vk) {
         cancel=true; mask=0;
     }
 }
+void autoWalkPlayerKeyboard(uint8_t* keys);
+// A key pressed while the mod menu is open stays the menu's until it is released, so
+// the Enter that picks "Read path to current step" does not cancel the walk it starts.
+// Auto walk and the pedestal approach see only the player's keys.
 void autoWalkKeyboard(uint8_t* keys) {
+    static std::array<bool,256> menuHeld{};
+    std::array<uint8_t,256> menuKeys{};
+    const bool menu=modMenuActive();
+    for(unsigned i=0;i<256;++i) {
+        menuHeld[i]=(keys[i]&0x80) && (menuHeld[i] || menu);
+        if(menuHeld[i]) {menuKeys[i]=keys[i];keys[i]=0;}
+    }
+    autoWalkPlayerKeyboard(keys);
+    for(unsigned i=0;i<256;++i) if(menuHeld[i] && !keys[i]) keys[i]=menuKeys[i];
+}
+void autoWalkPlayerKeyboard(uint8_t* keys) {
     pedestalKeyboardInput(keys);
     bool physical=false;
     for(unsigned scan:{0x11u,0x1eu,0x1fu,0x20u,0xc8u,0xd0u,0xcbu,0xcdu,0x1cu,0x01u})
