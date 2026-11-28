@@ -1,0 +1,81 @@
+// Synthetic copied observations only: no game process or wall-clock waits.
+void djoseCarryFixtures() {
+    autoWalk=true;
+    for(bool northbound:{true,false}) {
+        fixtureFloor={};fixtureFloor.openPlane=true;player={0,-18,northbound?70.0:166.0};
+        Entity crossing;crossing.name=L"Destination via pedestal";crossing.viaForWorker=northbound?61:54;
+        crossing.position={0,-18,northbound?74.6:162.9};
+        fixtureTarget=crossing;pump();
+        nativeOwner=!northbound;routeNavAudio({player,crossing.position},crossing);
+        nativeOwner=false;drainSpeechDomainsForTest();said.clear();
+        NavLeg leg;
+        // The game can change both connectivity and the target while carrying.
+        // Those observations must not retire the route or announce an arrival.
+        sceneFacts.control=false;sceneFacts.controlled=false;sceneFacts.player.z=120;
+        auto unavailable=fixtureFloor;unavailable.events.ready=false;
+        navCollisionRevision.fetch_add(1);sceneFacts.collisionSerial=navCollisionSerial();
+        updateOwnedNavAudio(sceneFacts,unavailable,{},sceneHeader,L"");
+        check(navRouteKnown() && navLeg(leg) && leg.pendingObservation && said.empty(),
+            "native bridge carry suspends disconnected-route evaluation and movement");
+        for(unsigned frame=0;frame<4;++frame) {
+            ++sceneFacts.observationSerial;
+            updateOwnedNavAudio(sceneFacts,unavailable,{},sceneHeader,L"");
+        }
+        check(navRouteKnown() && said.empty(),"carried poses never spend missing-target retries or speak route loss");
+        // Restored control on the far bank consumes the takeoff waypoint.
+        // The next explicit path request will choose the real switch/recess.
+        Entity destination;destination.worker=crossing.viaForWorker;destination.name=L"Destination";
+        destination.position={0,-18,northbound?180.0:24.0};
+        sceneFacts.player={0,-18,northbound?162.9:74.6};sceneFacts.control=sceneFacts.controlled=true;
+        ++sceneFacts.observationSerial;
+        updateOwnedNavAudio(sceneFacts,unavailable,{destination},sceneHeader,L"");
+        check(!navRouteKnown() && !navLeg(leg) && said.empty(),
+            "landing retires the consumed takeoff instead of routing back across the gap");
+    }
+    // An ordinary route paused by native control loss still validates on return.
+    fixtureFloor={};fixtureFloor.openPlane=true;player={};
+    Entity goal;goal.worker=3;goal.name=L"Ordinary goal";goal.position={0,0,50};
+    fixtureRouteNavAudio({player,goal.position},goal);said.clear();
+    sceneFacts.control=false;sceneFacts.controlled=false;
+    auto unavailable=fixtureFloor;unavailable.events.ready=false;
+    updateOwnedNavAudio(sceneFacts,unavailable,{goal},sceneHeader,L"");
+    check(navRouteKnown() && said.empty(),"a present target cannot fail connectivity while control is disabled");
+    sceneFacts.control=true;sceneFacts.controlled=false;
+    updateOwnedNavAudio(sceneFacts,unavailable,{goal},sceneHeader,L"");
+    check(navRouteKnown() && said.empty(),"restoring the controller bit alone does not restore the actor");
+    sceneFacts.controlled=true;
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{goal},sceneHeader,L"");
+    NavLeg resumed;
+    check(navLeg(resumed) && !resumed.pendingObservation && !navRouteObservationPending && said.empty(),
+        "a connected ordinary route becomes usable on restored control");
+    sceneFacts.control=false;
+    updateOwnedNavAudio(sceneFacts,unavailable,{goal},sceneHeader,L"");
+    sceneFacts.control=true;
+    updateOwnedNavAudio(sceneFacts,unavailable,{goal},sceneHeader,L"");
+    check(!navRouteKnown() && said.size()==1 && said.back()==L"Route lost: no connected route",
+        "a real disconnection still speaks once after control returns");
+    clearNavRoute();fixtureFloor={};autoWalk=false;
+}
+
+void gapSwitchCoastFixture() {
+    fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;player={0,0,160};
+    Entity target;target.worker=61;target.name=L"Gap switch";target.position={0,0,180};
+    auto& zone=target.zone;zone.valid=zone.talk=zone.preciseTalk=true;
+    zone.shape=3;zone.center=target.position;zone.width=zone.depth=5;zone.range=4;zone.height=5;
+    const auto route=interactionRoute(fixtureFloor,player,zone);
+    check(!route.empty() && route.back().z>175,"switch approach ends inside the control, beyond the expanded fringe");
+    fixtureRouteNavAudio(route,target);said.clear();
+    player=route.back();pump();NavLeg leg;
+    check(navLeg(leg) && !leg.arrived && leg.pendingObservation && said.empty(),
+        "entering the gap switch releases movement before reporting arrival");
+    player.x=6;pump();
+    check(navLeg(leg) && !leg.arrived && !leg.pendingObservation && inInteractionZone(zone,leg.final),
+        "coasting beside the switch replans to a usable endpoint without false arrival");
+    player=leg.final;pump();
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{target},sceneHeader,L"");
+    check(navLeg(leg) && !leg.arrived,"duplicate switch pose cannot finish the facing handoff");
+    pump();
+    check(navLeg(leg) && leg.arrived && inInteractionZone(zone,player) && said.size()==1,
+        "a fresh stationary switch pose announces one actionable arrival");
+    clearNavRoute();autoWalk=false;fixtureFloor={};
+}

@@ -205,10 +205,15 @@ int main() {
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true;
     updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess moves on the first final-approach update");
     updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess without a socket approach keeps movement held");
-    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=1;
-    updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise socket recess moves on the first final-approach update");
-    updateAutoWalk();check(autoWalkActive() && !keyboard()[0xc8],"precise socket recess releases on the second update");
-    updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise socket recess resumes movement on the third update");
+    for(double face:{1.0,-1.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        for(unsigned frame=0;frame<4;++frame) {
+            updateAutoWalk();updateAutoWalk();
+            check(autoWalkActive() && keyboard()[0xc8]==0x80,"either socket face keeps movement through consecutive updates before input polling");
+            pad::State socketPad;autoWalkController(socketPad);
+            check(socketPad.ly==24000,"socket approach also retains controller movement");
+        }
+    }
     begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
     updateAutoWalk(); check(keyboard()[0xc8]==0x80,"distant socket face keeps running");
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6; leg.goal={0,0,2};

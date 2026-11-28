@@ -34,7 +34,7 @@ std::atomic<uint64_t> stamp{0};
 unsigned epoch=0;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
-bool unstickRight=false,approachPulse=false;
+bool unstickRight=false;
 double best=-1;
 Point last;
 FieldControlsSnapshot messageGuard;
@@ -129,7 +129,7 @@ void startAutoWalk() {
     if(leg.target.swimDepth && ((nativeInputUsesController() && diveButton<0) || (!nativeInputUsesController() && !diveScan))) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPulse=false;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
     last=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
@@ -234,12 +234,8 @@ void updateAutoWalk() {
     }
     if(desired!=octant) { octant=desired; octantSince=now; }
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
-    // Release between final Djose socket samples; push stands and intermediate
-    // ring legs keep continuous movement.
-    const bool socketApproach=zone.talk && zone.preciseTalk && zone.approach.x!=0;
-    if(socketApproach && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
-        approachPulse=!approachPulse;if(!approachPulse) {mask=0;stamp=now;return;}
-    } else approachPulse=false;
+    // Keep movement through input polls until the copied endpoint requests a
+    // release. Its subsequent stationary pose owns the socket handoff.
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;
     maskObservationRevision=observationRevision;
 }

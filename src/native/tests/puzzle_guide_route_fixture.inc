@@ -142,6 +142,10 @@ void djoseGuideRouteFixture() {
     guideSays(OwnedGuideAction::Path,entry.name.c_str(),"step 18 guides to the native crossing before the switch");
     fixtureGuidePlayer=entry.position;
     guideSays(OwnedGuideAction::Path,entry.name.c_str(),"standing at the crossing retains the handoff instruction");
+    auto landed=entry;landed.worker=0;landed.viaForWorker=-1;landed.name=L"Gap switch";landed.position={0,-19.5,180};
+    fixtureGuideEntities={landed};fixtureGuidePlayer={0,-18,162.9};
+    guideSays(OwnedGuideAction::Path,L"Interact with the puzzle control.","after landing the gap switch is an interaction, not a ride");
+    fixtureGuideEntities={entry};fixtureGuidePlayer=entry.position;
     {
         const bool previous=fixtureNativeOwner;fixtureNativeOwner=false;
         auto requested=entry;requested.worker=61;requested.viaForWorker=-1;

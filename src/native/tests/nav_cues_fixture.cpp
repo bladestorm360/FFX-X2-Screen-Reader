@@ -276,6 +276,7 @@ void dynamicGateFixtures() {
     clearNavRoute();sceneFacts.geometry.collision={};
 }
 }
+#include "nav_cues_djose_fixture.inc"
 int main(int argc,char**) {
     // Match installNavigation's bootstrap ownership setup. Retired containers
     // remain held by the fixture's prepared pools; no native-side destruction.
@@ -475,5 +476,7 @@ int main(int argc,char**) {
         std::printf("METRIC native leg reads=%u ready=%u invalid=%u during %u worker publishes.\n",reads,ready,invalid,writes.load());
         check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
     }
+    gapSwitchCoastFixture();
+    djoseCarryFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

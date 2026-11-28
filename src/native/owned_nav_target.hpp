@@ -17,6 +17,7 @@ struct OwnedNavTarget {
     double distance;
     EntryMask usefulEntries;
     unsigned butterflyEpoch;
+    int viaForWorker;
     bool unreachable,authoredTrialControl,butterflyStart,hazardous;
     bool swimApproach,swimReady;
     double swimClearance;
@@ -64,6 +65,7 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
 
     captured.distance=source.distance; captured.usefulEntries=source.usefulEntries;
     captured.butterflyEpoch=source.butterflyEpoch;
+    captured.viaForWorker=source.viaForWorker;
     captured.unreachable=source.unreachable;
     captured.authoredTrialControl=source.authoredTrialControl;
     captured.butterflyStart=source.butterflyStart; captured.hazardous=source.hazardous;
@@ -84,6 +86,7 @@ inline bool restoreOwnedNavTarget(const OwnedNavTarget& source, Entity& destinat
     restored.id=source.native.id; restored.actor=source.native.actor;
     restored.worker=source.native.worker; restored.position=source.native.position;
     restored.distance=source.distance;
+    restored.viaForWorker=source.viaForWorker;
     copyInteractionShape(static_cast<const InteractionShape&>(source.native.zone),
                          static_cast<InteractionShape&>(restored.zone));
     restored.zone.competing.reserve(source.native.zone.competing.count);

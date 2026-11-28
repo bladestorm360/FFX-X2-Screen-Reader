@@ -59,7 +59,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Charging wall recess 2. Take the sphere from charging wall recess 2.", 53, {58.96531295776367, -18.0, 38.614891052246094}, {0x0c00009a, 0x1, 0, 0}, true, false, false, L"Charging wall recess 2"},
         {L"Target: Pedestal. Stand centred on the opposite face, east or west, and insert it into the other socket.", 1, {0.0, -18.0, 24.0}, {0x0c000094, 0x1, 0, 0}, true, false, false, L"Pedestal", {0x0c00009a, 0x1, 0, 0}},
         {L"Target: Pedestal. Push the loaded pedestal into the electrical gap.", 1, {0.0, -18.0, 24.0}, {0x0c0000d9, 0x1, 1, 0}, true, true, true, L"Pedestal"},
-        {L"Target: Gap switch. Interact with the gap switch across the pedestal to activate the upper circuit.", 61, {0.0, -19.5, 180.0}, {0x0c0000da, 0x1, 1, 0}, true, true, true, L"Gap switch"},
+        {L"Target: Gap switch. Interact with the gap switch across the pedestal to activate the upper circuit.", 61, {0.0, -19.5, 180.0}, {0x0c0000da, 0x1, 1, 0}, true, false, true, L"Gap switch"},
         {L"Target: Charged Sphere door recess. Return across the pedestal and take the charged sphere from the door recess.", 54, {23.878921508789062, -17.993513107299805, 46.04050827026367}, {0x0c000094, 0x1, 3, 0}, true, false, false, L"Charged Sphere door recess"},
         {L"Target: Left circuit recess. Insert it into the left circuit recess.", 55, {-23.878921508789062, -18.0, 46.04050827026367}, {0x0c00009c, 0x1, 3, 0}, true, false, false, L"Left circuit recess"},
         {L"Target: Pedestal reset tile. Step on the pedestal reset tile to bring the pedestal back from the gap.", 67, {-74.87329864501953, -9.99302, 24.7354}, {0x0c0000d9, 0x1, 0, 0}, true, true, false, L"Pedestal reset tile"},
