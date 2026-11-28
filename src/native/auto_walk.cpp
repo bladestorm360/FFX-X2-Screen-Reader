@@ -153,18 +153,19 @@ void updateAutoWalk() {
     if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
     previous=now;
     const auto observationRevision=navRouteObservationRevision.load(std::memory_order_acquire);
-    const auto withhold=[&]() {
-        mask=0;arrivalReleased=false;approachPulse=false;
-        if(!collisionPendingSince) collisionPendingSince=now;
-        else if(now-collisionPendingSince>600) stop("route update unavailable",L"route blocked",true);
-    };
-    if(navRouteObservationPending.load(std::memory_order_acquire)) {withhold();return;}
+    if(navRouteObservationPending.load(std::memory_order_acquire)) {mask=0;arrivalReleased=false;return;}
     NavLeg leg;
     if(!navLeg(leg)) { stop("route lost",L"route lost",true); return; }
+    if(leg.pendingObservation) {mask=0;arrivalReleased=false;return;}
     // Withhold only synthetic input while the worker rebuilds a changed gate.
     // No wait occurs on this owner. An unavailable result stops immediately;
     // a pending result has the existing600ms field-recovery bound.
-    if(leg.pendingObservation || leg.pendingCollision) {withhold();return;}
+    if(leg.pendingCollision) {
+        mask=0;
+        if(!collisionPendingSince) collisionPendingSince=now;
+        else if(now-collisionPendingSince>600) stop("collision route update unavailable",L"route blocked",true);
+        return;
+    }
     if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
@@ -233,10 +234,10 @@ void updateAutoWalk() {
     }
     if(desired!=octant) { octant=desired; octantSince=now; }
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
-    // Release for one native update between final-approach movement samples.
-    // Keep intermediate ring legs continuous so their corners remain reachable.
-    const bool preciseStop=(zone.talk && (zone.obstacleRadius>0 || zone.preciseTalk)) || leg.target.pushControl==3;
-    if(preciseStop && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
+    // Release between final Djose socket samples; push stands and intermediate
+    // ring legs keep continuous movement.
+    const bool socketApproach=zone.talk && zone.preciseTalk && zone.approach.x!=0;
+    if(socketApproach && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
         approachPulse=!approachPulse;if(!approachPulse) {mask=0;stamp=now;return;}
     } else approachPulse=false;
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;

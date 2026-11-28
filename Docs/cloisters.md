@@ -3,13 +3,18 @@
 Expected-step tracking extends through Kilika, Djose,
 Macalania, Bevelle and Zanarkand. Besaid and the Kilika/Djose entry sphere
 recovery retain the upstream exact-fact rules. Later trackers use owned script
-bindings and explicit reset/lift position witnesses; scenes and messages hold
-the last step. Besaid manual selection remains independent of expected-step reads.
+bindings and explicit reset/lift position witnesses. Completed steps and checkpoints
+advance during scenes, messages and held pushes; automatic selection and later-route
+undo recovery wait for control to return. Deferred completion refreshes retry on
+native scene observations, and missing facts retain the guide and its prior progress.
+Besaid manual selection remains independent of expected-step reads.
 
-Final socket approaches alternate movement and release on native updates.
+Final Djose pedestal socket approaches alternate movement and release on native updates.
+Push stands and intermediate route legs keep continuous movement.
 Arrival requires a subsequent distinct stationary native pose, with repeated
-worker processing of the same pose ignored. The existing 600 ms pending-route
-failure bound still applies.
+worker processing of the same pose ignored. Only successful captures advance the
+pose serial. Observation and socket-settling waits have no timeout; the existing
+600 ms failure bound applies only to pending collision rebuilds.
 
 October15 correction: Zanarkand has separate first-visit and return-visit
 assistance. First visit opens only the normal trial gate and stops; the player

@@ -92,7 +92,8 @@ struct PuzzleProgress {unsigned expected=0;std::uint64_t placed=0,removed=0;};
 // Done(step) reports whether a checked step currently reads as done.
 // Cleared(step) reports whether its done binding reads empty (0), as a recess
 // or pedestal does once its sphere is taken back out.
-template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute& route,unsigned begin,unsigned end,PuzzleProgress& progress,Done&& done,Cleared&& cleared) {
+// During native scenes, defer undo recovery but still advance completed steps.
+template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute& route,unsigned begin,unsigned end,PuzzleProgress& progress,Done&& done,Cleared&& cleared,bool recover=true) {
     const auto& steps=route.steps;
     const auto bit=[](unsigned i) {return std::uint64_t{1}<<i;};
     const auto passed=[&](unsigned i) {return (progress.removed&bit(i))!=0 || done(steps[i]);};
@@ -130,7 +131,7 @@ template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute&
     //   hand the recess may have been emptied by play the guide cannot see (a
     //   floor pattern resetting), so the placement stays passed.
     const auto checkpoint=latestCheckpoint();
-    if(progress.placed) {
+    if(recover && progress.placed) {
         const auto inHand=[&](unsigned i) {return i>begin && steps[i-1].check && !steps[i-1].checkpoint && steps[i-1].done.value!=0 &&
             !puzzleStepPlaced(route,i-1) && done(steps[i-1]);};
         unsigned back=progress.expected;
@@ -166,7 +167,7 @@ template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute&
     // pass. Without that source step an empty hand proves nothing: the sphere
     // may have gone anywhere, so the guide stays put. Not for an unchecked
     // expected step, whose own action may have used the sphere.
-    if(progress.expected>begin && progress.expected<end) {
+    if(recover && progress.expected>begin && progress.expected<end) {
         const auto before=progress.expected-1;
         const auto& pickup=steps[before];
         if(steps[progress.expected].check && pickup.check && !pickup.checkpoint && pickup.done.value!=0 &&

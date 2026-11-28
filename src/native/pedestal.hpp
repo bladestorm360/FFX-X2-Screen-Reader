@@ -10,9 +10,9 @@ namespace ffx {
 enum class PushMode { Slide, Scripted, Single, Crossing };
 struct PedestalBindings {
     struct Value {unsigned binding=0;int value=0;};
-    // The largest original rule reads seven bindings (Djose). Eight retains
-    // every supplied fact without an allocating map on the native owner.
-    std::array<Value,8> rows{};unsigned count=0;
+    // Djose reads eight bindings. Ten leaves room for more captured facts
+    // without an allocating map on the native owner.
+    std::array<Value,10> rows{};unsigned count=0;
     PedestalBindings()=default;
     PedestalBindings(std::initializer_list<Value> values) {for(const auto& row:values) (*this)[row.binding]=row.value;}
     int& operator[](unsigned binding) {

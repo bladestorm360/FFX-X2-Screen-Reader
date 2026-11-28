@@ -104,7 +104,7 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
 void prepareNavigationSceneStorage() {cachedAreaNames.prepare();}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
-    static unsigned observationSerial=0;s.observationSerial=++observationSerial;
+    s.observationSerial=0;
     s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
     s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=s.surfaceReady=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
@@ -166,7 +166,9 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
             (!g.vertexCount || copyReadyRegion(g.vertices,s.vertices.data(),g.vertexCount*8,g.vertexCount*8));
     }
     s.geometry.roomState=roomStateToken(s.parts,s.partCount);
-    return s.epoch==generation();
+    if(s.epoch!=generation()) return false;
+    static unsigned observationSerial=0;s.observationSerial=++observationSerial;
+    return true;
 }
 void captureNavigationAreaNames(Scene& s,const AreaNameDemand& demand) {
     if(!nativeGameThread() || !cachedAreaNames.ready() || !demand.count || demand.epoch!=s.epoch || demand.revision!=s.revision || demand.count>AreaNameLimit) return;

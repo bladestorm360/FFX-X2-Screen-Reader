@@ -117,9 +117,9 @@ void lockSelected() {
 void guideTargets(const nav::Scene& observation,std::vector<Entity>& found) {
     for(auto& e:found) {
         if(e.inactive && ownedGuideTargetsTile(observation,e)) {
-            // Live Djose 2026-11-25: the inactive reset tile row (worker 67)
-            // has no valid entry region, so auto walk refused it. Stepping on
-            // the tile works, so aim at a small circle on the tile itself.
+            // Djose's inactive reset tile row (worker 67) has no valid entry
+            // region. Stepping on the tile works, so aim at a small circle
+            // on the tile itself.
             if(!e.zone.valid) e.zone=guideTileZone(e);
             if(e.zone.valid) e.inactive=false;
             continue;
@@ -128,9 +128,9 @@ void guideTargets(const nav::Scene& observation,std::vector<Entity>& found) {
         const auto recess=std::find_if(found.begin(),found.end(),[&](const Entity& r) {return r.worker==e.worker && !r.pushControl && r.name==L"Pedestal sphere recess";});
         if(recess==found.end() || !recess->zone.valid) continue;
         if(face.x!=0 || face.z!=0) recess->zone.approach=face;
-        // In-game 2026-11-20 Djose step 11: the recess zone has no keep-out,
-        // so the walk to the east face crossed the pedestal, touched its west
-        // face and the push script took control. Keep the pedestal body.
+        // A Djose recess zone without the pedestal obstacle lets a walk to
+        // the east socket touch the west push face and transfer control.
+        // Keep the pedestal body out of the route.
         const auto obstacle=e.zone.obstacle;const double radius=e.zone.obstacleRadius;
         e.zone=recess->zone;e.inactive=recess->inactive;
         if(radius>0 && !(e.zone.obstacleRadius>0)) {e.zone.obstacle=obstacle;e.zone.obstacleRadius=radius;}
@@ -338,7 +338,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     if(!ready) {nav::navigationWaitingForData(true);return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
-    guideTargets(observation,found);
+    refreshOwnedPuzzleGuide(observation);guideTargets(observation,found);
     const auto& geometry=observation.geometry;
     const bool sameMesh=s.haveMesh && reach::sameGeometry(s.meshContext.geometry,geometry.geometry) && s.meshContext.swimming==geometry.swimming && s.meshContext.waterBake==geometry.waterBake && s.meshContext.waterCrossings==geometry.waterCrossings && nav::sameRouteEvents(s.meshContext.events,geometry.events) &&
         s.meshContext.collision.actorFlags==geometry.collision.actorFlags && s.meshContext.collision.actorIsControlled==geometry.collision.actorIsControlled &&
@@ -415,7 +415,7 @@ void capture(Event&) {
     captureNavCamera();
     nav::captureRequestedNavigationScene(true);captureWallCues();nav::dispatchNavigationIntents();
 }
-bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown();}
+bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown() || ownedGuideRefreshDeferred();}
 void actorEvent(Event&) {finishMapArrival();if(observationNeeded()) nav::requestNavigationScene();}
 void movementBefore(Event& e) {
     if(inBattle() || scene || airshipNavigationUiActive()) return;const auto player=playerActor();if(!player || !read<uint16_t>(player+2)) return;
