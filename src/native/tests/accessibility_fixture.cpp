@@ -155,10 +155,10 @@ bool hiddenAirshipMenuAvailable() { return setting(Setting::HiddenAirshipDestina
 bool beginHiddenAirshipSearch(unsigned destination) { if(!hiddenAirshipMenuAvailable()) return false; begunAirshipDestination=destination; airshipBeginAfterClose=!modMenuActive()&&!captured; return true; }
 unsigned wakkaKey=0,wakkaResets=0;
 bool wakkaMenuActive() { return fixtureWakka; }
-bool wakkaHelp=false,plannerHelp=false;
-void wakkaMenuKey(unsigned vk,bool shift) { wakkaKey=vk;wakkaHelp=vk==VK_OEM_2 && shift; }
+bool wakkaHelp=false,plannerHelp=false,modalRepeatHelp=false;
+void wakkaMenuKey(unsigned vk,bool shift,bool repeatHelp) { wakkaKey=vk;wakkaHelp=vk==VK_OEM_2 && shift;modalRepeatHelp=repeatHelp; }
 void resetWakka() { fixtureWakka=false; ++wakkaResets; }
-void spherePlannerKey(unsigned vk,bool shift) {plannerHelp=vk==VK_OEM_2 && shift;}
+void spherePlannerKey(unsigned vk,bool shift,bool repeatHelp) {plannerHelp=vk==VK_OEM_2 && shift;modalRepeatHelp=repeatHelp;}
 }
 #include "test_speech_domains.hpp"
 namespace ffx {void captureSpeech(bool value) {captured=value;speechq::fixture::modal=value;}}
@@ -184,6 +184,7 @@ void contextHelpChecks() {
     if(!supportedLayout) return; // F8 Help is tested on every keyboard layout.
     const auto help=[&]() {pressForTest(chord,true);return said.back();};
     check(help().find(L"Field.")==0,"field help speaks");
+    if(repeatShortcutAvailable()) check(said.back().find(L"L repeats the last game")!=std::wstring::npos,"field help advertises available repeat");
     configScans[0]=static_cast<uint8_t>(scan);
     for(const unsigned slot:{0u,49u,74u}) {
         keyboardConfig.ids[slot]=28;
@@ -207,8 +208,26 @@ void contextHelpChecks() {
     trialPresent=true;check(help().find(L"Cloister of Trials.")==0,"Cloister help speaks");trialPresent=false;
     viaPresent=true;check(help().find(L"Via Purifico.")==0,"Via help names its own menu");viaPresent=false;
     fixtureGagazet=true;check(help().find(L"Gagazet cave puzzles.")==0 && said.back().find(L"F9")==std::wstring::npos,"Gagazet omits the Cloister step commands");fixtureGagazet=false;
-    fixturePlanner=true;menuKeyForTest(VK_OEM_2,true);check(plannerHelp,"modal planner receives help on its own input route");fixturePlanner=false;
-    fixtureWakka=true;menuKeyForTest(VK_OEM_2,true);check(wakkaHelp,"modal reel picker receives help on its own input route");fixtureWakka=false;
+    fixturePlanner=true;menuKeyForTest(VK_OEM_2,true);
+    check(plannerHelp && modalRepeatHelp==repeatShortcutAvailable(),"modal planner receives help and the repeat hint on its input route");fixturePlanner=false;
+    fixtureWakka=true;menuKeyForTest(VK_OEM_2,true);
+    check(wakkaHelp && modalRepeatHelp==repeatShortcutAvailable(),"modal reel picker receives help and the repeat hint on its input route");fixtureWakka=false;
+}
+void repeatBindingChecks() {
+    const auto scan=MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX);
+    const bool mapped=scan && scan<0x80;
+    check(repeatShortcutAvailable()==mapped,"plain L is available with a known free layout mapping");
+    const auto oldScan=configScans[0];configScans[0]=static_cast<uint8_t>(scan);
+    for(unsigned slot:{0u,49u,74u}) {
+        keyboardConfig.ids[slot]=28;
+        check(!repeatShortcutAvailable(),"repeat respects primary and alternate binding slots");
+        keyboardConfig.ids[slot]=0;
+    }
+    configScans[0]=oldScan;
+    const auto oldConfig=configAddress;configAddress=0;
+    check(!repeatShortcutAvailable(),"repeat leaves the key native when binding data is missing");configAddress=oldConfig;
+    namingContext=true;check(!repeatShortcutAvailable(),"name and password entry retain L");namingContext=false;
+    fixtureLoading=true;check(!repeatShortcutAvailable(),"repeat cannot capture during loading");fixtureLoading=false;
 }
 int main() {
     installTextPlans();
@@ -251,6 +270,7 @@ int main() {
     scene=0;trialPresent=true;
     pressForTest(VK_F10,false); check(!modMenuActive() && said.back()==L"Fixture trial","path shortcut does not open settings");
     trialPresent=false;
+    repeatBindingChecks();
     contextHelpChecks();
     pressForTest(VK_F8,false);
     check(modMenuActive() && captured,"spoken menu captures game narration");
@@ -259,6 +279,13 @@ int main() {
     menuKeyForTest(VK_RETURN);
     check(said.back().find(L"Menu du mod.")==0 && said.back().find(L"Exploration.")!=std::wstring::npos && modMenuActive(),
         "localized F8 Help speaks menu and field controls during modal speech capture");
+    if(repeatShortcutAvailable()) {
+        check(said.back().find(L"L r\u00e9p\u00e8te la derni\u00e8re annonce")!=std::wstring::npos,"F8 Help includes localized repeat");
+        const auto priorScan=configScans[0];configScans[0]=static_cast<uint8_t>(MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX));
+        keyboardConfig.ids[49]=28;menuKeyForTest(VK_RETURN);
+        check(said.back().find(L"L r\u00e9p\u00e8te")==std::wstring::npos,"F8 Help omits repeat when the game owns L");
+        keyboardConfig.ids[49]=0;configScans[0]=priorScan;
+    }
     fixtureMenuLanguage=1;
     if(contexts[VK_OEM_2|0x100]()) {
         menuKeyForTest(VK_OEM_2,true);
@@ -429,6 +456,7 @@ int main() {
     selectRow(L"Controller bindings, submenu");
     menuKeyForTest(VK_RETURN); menuKeyForTest(VK_RETURN);
     check(learningControllerBinding(),"bindings menu starts learn");
+    check(!repeatShortcutAvailable(),"controller binding capture keeps exclusive focus from repeat");
     captureControllerBinding(pad::bit(pad::West));
     check(controllerBinding(pad::PreviousTarget)==pad::West && controllerBinding(pad::Gil)==pad::Left,"binding collision swaps assignments");
     drainSettingsForTest();

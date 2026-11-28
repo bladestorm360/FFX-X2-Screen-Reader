@@ -120,6 +120,14 @@ Ordinary field F11 is passed through to the game. **F9/F10** select the
 previous/next step only while a supported guide is active; Shift+F11 reads the
 step inferred from game state when identifiable.
 
+Press plain **L** to repeat the most recent game or navigation announcement on
+the field, in battle, or in a game or mod menu. This interrupts current speech.
+Repeat history excludes F8 announcements and contextual Help. A replay can
+include dialogue whose usual mod speech was suppressed during game voice playback.
+The shortcut is available when both native binding slots leave L free. Modified
+presses and text entry keep their usual input handling. Localized Help lists L
+when it's available. **F11** still follows the context above.
+
 In Zanarkand, interact with a pattern display and let its animation finish.
 Autodetail reads the displayed glyphs. To review them, use **F8 > Miscellaneous >
 Cloister of Trials > Review displayed glyph sequence**. Up/Down select a glyph;

@@ -367,6 +367,7 @@ void speakHelp(bool includeMenu) {
     TextPlan plan;prepareTextPlan(plan,"mod-context-help");
     plan.headline=gameHelp(plan,text);
     if(includeMenu) plan.headline=planSuffix(plan,planLiteral(plan,text.settings),plan.headline,L" ");
+    if(repeatShortcutAvailable()) plan.headline=planSuffix(plan,plan.headline,planLiteral(plan,text.repeat),L" ");
     commitTextPlan(plan);
 }
 unsigned helpShortcutScan() {
@@ -420,10 +421,17 @@ void openHiddenAirshipMenu() {
 void modMenuReply(const std::wstring&) {}
 bool modMenuActive() { return active.load() || spherePlannerActive() || wakkaMenuActive(); }
 bool puzzleGuidanceAvailable() { return nativeGameThread() && guideKeysAvailable(); }
+bool repeatShortcutAvailable() {
+    if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
+       inputDialogActive() || learningControllerBinding()) return false;
+    const auto scan=MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX);
+    return scan<0x80 && configuredKeyboardScanIsFree(scan);
+}
 void modMenuKey(unsigned vk,bool shift) {
     const bool help=vk==VK_OEM_2 && shift && helpShortcutScan()!=0;
-    if(wakkaMenuActive()) { wakkaMenuKey(vk,help); return; }
-    if(spherePlannerActive()) { if(vk!=VK_OEM_2 || help) spherePlannerKey(vk,shift); return; }
+    const bool repeatHelp=help && repeatShortcutAvailable();
+    if(wakkaMenuActive()) { wakkaMenuKey(vk,help,repeatHelp); return; }
+    if(spherePlannerActive()) { if(vk!=VK_OEM_2 || help) spherePlannerKey(vk,shift,repeatHelp); return; }
     if(!active) return;
     if(epoch!=generation()) { close(); return; }
     if(page==Page::ZanarkandPattern) {
@@ -437,7 +445,12 @@ void modMenuKey(unsigned vk,bool shift) {
     }
     switch(vk) {
     case VK_F8: close(); break;
-    case VK_OEM_2: if(help) emitReady(contextHelpText(nativeMenuLanguage()).settings,"mod-context-help"); break;
+    case VK_OEM_2: if(help) {
+        const auto& text=contextHelpText(nativeMenuLanguage());
+        TextPlan p;prepareTextPlan(p,"mod-context-help");p.headline=planLiteral(p,text.settings);
+        if(repeatHelp) p.headline=planSuffix(p,p.headline,planLiteral(p,text.repeat),L" ");
+        commitTextPlan(p);
+        } break;
     case VK_F6: beaconKey(false); break;
     case VK_F7: detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:

@@ -103,6 +103,13 @@ data, text entry or resource loading leaves the key with the game. A claimed
 press stays consumed if the command queue is full. F8 Help works independently
 of keyboard layout and bindings.
 
+Plain **L** uses the same read-only native binding snapshot as Shift+Slash.
+The input queue retains the claim through release and rechecks availability
+at the native return. DirectInput and Windows messages supply modifier state.
+A mod modal still owns its input, and an accepted L invokes the global repeat
+queue without activating a row. This reuses the F11 repeat history, which
+stores game or navigation announcements and skips mod-owned Help and settings.
+
 `physical_gamepad.cpp` exclusively owns SDL initialization/device enumeration,
 event pumping and snapshots. `controller.cpp` consumes copied states at native
 input boundaries, preserving ordinary input and consuming only reserved commands.

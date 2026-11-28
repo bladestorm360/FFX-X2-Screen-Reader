@@ -22,7 +22,7 @@
 
 namespace ffx {
 namespace {
-struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; };
+struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; bool repeat=false; };
 struct Binding {void(*handler)(bool)=nullptr;bool(*available)()=nullptr;bool exclusive=false;};
 // Installed on bootstrap before enabling input hooks; read-only afterward.
 std::array<Binding,256> bindings;
@@ -37,6 +37,9 @@ std::atomic<unsigned> inputRevision{1};
 std::array<bool,256> swallowedMessages{};
 std::atomic<bool> keyboard{false};
 thread_local unsigned messageDepth = 0;
+bool plainRepeatAvailable(bool shift,bool control,bool systemModifier) {
+    return !shift && !control && !systemModifier && repeatShortcutAvailable();
+}
 void messageEnter(Event& e) { e.before[0] = ++messageDepth; }
 void received(Event& e) {
     if (messageDepth) --messageDepth;
@@ -65,8 +68,13 @@ void received(Event& e) {
     const bool repeat=down && (message.lParam & (1u<<30));
     const bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
     const bool control=(GetKeyState(VK_CONTROL)&0x8000)!=0;
-    bool captured=swallowedMessages[vk] || capturesKey(vk,shift,control);
-    if(down && !repeat) captured=keyboard?capturesKey(vk,shift,control):consumeKey(vk,shift,control);
+    const bool systemModifier=vk=='L' && (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
+        (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
+    bool captured=swallowedMessages[vk];
+    if(down && !repeat) captured=keyboard?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
+    // Retain the original L press owner across modifier changes. Modals still
+    // take all keyboard input, including keys already held when they opened.
+    else if(!captured) captured=vk=='L'?modMenuActive():capturesKey(vk,shift,control);
     swallowedMessages[vk]=down && captured;
     if(captured) {
         message.message=WM_NULL; write<MSG>(e.args[0],message);
@@ -78,7 +86,9 @@ void drainKeys() {
     // One bounded FIFO drain; publications and availability handback never wait.
     for(unsigned count=0;count<64 && queue.tryPop(event);++count)
       if(event.epoch==generation() && event.revision==inputRevision.load(std::memory_order_acquire) && gameFocused() && event.escape==escMenuActive() && (!event.guard || event.guard())) {
-        if(event.menu) { if(modMenuActive()) modMenuKey(event.vk,event.shift); }
+        if(event.repeat) {
+            if(event.menu==modMenuActive() && !utilityConsoleActive() && repeatShortcutAvailable()) repeatSpeech(false);
+        } else if(event.menu) { if(modMenuActive()) modMenuKey(event.vk,event.shift); }
         else if(!modMenuActive() && !utilityConsoleActive()) {
             if(event.activity) dispatchMinigameKey(event.vk,event.shift);
             else if(event.scoped) {
@@ -138,10 +148,21 @@ void directKeyboard(bool active) {
 void queueKey(unsigned vk, bool shift) {
     consumeKey(vk,shift);
 }
-bool consumeKey(unsigned vk,bool shift,bool control) {
+bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(!nativeGameThread() || !vk || !gameFocused() || utilityConsoleActive()) return false;
     observeInputDevice(false);
     autoWalkPlayerInput(vk);
+    if(vk=='L') {
+        const bool menu=modMenuActive();
+        const bool repeat=plainRepeatAvailable(shift,control,systemModifier);
+        interruptSpeechForInput();
+        if(!repeat) return menu;
+        Key event{vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),menu,false,escMenuActive()};
+        event.repeat=true;
+        // A press claimed for repeat stays consumed through release, including under queue pressure.
+        (void)queue.tryPush(event);
+        return true;
+    }
     const bool activity=minigameCapturesKey(vk);
     const bool captured=activity || capturesKey(vk,shift,control);
     // Unbound function keys belong to the game/screen reader, including NVDA
@@ -157,9 +178,10 @@ bool consumeKey(unsigned vk,bool shift,bool control) {
     // while its physical press/repeat/release stays ours instead of native F1.
     return accepted || (registeredChord && registeredChord->exclusive);
 }
-bool capturesKey(unsigned vk,bool shift,bool control) {
+bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(!nativeGameThread() || !gameFocused() || utilityConsoleActive()) return false;
     if(modMenuActive()) return true;
+    if(vk=='L') return plainRepeatAvailable(shift,control,systemModifier);
     if(blitzCapturesKey(vk,control)) return true;
     if(fieldControlsCapturesKey(vk,control)) return true;
     if(battleSensorCapturesKey(vk,control)) return true;

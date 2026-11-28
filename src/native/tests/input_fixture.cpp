@@ -36,6 +36,10 @@ unsigned blitzInputs=0;
 bool dispatchBlitzKey(unsigned vk,bool control) { if(!blitzCapturesKey(vk,control)) return false; ++blitzInputs; return true; }
 unsigned speechInputs=0;
 void interruptSpeechForInput() { ++speechInputs; }
+bool repeatAvailable=false;
+unsigned repeatCalls=0;
+bool repeatShortcutAvailable() {return repeatAvailable && !testInputDialog;}
+void repeatSpeech(bool) {++repeatCalls;}
 bool activity=false; unsigned activityInputs=0;
 bool minigameCapturesKey(unsigned vk) { return activity && vk==VK_F6; }
 bool dispatchMinigameKey(unsigned vk,bool) { if(!minigameCapturesKey(vk)) return false; ++activityInputs; return true; }
@@ -429,5 +433,77 @@ int main() {
     check(!keys[DIK_N]&&pressed==beforeDialog,"dialog's held shortcut drains after closing");
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
     check(pressed==beforeDialog+1,"fresh shortcut works again after dialog key release");
+    check(!capturesKey('L') && !consumeKey('L',false),"unavailable repeat leaves L to the game");
+    repeatAvailable=true;
+    check(capturesKey('L') && !capturesKey('L',true) && !capturesKey('L',false,true) && !capturesKey('L',false,false,true),
+        "only plain L is available outside a mod modal");
+    consumeKey('L',false);repeatAvailable=false;drain();
+    check(!repeatCalls,"the queued repeat rechecks native ownership before dispatch");
+    repeatAvailable=true;consumeKey('L',false);drain();
+    check(repeatCalls==1,"plain L repeats in the field");
+    testEsc=true;consumeKey('L',false);drain();testEsc=false;
+    check(repeatCalls==2,"plain L repeats in the native Escape menu");
+    const auto beforeMenuKeys=menuKeys.size();
+    testModMenu=true;consumeKey('L',false);consumeKey('L',false,true);drain();testModMenu=false;
+    testPlanner=true;consumeKey('L',false);drain();testPlanner=false;
+    check(repeatCalls==4 && menuKeys.size()==beforeMenuKeys,"plain repeat works through modals without sending them an activation");
+    testModMenu=true;repeatAvailable=false;check(consumeKey('L',false),"mod modal keeps its input ownership for a bound L");
+    drain();testModMenu=false;repeatAvailable=true;
+    check(repeatCalls==4,"a bound L cannot repeat behind a mod modal");
+
+    keys.fill(0);fire(0xfffe0001,state);directKeyboard(false);
+    fixtureModifiers[VK_CONTROL]=0x80;SetKeyboardState(fixtureModifiers);
+    msg={};msg.message=WM_KEYDOWN;msg.wParam='L';fire(0xffff0000,message);drain();
+    check(msg.message==WM_KEYDOWN && repeatCalls==4,"Ctrl+L stays with the Windows input owner");
+    fixtureModifiers[VK_CONTROL]=0;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);
+    check(msg.message==WM_KEYDOWN,"releasing Ctrl keeps a native L repeat native");
+    msg.message=WM_KEYUP;fire(0xffff0000,message);check(msg.message==WM_KEYUP,"native L also receives release");
+    repeatAvailable=false;msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);
+    check(msg.message==WM_KEYDOWN,"bound L reaches the game before a mod menu opens");
+    testModMenu=true;msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);
+    check(msg.message==WM_NULL,"open mod menu retains exclusive input for the held L");
+    testModMenu=false;msg.message=WM_KEYUP;fire(0xffff0000,message);
+    check(msg.message==WM_NULL && repeatCalls==4,"modal handback consumes the held release without replay");
+    repeatAvailable=true;
+    msg.message=WM_SYSKEYDOWN;msg.lParam=1u<<29;fire(0xffff0000,message);drain();
+    check(msg.message==WM_SYSKEYDOWN && repeatCalls==4,"Alt+L passes through the Windows system-key path");
+    msg.message=WM_SYSKEYUP;fire(0xffff0000,message);
+    fixtureModifiers[VK_LWIN]=0x80;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);drain();
+    check(msg.message==WM_KEYDOWN && repeatCalls==4,"Windows+L does not become an in-game repeat request");
+    msg.message=WM_KEYUP;fire(0xffff0000,message);fixtureModifiers[VK_LWIN]=0;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);drain();
+    check(msg.message==WM_NULL && repeatCalls==5,"Windows fallback delivers plain L once");
+    repeatAvailable=false;msg.message=WM_KEYUP;fire(0xffff0000,message);
+    check(msg.message==WM_NULL,"binding changes cannot release an already claimed L into the game");
+    repeatAvailable=true;directKeyboard(true);
+
+    const auto repeatScan=MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX);
+    if(repeatScan && repeatScan<0x80 && MapVirtualKeyW(repeatScan,MAPVK_VSC_TO_VK_EX)=='L') {
+        for(unsigned modifier:{DIK_LSHIFT,DIK_RCONTROL,DIK_LMENU,DIK_RWIN}) {
+            keys.fill(0);fire(0xfffe0001,state);
+            keys[modifier]=keys[repeatScan]=0x80;fire(0xfffe0001,state);drain();
+            check(keys[repeatScan] && repeatCalls==5,"DirectInput state passes modified L");
+        }
+        keys.fill(0);fire(0xfffe0001,state);
+        DIDEVICEOBJECTDATA repeatRecords[2]{};
+        repeatRecords[0].dwOfs=DIK_LMENU;repeatRecords[1].dwOfs=repeatScan;
+        repeatRecords[0].dwData=repeatRecords[1].dwData=0x80;
+        unsigned repeatCount=2;
+        data.args[2]=reinterpret_cast<uintptr_t>(repeatRecords);data.args[3]=reinterpret_cast<uintptr_t>(&repeatCount);data.args[4]=0;
+        fire(0xfffe0002,data);drain();check(repeatCount==2 && repeatCalls==5,"buffered Alt+L remains native");
+        keys.fill(0);fire(0xfffe0001,state);
+        repeatRecords[0]={};repeatRecords[0].dwOfs=repeatScan;repeatRecords[0].dwData=0x80;
+        repeatCount=1;data.args[4]=DIGDD_PEEK;
+        fire(0xfffe0002,data);drain();check(!repeatCount && repeatCalls==5,"buffered Peek recognizes L without dispatch");
+        repeatCount=1;data.args[4]=0;fire(0xfffe0002,data);drain();
+        check(!repeatCount && repeatCalls==6,"buffered plain L dispatches once");
+        keys.fill(0);fire(0xfffe0001,state);
+        for(unsigned i=0;i<64;++i) check(consumeKey('N',false),"fill the command queue before repeat");
+        keys[repeatScan]=0x80;fire(0xfffe0001,state);
+        check(!keys[repeatScan],"claimed L stays consumed under real queue pressure");
+        drain();check(repeatCalls==6,"a refused repeat never replays later");
+    }
     std::puts("PASS: native keyboard, Escape PInput manual help/retirement, exclusive Shift-F1 under queue pressure/console focus, plain F1 and NVDA F12 passthrough, modifier/context shortcuts, exclusive menus, buffered Peek, focus, generation and SDL isolation.");
 }

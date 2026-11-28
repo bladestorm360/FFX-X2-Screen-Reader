@@ -228,9 +228,12 @@ void cases(const wchar_t* path) {
     check(calls==forwarded+2 && wakkaMenuActive() && captured && clockWords[0]==1,
         "foreign wrappers forward native stubs without waiting or touching owner choice/timer state");owner=true;
     owner=false; wakkaMenuKey(VK_RETURN); check(wakkaMenuActive() && clockWords[0]==1,"foreign-thread key cannot mutate paused native state"); owner=true;
-    wakkaLocale=2;wakkaMenuKey(VK_OEM_2,true);wakkaLocale=1;
+    wakkaLocale=2;wakkaMenuKey(VK_OEM_2,true,true);wakkaLocale=1;
     check(spoken.find(L"Rouleaux de Wakka.")==0 && wakkaMenuActive() && clockWords[0]==1,
         "localized reel help speaks during modal capture while preserving the paused native clock");
+    check(spoken.find(L"L r\u00e9p\u00e8te")!=std::wstring::npos,"localized reel help includes available repeat");
+    wakkaMenuKey(VK_OEM_2,true);
+    check(spoken.find(L"L repeats")==std::wstring::npos,"reel help omits unavailable repeat");
     wakkaMenuKey(VK_END); check(spoken==L"Thunder Shot","native valid Element matches and last choice");
     wakkaMenuKey(VK_HOME); check(spoken==L"Fire Shot","first native match");
     wakkaMenuKey(VK_DOWN); check(spoken==L"Ice Shot","next native match");

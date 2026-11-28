@@ -26,7 +26,7 @@ struct Facts {
     uintptr_t grid=0,definitions=0,itemDefinitions=0;unsigned epoch=0,language=0,uiLanguage=1,revision=0;
 };
 struct Frame {Facts facts;unsigned revision=0;};
-struct Packet {SphereWork work;unsigned epoch=0,revision=0,slot=Slots,token=0,key=0;bool shift=false,cursor=false,open=false;};
+struct Packet {SphereWork work;unsigned epoch=0,revision=0,slot=Slots,token=0,key=0;bool shift=false,cursor=false,open=false,repeatHelp=false;};
 struct Owned {
     GridSnapshot grid;std::array<std::wstring,7> people;std::array<std::wstring,8> stats;
     std::array<std::wstring,256> itemNames;std::array<unsigned,256> stock{};unsigned epoch=0,revision=0;bool open=false;
@@ -144,7 +144,7 @@ void consume(const speechq::Header& header,const std::wstring& data) {
     switch(packet.work) {
     case SphereWork::Abilities:openSpherePlanner(packet.shift);break;
     case SphereWork::Paths:openSpherePathMenu(packet.shift);break;
-    case SphereWork::Key:spherePlannerKey(packet.key,packet.shift);break;
+    case SphereWork::Key:spherePlannerKey(packet.key,packet.shift,packet.repeatHelp);break;
     case SphereWork::Section:sphereSectionKey(packet.shift,packet.cursor);break;
     case SphereWork::Orientation:sphereOrientationKey(packet.shift);break;
     case SphereWork::Clear:clearSphereTargets();break;
@@ -153,10 +153,11 @@ void consume(const speechq::Header& header,const std::wstring& data) {
 }
 }
 void startSphereWork() {if(started.load()) return;frames.prepare();immutable.prepare();state.prepare();speechq::registerDomain(Domain,consume,[](unsigned){retire();});speechq::registerDomainMaintenance(Domain,retire);started.store(true,std::memory_order_release);}
-bool queueSphereWork(SphereWork work,bool shift,unsigned key,bool cursor) {
+bool queueSphereWork(SphereWork work,bool shift,unsigned key,bool cursor,bool repeatHelp) {
     if(!nativeGameThread()) return !spherePreparationOwner();
     if(!started.load(std::memory_order_acquire)) {output(L"Sphere Grid preparation is unavailable",true,"sphere-pressure");return true;}
     Packet packet;packet.work=work;packet.epoch=generation();packet.revision=revision.load();packet.shift=shift;packet.key=key;packet.cursor=cursor;packet.open=sphereGridOpen();
+    packet.repeatHelp=repeatHelp;
     if(work==SphereWork::Abilities || (work==SphereWork::Paths && !shift) || work==SphereWork::Section || work==SphereWork::Orientation) {
         unsigned token=(nextToken.fetch_add(1)+1)&~Writing;if(!token) token=(nextToken.fetch_add(1)+1)&~Writing;
         for(unsigned i=0;i<Slots;++i) {unsigned empty=0;if(tickets[i].compare_exchange_strong(empty,token|Writing,std::memory_order_acquire)) {packet.slot=i;break;}}

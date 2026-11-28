@@ -6,6 +6,7 @@ struct ModMenuState { std::wstring trial; UtilityText status; bool supported = f
 void openModMenu(const ModMenuState&);
 bool modMenuActive();
 bool puzzleGuidanceAvailable(); // Same actual field-guide predicate as F9/F10; Native owner only.
+bool repeatShortcutAvailable(); // Native owner only.
 void installModMenu();
 void modMenuReply(const std::wstring&);
 void modMenuKey(unsigned vk,bool shift=false);

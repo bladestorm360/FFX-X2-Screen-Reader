@@ -236,6 +236,20 @@ the landing commits. PR #5 remains open for the deferred proposals.
   [PR #15](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/15),
   [battle target behavior](features/battle/index.md#commands-and-event-speech),
   [remaining gameplay checks](features/verification.md#battle-target-ailments).
+- **Repeat shortcut.** The owner approved the PR #16 hand-merge with safe
+  native input ownership and localized Help. Plain L repeats the most recent
+  game or navigation announcement through the existing queue. The physical
+  press stays with the selected owner through release, including when the
+  mod queue is full. Modified presses, text entry and configured native
+  bindings keep their established ownership. The F8 menu, Sphere Grid
+  planner and Wakka's reel picker allow repeat without changing their selection.
+  Bounded x86 input, accessibility menu, sphere and speech checks passed,
+  including a verbatim replay while Help was active. Both 176-hook reader
+  profiles and all ten retained Wakka variants passed. Local deployment and
+  gameplay remain on hold.
+  [PR #16](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/16),
+  [repeat controls](controls.md#mod-controls),
+  [remaining gameplay checks](features/verification.md#repeat-the-last-announcement).
 - **Enemy HP/MP display evidence unresolved.** The user recalls obtaining
   screenshots of an enemy HP bar. The retained Battle Mode screenshot shows
   party HP and MP and the turn order. Earlier notes document numeric party

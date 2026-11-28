@@ -318,12 +318,15 @@ void effectCreated(Event& e) {
 }
 }
 bool wakkaMenuActive() { return active; }
-void wakkaMenuKey(unsigned vk,bool shift) {
+void wakkaMenuKey(unsigned vk,bool shift,bool repeatHelp) {
 
     if(!nativeGameThread()) return;
     if(!validMenu()) { releaseMenu(true); return; }
     if(vk==VK_OEM_2 && shift) {
-        output(contextHelpText(nativeMenuLanguage()).reels,true,WakkaChoiceProducer);
+        const auto& text=contextHelpText(nativeMenuLanguage());
+        TextPlan p;prepareTextPlan(p,WakkaChoiceProducer);p.headline=planLiteral(p,text.reels);
+        if(repeatHelp) p.headline=planConcat(p,p.headline,planConcat(p,planLiteral(p,L" "),planLiteral(p,text.repeat)));
+        commitTextPlan(p);
         return;
     }
     if(vk==VK_ESCAPE || vk==VK_BACK || vk==VK_F8) {

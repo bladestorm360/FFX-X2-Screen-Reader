@@ -1,5 +1,14 @@
 # Verification and remaining gameplay checks
 
+## Repeat the last announcement
+
+On the field, select a destination and press **L** twice. Expect the last
+announcement word for word. Open **F8** and press **L** again, then repeat after
+using **Shift+Slash** in the Sphere Grid planner or Wakka's reel picker. Expect
+the previous game announcement and the same menu focus. Bind L to a game
+action and confirm it goes to the game. Help should omit the shortcut while
+it is bound. [Repeat controls](../controls.md#mod-controls).
+
 ## Battle target ailments
 
 Highlight an affected party member with Potion and Ether. Expect the matching

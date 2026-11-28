@@ -20,8 +20,8 @@ bool inputDialogActive() {return false;}
 bool modMenuActive() { return false; }
 bool utilityConsoleActive() { return false; }
 bool controllerOwned() { return false; }
-bool capturesKey(unsigned,bool,bool) { return false; }
-bool consumeKey(unsigned,bool,bool) { return false; }
+bool capturesKey(unsigned,bool,bool,bool) { return false; }
+bool consumeKey(unsigned,bool,bool,bool) { return false; }
 void autoWalkKeyboard(uint8_t*) {}
 void directKeyboard(bool active) { registered=active; if(active) ++registrations; }
 unsigned generation() { return 1; }

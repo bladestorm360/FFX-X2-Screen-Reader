@@ -32,9 +32,10 @@ void deviceState(Event& e) {
     if (!copy(e.args[2], keys.data(), keys.size())) return;
     const bool shift = (keys[DIK_LSHIFT] | keys[DIK_RSHIFT]) & 0x80;
     const bool control = (keys[DIK_LCONTROL] | keys[DIK_RCONTROL]) & 0x80;
+    const bool systemModifier=(keys[DIK_LMENU] | keys[DIK_RMENU] | keys[DIK_LWIN] | keys[DIK_RWIN]) & 0x80;
     const bool modal=inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive());
     for (unsigned i = 0; i < keys.size(); ++i) {
-        if((keys[i]&0x80) && !(held[i]&0x80)) swallowed[i]=consumeKey(virtualKey(i),shift,control);
+        if((keys[i]&0x80) && !(held[i]&0x80)) swallowed[i]=consumeKey(virtualKey(i),shift,control,systemModifier);
         if(modal && (keys[i]&0x80)) swallowed[i]=true;
         if(!(keys[i]&0x80)) swallowed[i]=false;
         if(swallowed[i]) write<uint8_t>(e.args[2]+i,0);
@@ -60,7 +61,8 @@ void deviceData(Event& e) {
         nextHeld[scan] = down ? 0x80 : 0;
         const bool shift=((nextHeld[DIK_LSHIFT] | nextHeld[DIK_RSHIFT]) & 0x80) != 0;
         const bool control=((nextHeld[DIK_LCONTROL] | nextHeld[DIK_RCONTROL]) & 0x80) != 0;
-        if (down && !wasDown) nextSwallowed[scan]=peek?capturesKey(virtualKey(scan),shift,control):consumeKey(virtualKey(scan),shift,control);
+        const bool systemModifier=((nextHeld[DIK_LMENU] | nextHeld[DIK_RMENU] | nextHeld[DIK_LWIN] | nextHeld[DIK_RWIN]) & 0x80) != 0;
+        if (down && !wasDown) nextSwallowed[scan]=peek?capturesKey(virtualKey(scan),shift,control,systemModifier):consumeKey(virtualKey(scan),shift,control,systemModifier);
         if(inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive())) nextSwallowed[scan]=true;
         const bool suppress=nextSwallowed[scan];
         if(!down) nextSwallowed[scan]=false;

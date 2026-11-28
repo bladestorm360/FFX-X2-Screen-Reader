@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **L** repeats the last game or navigation announcement, including in the field and open mod menus, when the game leaves the key free.
+
 - Battle target previews append harmful statuses available in the party status list or in the highlighted enemy's Sensor or Scan pane. A visible overhead Doom countdown supplies its remaining turns.
 
 - **Shift+Slash** reads controls for the current screen when the layout supports it and the game leaves the key free. **F8 > Help** reads the mod menu and current game controls on keyboard or controller.

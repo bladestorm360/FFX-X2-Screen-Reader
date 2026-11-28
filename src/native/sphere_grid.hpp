@@ -52,7 +52,7 @@ void spherePathKey(bool);
 void sphereOrientationKey(bool);
 void openSpherePlanner(bool);
 bool spherePlannerActive();
-void spherePlannerKey(unsigned,bool shift=false);
+void spherePlannerKey(unsigned,bool shift=false,bool repeatHelp=false);
 void resetSpherePlanner();
 void clearSphereTargets();
 }

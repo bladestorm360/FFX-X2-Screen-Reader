@@ -9,7 +9,7 @@
 namespace ffx {
 // Semantic algorithm host: actual Native capture/domain transport is tested separately.
 void startSphereWork() {}
-bool queueSphereWork(SphereWork,bool,unsigned,bool) {return false;}
+bool queueSphereWork(SphereWork,bool,unsigned,bool,bool) {return false;}
 void cancelSphereWork(bool) {}
 bool spherePreparationOwner() {return true;}
 bool sphereOpeningPending() {return false;}
@@ -91,7 +91,9 @@ int main() {
     setSetting(Setting::AutoDetail,0); openSpherePlanner(false);
     check(spherePlannerActive() && captured && contains(L"Character 0: Ability") && contains(L"1 of 2"),"F3 opens active character's abilities directly with speech capture");
     spherePlannerKey(VK_OEM_2,true);
-    check(spherePlannerActive() && captured && contains(L"Sphere Grid planner."),"planner help keeps the modal menu open");
+    check(spherePlannerActive() && captured && contains(L"Sphere Grid planner.") && !contains(L"L repeats"),"planner help keeps the modal menu open and omits unavailable repeat");
+    spherePlannerKey(VK_OEM_2,true,true);
+    check(contains(L"L repeats the last game"),"planner help includes available repeat");
     spherePlannerKey('I'); check(said.back()==L"Native ability effect","manual ability description");
     spherePlannerKey(VK_DOWN); spherePlannerKey('I'); check(said.back()==L"Native passive effect","passive ability included");
     spherePlannerKey(VK_RETURN); check(!spherePlannerActive() && !captured && contains(L"destination Passive"),"selection saves target, closes capture");

@@ -22,6 +22,6 @@ void dispatchHotkey(unsigned vk,bool shift=false,bool control=false);
 // used by keyboard commands. The guard is rechecked before capturing game data.
 bool queueControllerHotkey(unsigned vk,bool shift,bool control,bool(*guard)());
 void repeatSpeech(bool);
-bool consumeKey(unsigned vk,bool shift,bool control=false);
-bool capturesKey(unsigned vk,bool shift=false,bool control=false);
+bool consumeKey(unsigned vk,bool shift,bool control=false,bool systemModifier=false);
+bool capturesKey(unsigned vk,bool shift=false,bool control=false,bool systemModifier=false);
 }

@@ -398,6 +398,17 @@ int main() {
             require(ffx::domainResetEpoch==resetEpoch,"owned domains retire despite rejected full-queue generation marker");
             puts("PASS: full capture pressure cannot retain old-generation audio domain state after reset.");
         }
+        const auto beforeModalRepeat=count();
+        require(ffx::output(L"Last navigation announcement",false,"navigation-path"),"capture repeat history before modal");
+        waitCount(beforeModalRepeat+1);
+        ffx::captureSpeech(true);
+        require(ffx::output(L"Localized help",true,"mod-context-help"),"Help speaks inside modal capture");
+        waitCount(beforeModalRepeat+2);
+        ffx::repeatSpeech(false);
+        waitCount(beforeModalRepeat+3);
+        record(beforeModalRepeat+2,text,256);
+        require(wcscmp(text,L"Last navigation announcement")==0,"repeat inside a modal stays verbatim and skips context help");
+        ffx::captureSpeech(false);
         puts("Native runtime tests passed: copied speech, repeated events, bounded queues, nonblocking input cancellation, one Prism worker, ordered current-action details and paused reel-choice highlights.");
         return 0;
     } catch (const std::exception& error) { fprintf(stderr, "%s\n", error.what()); return 1; }

@@ -4,7 +4,7 @@
 namespace ffx {
 enum class SphereWork : unsigned {Abilities,Paths,Key,Section,Orientation,Reset,Clear};
 void startSphereWork();
-bool queueSphereWork(SphereWork,bool shift=false,unsigned key=0,bool cursor=false);
+bool queueSphereWork(SphereWork,bool shift=false,unsigned key=0,bool cursor=false,bool repeatHelp=false);
 void cancelSphereWork(bool clear=false); // Atomic retirement, safe on a foreign reset owner.
 bool spherePreparationOwner();
 bool sphereOpeningPending();

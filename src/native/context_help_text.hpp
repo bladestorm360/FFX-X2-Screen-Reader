@@ -4,7 +4,7 @@
 namespace ffx {
 struct ContextHelpText {
     const wchar_t *label, *settings, *planner, *reels, *naming, *battle, *grid,
-        *menu, *cloister, *via, *gagazet, *field, *sensor, *shop, *review, *footer;
+        *menu, *cloister, *via, *gagazet, *field, *sensor, *shop, *review, *footer, *repeat;
 };
 
 inline const ContextHelpText& contextHelpText(unsigned locale) {
@@ -22,7 +22,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"\u6d44\u7f6a\u306e\u8def\u3002F9\u3068F10\u3067\u524d\u5f8c\u306e\u624b\u9806\u3002Shift+F10\u3067\u9078\u629e\u4e2d\u3001F11\u3067\u73fe\u5728\u3001Shift+F11\u3067\u63a8\u5b9a\u624b\u9806\u3002F8\u3001Miscellaneous\u3001Via Purifico\u3002",
             L"\u30ac\u30ac\u30bc\u30c8\u5c71\u306e\u6d1e\u7a9f\u3002F11\u3067\u6848\u5185\u3001Shift+F11\u3067\u9078\u629e\u4e2d\u306e\u7a74\u3002F8\u3001Miscellaneous\u3001Gagazet cave puzzles\u3002",
             L"\u30d5\u30a3\u30fc\u30eb\u30c9\u3002\u30d0\u30c3\u30af\u30af\u30a9\u30fc\u30c8\u3067\u518d\u691c\u7d22\u3001\u89d2\u62ec\u5f27\u3067\u76ee\u7684\u5730\u3001Shift\u3068\u89d2\u62ec\u5f27\u3067\u5206\u985e\u3001P\u3067\u76ee\u7684\u5730\u3092\u518d\u8aad\u3002\u30d0\u30c3\u30af\u30b9\u30e9\u30c3\u30b7\u30e5\u3067\u7d4c\u8def\u3001U\u3067\u5230\u9054\u53ef\u80fd\u306a\u5834\u6240\u306e\u7d5e\u308a\u8fbc\u307f\u3001G\u3067\u30ae\u30eb\u3001M\u3067\u5730\u56f3\u540d\u3002F6\u3067\u8a98\u5c0e\u97f3\u3001F7\u3067\u81ea\u52d5\u8a73\u7d30\u3001F8\u3067\u8a2d\u5b9a\u3002",
-            L"Ctrl\u3068\u77e2\u5370\u30ad\u30fc\u3067\u307f\u3084\u3076\u308b\u60c5\u5831\u3002", L"U\u3067\u8ffd\u52a0\u60c5\u5831\u3002", L"\u30b3\u30f3\u30de\u3068\u30d4\u30ea\u30aa\u30c9\u3067\u524d\u5f8c\u306e\u884c\u3002", L"Shift+I\u3067\u8868\u793a\u4e2d\u306e\u64cd\u4f5c\u8aac\u660e\u3002"
+            L"Ctrl\u3068\u77e2\u5370\u30ad\u30fc\u3067\u307f\u3084\u3076\u308b\u60c5\u5831\u3002", L"U\u3067\u8ffd\u52a0\u60c5\u5831\u3002", L"\u30b3\u30f3\u30de\u3068\u30d4\u30ea\u30aa\u30c9\u3067\u524d\u5f8c\u306e\u884c\u3002", L"Shift+I\u3067\u8868\u793a\u4e2d\u306e\u64cd\u4f5c\u8aac\u660e\u3002",
+            L"L\u3067\u76f4\u524d\u306e\u30b2\u30fc\u30e0\u3084\u79fb\u52d5\u6848\u5185\u306e\u8aad\u307f\u4e0a\u3052\u3092\u7e70\u308a\u8fd4\u3057\u307e\u3059\u3002"
         },
         {
             L"Help",
@@ -37,7 +38,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"Via Purifico. F9 and F10 move between steps. Shift+F10 reads the selected step. F11 reads the current step, and Shift+F11 reads the inferred step. Open Via Purifico under F8, Miscellaneous.",
             L"Gagazet cave puzzles. F11 reads instructions. Shift+F11 reads the selected opening during a puzzle. Open Gagazet cave puzzles under F8, Miscellaneous.",
             L"Field. Backtick rescans. Brackets select destinations. Shift+brackets change category. P repeats the destination. Backslash gives directions. U filters unreachable destinations. G reads gil and M reads the map name. F6 toggles the beacon, F7 toggles Autodetail, and F8 opens the mod menu.",
-            L"Control with arrows reviews Sensor information.", L"U reads extra information.", L"Comma and period review lines.", L"Shift+I reads displayed controls."
+            L"Control with arrows reviews Sensor information.", L"U reads extra information.", L"Comma and period review lines.", L"Shift+I reads displayed controls.",
+            L"L repeats the last game or navigation announcement."
         },
         {
             L"Aide",
@@ -52,7 +54,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"Via Purifico. F9 et F10 changent d'\u00e9tape. Maj+F10 lit l'\u00e9tape s\u00e9lectionn\u00e9e. F11 lit l'\u00e9tape actuelle, Maj+F11 l'\u00e9tape d\u00e9duite. Dans F8, ouvrez Miscellaneous puis Via Purifico.",
             L"\u00c9nigmes du mont Gagazet. F11 lit les instructions. Maj+F11 indique l'ouverture s\u00e9lectionn\u00e9e pendant une \u00e9preuve. Dans F8, ouvrez Miscellaneous puis Gagazet cave puzzles.",
             L"Exploration. L'accent grave relance la recherche. Les crochets changent de destination, Maj avec les crochets change de cat\u00e9gorie, P r\u00e9p\u00e8te la destination. La barre oblique inverse donne le chemin. U filtre les destinations inaccessibles, G lit les gils et M la carte. F6 r\u00e8gle la balise, F7 la lecture automatique, F8 ouvre le menu.",
-            L"Ctrl avec les fl\u00e8ches parcourt les informations de Scan.", L"U lit les informations suppl\u00e9mentaires.", L"La virgule et le point parcourent les lignes.", L"Maj+I lit les commandes affich\u00e9es."
+            L"Ctrl avec les fl\u00e8ches parcourt les informations de Scan.", L"U lit les informations suppl\u00e9mentaires.", L"La virgule et le point parcourent les lignes.", L"Maj+I lit les commandes affich\u00e9es.",
+            L"L r\u00e9p\u00e8te la derni\u00e8re annonce du jeu ou de navigation."
         },
         {
             L"Ayuda",
@@ -67,7 +70,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"V\u00eda Purifico. F9 y F10 cambian de paso. May\u00fas+F10 lee el paso seleccionado. F11 lee el paso actual y May\u00fas+F11 el paso deducido. En F8, abre Miscellaneous y despu\u00e9s Via Purifico.",
             L"Puzles del monte Gagazet. F11 lee las instrucciones. May\u00fas+F11 lee la abertura seleccionada durante la prueba. En F8, abre Miscellaneous y despu\u00e9s Gagazet cave puzzles.",
             L"Exploraci\u00f3n. El acento grave vuelve a buscar. Los corchetes cambian el destino, May\u00fas con corchetes cambia la categor\u00eda, y P repite el destino. La barra inversa da instrucciones. U filtra destinos inaccesibles, G lee los guiles y M el mapa. F6 cambia la baliza, F7 el detalle autom\u00e1tico y F8 abre el men\u00fa.",
-            L"Control con las flechas revisa la informaci\u00f3n de Libra.", L"U lee informaci\u00f3n adicional.", L"Coma y punto recorren las l\u00edneas.", L"May\u00fas+I lee los controles visibles."
+            L"Control con las flechas revisa la informaci\u00f3n de Libra.", L"U lee informaci\u00f3n adicional.", L"Coma y punto recorren las l\u00edneas.", L"May\u00fas+I lee los controles visibles.",
+            L"L repite el \u00faltimo anuncio del juego o de navegaci\u00f3n."
         },
         {
             L"Hilfe",
@@ -82,7 +86,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"Via Purifico. F9 und F10 wechseln den Schritt. Umschalt+F10 liest den gew\u00e4hlten Schritt. F11 liest den aktuellen und Umschalt+F11 den ermittelten Schritt. \u00d6ffne \u00fcber F8, Miscellaneous, Via Purifico.",
             L"R\u00e4tsel am Berg Gagazet. F11 liest die Anleitung. Umschalt+F11 liest w\u00e4hrend des R\u00e4tsels die gew\u00e4hlte \u00d6ffnung. \u00d6ffne \u00fcber F8, Miscellaneous, Gagazet cave puzzles.",
             L"Erkundung. Das Graviszeichen sucht erneut. Eckige Klammern w\u00e4hlen Ziele, Umschalt mit Klammern Kategorien und P wiederholt das Ziel. Der R\u00fcckstrich gibt den Weg an. U filtert unerreichbare Ziele, G liest Gil, M den Kartennamen. F6 schaltet das Tonsignal, F7 automatische Details und F8 \u00f6ffnet das Men\u00fc.",
-            L"Strg mit Pfeiltasten liest Analyse-Informationen.", L"U liest Zusatzinformationen.", L"Komma und Punkt bl\u00e4ttern durch die Zeilen.", L"Umschalt+I liest die angezeigten Tasten."
+            L"Strg mit Pfeiltasten liest Analyse-Informationen.", L"U liest Zusatzinformationen.", L"Komma und Punkt bl\u00e4ttern durch die Zeilen.", L"Umschalt+I liest die angezeigten Tasten.",
+            L"L wiederholt die letzte Spiel- oder Wegansage."
         },
         {
             L"Aiuto",
@@ -97,7 +102,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"Via Purificatio. F9 e F10 cambiano passo. Maiusc+F10 legge il passo selezionato. F11 legge il passo corrente e Maiusc+F11 quello dedotto. In F8, apri Miscellaneous e poi Via Purifico.",
             L"Enigmi del Gagazet. F11 legge le istruzioni. Maiusc+F11 legge l'apertura selezionata durante la prova. In F8, apri Miscellaneous e poi Gagazet cave puzzles.",
             L"Esplorazione. L'accento grave ripete la ricerca. Le parentesi quadre scelgono la meta, Maiusc con le parentesi cambia categoria e P ripete la meta. La barra inversa indica il percorso. U filtra le mete irraggiungibili, G legge i guil e M la mappa. F6 commuta il segnale, F7 i dettagli automatici e F8 apre il menu.",
-            L"Ctrl con le frecce legge le informazioni di Scan.", L"U legge le informazioni aggiuntive.", L"Virgola e punto scorrono le righe.", L"Maiusc+I legge i comandi visibili."
+            L"Ctrl con le frecce legge le informazioni di Scan.", L"U legge le informazioni aggiuntive.", L"Virgola e punto scorrono le righe.", L"Maiusc+I legge i comandi visibili.",
+            L"L ripete l'ultimo annuncio di gioco o di navigazione."
         },
         {
             L"\u5e2e\u52a9",
@@ -112,7 +118,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"\u51c0\u7f6a\u4e4b\u8def\u3002F9\u548cF10\u5207\u6362\u6b65\u9aa4\uff0cShift+F10\u8bfb\u6240\u9009\u6b65\u9aa4\uff0cF11\u8bfb\u5f53\u524d\u6b65\u9aa4\uff0cShift+F11\u8bfb\u63a8\u65ad\u6b65\u9aa4\u3002\u7528F8\u6253\u5f00Miscellaneous\uff0c\u518d\u6253\u5f00Via Purifico\u3002",
             L"\u560e\u560e\u672d\u7279\u5c71\u6d1e\u8c1c\u9898\u3002F11\u8bfb\u8bf4\u660e\u3002\u89e3\u8c1c\u65f6\uff0cShift+F11\u8bfb\u6240\u9009\u6d1e\u53e3\u3002\u7528F8\u6253\u5f00Miscellaneous\uff0c\u518d\u6253\u5f00Gagazet cave puzzles\u3002",
             L"\u63a2\u7d22\u3002\u53cd\u5f15\u53f7\u91cd\u65b0\u626b\u63cf\uff0c\u65b9\u62ec\u53f7\u9009\u62e9\u76ee\u7684\u5730\uff0cShift\u52a0\u65b9\u62ec\u53f7\u5207\u6362\u7c7b\u522b\uff0cP\u91cd\u590d\u76ee\u7684\u5730\u3002\u53cd\u659c\u6760\u8bfb\u8def\u7ebf\uff0cU\u7b5b\u9009\u65e0\u6cd5\u5230\u8fbe\u7684\u76ee\u7684\u5730\u3002G\u8bfb\u91d1\u94b1\uff0cM\u8bfb\u5730\u56fe\u540d\u3002F6\u5207\u6362\u4fe1\u6807\uff0cF7\u5207\u6362\u81ea\u52a8\u8be6\u60c5\uff0cF8\u6253\u5f00\u6a21\u7ec4\u83dc\u5355\u3002",
-            L"Ctrl\u52a0\u65b9\u5411\u952e\u67e5\u770b\u4fa6\u6d4b\u4fe1\u606f\u3002", L"U\u8bfb\u989d\u5916\u4fe1\u606f\u3002", L"\u9017\u53f7\u548c\u53e5\u53f7\u9010\u884c\u67e5\u770b\u3002", L"Shift+I\u6717\u8bfb\u663e\u793a\u7684\u64cd\u4f5c\u952e\u3002"
+            L"Ctrl\u52a0\u65b9\u5411\u952e\u67e5\u770b\u4fa6\u6d4b\u4fe1\u606f\u3002", L"U\u8bfb\u989d\u5916\u4fe1\u606f\u3002", L"\u9017\u53f7\u548c\u53e5\u53f7\u9010\u884c\u67e5\u770b\u3002", L"Shift+I\u6717\u8bfb\u663e\u793a\u7684\u64cd\u4f5c\u952e\u3002",
+            L"L\u91cd\u590d\u4e0a\u4e00\u6b21\u6e38\u620f\u6216\u5bfc\u822a\u64ad\u62a5\u3002"
         },
         {
             L"\ub3c4\uc6c0\ub9d0",
@@ -127,7 +134,8 @@ inline const ContextHelpText& contextHelpText(unsigned locale) {
             L"\uc815\ud654\uc758 \uae38. F9\uc640 F10\uc740 \ub2e8\uacc4 \uc774\ub3d9, Shift+F10\uc740 \uc120\ud0dd\ud55c \ub2e8\uacc4, F11\uc740 \ud604\uc7ac \ub2e8\uacc4, Shift+F11\uc740 \ucd94\uc815 \ub2e8\uacc4\uc785\ub2c8\ub2e4. F8, Miscellaneous, Via Purifico.",
             L"\uac00\uac00\uc81c\ud2b8 \ub3d9\uad74 \ud37c\uc990. F11\uc740 \uc124\uba85\uc744 \uc77d\uace0 \ud37c\uc990 \uc911 Shift+F11\uc740 \uc120\ud0dd\ud55c \uc785\uad6c\ub97c \uc77d\uc2b5\ub2c8\ub2e4. F8, Miscellaneous, Gagazet cave puzzles.",
             L"\ud544\ub4dc. \ubc31\ud2f1\uc740 \ub2e4\uc2dc \uac80\uc0c9, \ub300\uad04\ud638\ub294 \ubaa9\uc801\uc9c0 \uc120\ud0dd, Shift\uc640 \ub300\uad04\ud638\ub294 \ubd84\ub958 \ubcc0\uacbd, P\ub294 \ubaa9\uc801\uc9c0 \ubc18\ubcf5\uc785\ub2c8\ub2e4. \uc5ed\uc2ac\ub798\uc2dc\ub294 \uae38 \uc548\ub0b4, U\ub294 \ub3c4\ub2ec\ud560 \uc218 \uc5c6\ub294 \ubaa9\uc801\uc9c0 \ud544\ud130, G\ub294 \uae38, M\uc740 \uc9c0\ub3c4 \uc774\ub984\uc785\ub2c8\ub2e4. F6\uc740 \uc2e0\ud638 \uc804\ud658, F7\uc740 \uc790\ub3d9 \uc0c1\uc138 \uc804\ud658, F8\uc740 \ubaa8\ub4dc \uba54\ub274\uc785\ub2c8\ub2e4.",
-            L"Ctrl\uacfc \ubc29\ud5a5\ud0a4\ub85c \uc13c\uc11c \uc815\ubcf4\ub97c \ud655\uc778\ud569\ub2c8\ub2e4.", L"U\ub85c \ucd94\uac00 \uc815\ubcf4\ub97c \uc77d\uc2b5\ub2c8\ub2e4.", L"\uc27c\ud45c\uc640 \ub9c8\uce68\ud45c\ub85c \uc904\uc744 \ud0d0\uc0c9\ud569\ub2c8\ub2e4.", L"Shift+I\ub85c \ud45c\uc2dc\ub41c \uc870\uc791\ubc95\uc744 \uc77d\uc2b5\ub2c8\ub2e4."
+            L"Ctrl\uacfc \ubc29\ud5a5\ud0a4\ub85c \uc13c\uc11c \uc815\ubcf4\ub97c \ud655\uc778\ud569\ub2c8\ub2e4.", L"U\ub85c \ucd94\uac00 \uc815\ubcf4\ub97c \uc77d\uc2b5\ub2c8\ub2e4.", L"\uc27c\ud45c\uc640 \ub9c8\uce68\ud45c\ub85c \uc904\uc744 \ud0d0\uc0c9\ud569\ub2c8\ub2e4.", L"Shift+I\ub85c \ud45c\uc2dc\ub41c \uc870\uc791\ubc95\uc744 \uc77d\uc2b5\ub2c8\ub2e4.",
+            L"L\uc740 \ub9c8\uc9c0\ub9c9 \uac8c\uc784 \ub610\ub294 \uae38 \uc548\ub0b4\ub97c \ubc18\ubcf5\ud569\ub2c8\ub2e4."
         }
     };
     return catalog[menuLanguageIndex(locale)];

@@ -200,13 +200,18 @@ void openSpherePathMenu(bool shift) {
     row=at>=0 && static_cast<size_t>(at)<sections.size() && sections[at]>=0?sections[at]:menuCharacter;
     active=true; captureSpeech(true); drainController(); pauseNavAudio(); announce(true);
 }
-void spherePlannerKey(unsigned vk,bool shift) {
-    if(queueSphereWork(SphereWork::Key,shift,vk)) return;
+void spherePlannerKey(unsigned vk,bool shift,bool repeatHelp) {
+    if(queueSphereWork(SphereWork::Key,shift,vk,false,repeatHelp)) return;
     if(!active) return;
     if(vk==VK_F2 && shift) { openSpherePathMenu(true); return; }
     if(epoch!=generation() || !sphereGridOpen()) { close(); return; }
     switch(vk) {
-    case VK_OEM_2: if(shift) sphereEmit(contextHelpText(menuGrid.uiLanguage).planner,true,"mod-context-help"); break;
+    case VK_OEM_2: if(shift) {
+        const auto& text=contextHelpText(menuGrid.uiLanguage);
+        std::wstring line=text.planner;
+        if(repeatHelp) {line+=L" ";line+=text.repeat;}
+        sphereEmit(std::move(line),true,"mod-context-help");
+        } break;
     case VK_F2: case VK_F3: case VK_F8: case VK_ESCAPE: case VK_BACK: case VK_LEFT: close(); break;
     case VK_UP: row=(row+count()-1)%count(); announce(); break;
     case VK_DOWN: row=(row+1)%count(); announce(); break;
