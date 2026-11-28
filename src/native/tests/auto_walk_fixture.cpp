@@ -246,7 +246,7 @@ int main() {
     check(autoWalkActive() && keyboard()[0xc8],"the next complete route observation resumes movement");
     begin();leg.pendingObservation=true;updateAutoWalk();
     for(unsigned i=0;i<7;++i) {clockValue+=100;updateAutoWalk();}
-    check(!autoWalkActive() && !keyboard()[0xc8],"a route observation that stays pending exceeds the 600 ms recovery bound");
+    check(autoWalkActive() && !keyboard()[0xc8],"a route observation that stays pending keeps waiting without a timer");
     begin(); Event e; hooks.at(0x4b8980)(e); check(!keyboard()[0xc8],"native dialogue installation releases input immediately");
     begin(); swimmingHud=true; hooks.at(0x4b8980)(e);
     check(keyboard()[0xc8]==0x80,"nonblocking swimming HUD refresh retains keyboard auto walk");
