@@ -6,7 +6,13 @@ recovery retain the upstream exact-fact rules. Later trackers use owned script
 bindings and explicit reset/lift position witnesses. Completed steps and checkpoints
 advance during scenes, messages and held pushes; automatic selection and later-route
 undo recovery wait for control to return. Deferred completion refreshes retry on
-native scene observations, and missing facts retain the guide and its prior progress.
+native scene observations. Missing facts restore prior progress; the third failed
+refresh while allowed in an epoch disables the guide, matching upstream failure
+behavior. Successful refreshes do not reset this budget. A new epoch or explicit
+guide reset renews it. A disallowed scene suspends guide-driven capture without
+spending retries or disabling the guide; deferred selection resumes on the next
+completion or available scene observation. Active guides also refresh on epoch
+changes without a pending completion.
 Besaid manual selection remains independent of expected-step reads.
 
 Final Djose pedestal socket approaches alternate movement and release on native updates.

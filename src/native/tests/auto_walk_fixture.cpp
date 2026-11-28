@@ -197,14 +197,18 @@ int main() {
     begin(); clockValue+=251; check(!keyboard()[0xc8],"stale input expires after 250 ms");
     clockValue+=400; updateAutoWalk(); check(!keyboard()[0xc8],"interrupted field event cancels instead of resuming");
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
-    updateAutoWalk(); check(autoWalkActive() && keyboard()[0xc8],"socket face approach moves on its first update");
-    updateAutoWalk(); check(!keyboard()[0xc8],"socket face approach releases on its next update");
+    updateAutoWalk(); check(autoWalkActive() && keyboard()[0xc8],"obstacle-radius approach moves on its first update");
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"obstacle radius alone keeps movement held on the next update");
     leg.pendingObservation=true;updateAutoWalk();
     check(autoWalkActive() && !keyboard()[0xc8],"pending route observation releases movement");
-    leg.pendingObservation=false;updateAutoWalk();check(keyboard()[0xc8],"a fresh route observation resumes the alternating approach");
+    leg.pendingObservation=false;updateAutoWalk();check(keyboard()[0xc8],"a fresh route observation resumes continuous movement");
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true;
     updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess moves on the first final-approach update");
-    updateAutoWalk();check(!keyboard()[0xc8],"door recess releases on the next final-approach update");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess without a socket approach keeps movement held");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=1;
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise socket recess moves on the first final-approach update");
+    updateAutoWalk();check(autoWalkActive() && !keyboard()[0xc8],"precise socket recess releases on the second update");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise socket recess resumes movement on the third update");
     begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
     updateAutoWalk(); check(keyboard()[0xc8]==0x80,"distant socket face keeps running");
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6; leg.goal={0,0,2};
@@ -220,7 +224,7 @@ int main() {
     begin({0,0,5}); leg.target.pushControl=3;
     updateAutoWalk();
     check(autoWalkActive() && keyboard()[0xc8],"Djose approach moves on the first final-leg update without held consent");
-    updateAutoWalk();check(!keyboard()[0xc8],"Djose approach releases on the next final-leg update");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"Djose push stand keeps movement held on the next final-leg update");
     known=false;updateAutoWalk();check(!autoWalkActive(),"retired route still stops immediately");
     begin(); leg.arrived=true; updateAutoWalk(); check(!keyboard()[0xc8] && faceCalls==1,"central route arrival releases input and faces the interactible");
     {

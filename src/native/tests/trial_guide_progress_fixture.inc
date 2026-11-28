@@ -11,6 +11,63 @@ void prepareGuideFixture(unsigned trial,const unsigned* progress=nullptr,unsigne
     put(chunk,0x402,static_cast<uint16_t>(declarations.size()));
     utility_fixture_resources::prepareUtilityResources(ptr(chunk),chunk.data(),chunk.size());
 }
+void guideRefreshFixtures() {
+    prepareGuideFixture(3);fixturePuzzleGuideSync(OwnedGuideAction::Step);
+    static nav::Scene observation;observation=*fixtureGuideScene;
+    struct WorkerGuard {bool previous=fixtureNativeOwner;WorkerGuard(){fixtureNativeOwner=false;}~WorkerGuard(){fixtureNativeOwner=previous;}} guard;
+    const auto binding=[&](unsigned key)->auto& {
+        auto& rows=observation.parts[0].bindings;
+        for(unsigned i=0;i<rows.count;++i) if(rows.rows[i].binding==key) return rows.rows[i];
+        check(false,"refresh fixture binding exists");std::abort();
+    };
+    const auto read=[&](OwnedGuideAction action=OwnedGuideAction::Step) {
+        return puzzleGuideOwned(action,observation,fixtureGuideMesh,fixtureGuideEntities,speechq::Header{},0,0);
+    };
+    const auto step=[&](unsigned number,OwnedGuideAction action=OwnedGuideAction::Step) {
+        return read(action).find(L"Step "+std::to_wstring(number)+L" of")!=std::wstring::npos;
+    };
+    for(unsigned hold=0;hold<4;++hold) {
+        resetOwnedPuzzleGuide();read();binding(0x0c0000a3).value=1;
+        observation.control=hold!=0;observation.visibleMessage=hold==1;
+        observation.pedestal.armed=observation.pedestal.held=hold==2;observation.allowed=hold!=3;
+        refreshOwnedPuzzleGuide(observation,true);
+        binding(0x0c0000a3).value=0;
+        check(step(2,OwnedGuideAction::Expected) && step(1),"held completion advances expected progress without moving selection");
+        check(ownedPuzzleGuideActive() && ownedGuideRefreshDeferred()==observation.allowed,"disallowed hold suspends capture but keeps the guide");
+        observation.control=observation.allowed=true;observation.visibleMessage=false;observation.pedestal={};
+        refreshOwnedPuzzleGuide(observation,hold==3);
+        check(step(2) && !ownedGuideRefreshDeferred(),"deferred refresh selects completed progress after native control returns");
+    }
+    resetOwnedPuzzleGuide();binding(0x0c0000c8).value=1;binding(0x0c000094).value=4;
+    check(step(6,OwnedGuideAction::Expected),"refresh restore starts after the revealed sphere pickup");
+    // putBack changes expected before the checkpoint scan encounters a missing
+    // binding. Removing the put-back evidence then exposes any partial commit.
+    binding(0x0c000094).value=0;binding(0x0c00009b).value=4;binding(0x0c0000ca).high=2;
+    refreshOwnedPuzzleGuide(observation,true);
+    check(ownedPuzzleGuideActive() && ownedGuideRefreshDeferred() && step(6),"missing observation retains selection and schedules recovery");
+    binding(0x0c0000ca).high=1;binding(0x0c00009b).value=0;
+    refreshOwnedPuzzleGuide(observation);
+    check(step(6) && !ownedGuideRefreshDeferred(),"retry restores progress from before the incomplete put-back observation");
+    observation.allowed=false;observation.parts[0].guideReady=false;
+    for(unsigned i=0;i<16;++i) refreshOwnedPuzzleGuide(observation,true);
+    check(ownedPuzzleGuideActive() && !ownedGuideRefreshDeferred(),"long disallowed hold neither spends retries nor sustains capture");
+    observation.allowed=observation.parts[0].guideReady=true;refreshOwnedPuzzleGuide(observation,true);
+    check(step(6) && !ownedGuideRefreshDeferred(),"next completion resumes the guide after a disallowed hold");
+    observation.parts[0].guideReady=false;refreshOwnedPuzzleGuide(observation,true);
+    check(ownedPuzzleGuideActive() && ownedGuideRefreshDeferred(),"second missing observation in the epoch retains one retry");
+    refreshOwnedPuzzleGuide(observation);
+    check(!ownedPuzzleGuideActive() && !ownedGuideRefreshDeferred(),"third missing observation disables the guide and stops deferred capture");
+    refreshOwnedPuzzleGuide(observation,true);
+    check(!ownedPuzzleGuideActive() && !ownedGuideRefreshDeferred(),"completion cannot restart an exhausted guide");
+    observation.parts[0].guideReady=true;read();++observation.epoch;observation.parts[0].span.epoch=observation.epoch;
+    refreshOwnedPuzzleGuide(observation);
+    check(step(5),"scene change refreshes an active guide without a pending completion");
+    observation.parts[0].guideReady=false;
+    for(unsigned attempt=1;attempt<=3;++attempt) {
+        refreshOwnedPuzzleGuide(observation,true);
+        check(ownedPuzzleGuideActive()==(attempt<3) && ownedGuideRefreshDeferred()==(attempt<3),"new epoch receives a fresh three-failure budget");
+    }
+}
 void trialGuideProgressFixtures() {
     using namespace nav;
     const auto read=[](OwnedGuideAction action=OwnedGuideAction::Expected) {return fixturePuzzleGuideSync(action);};
@@ -63,7 +120,7 @@ void trialGuideProgressFixtures() {
     fact(djoseDoor1,0);fact(djoseHeld,1);step(2,"Djose removing the first placed sphere rewinds");
     fact(djoseDoor1,1);fact(djoseSource2,0);step(4,"Djose second sphere in hand leaves the first placement passed");
     fact(djoseSource2,1);fact(djoseHeld,0);step(3,"Djose second source put-back rewinds to its own pickup");
-    fact(djoseSource2,0);fact(djoseHeld,1);dialogue=1;step(3,"guide holds its last exact step during a message");
+    fact(djoseSource2,0);fact(djoseHeld,1);dialogue=1;step(4,"guide advances the completed pickup during a message");
     dialogue=0;step(4,"Djose retries from a complete field observation");
     fact(djoseHeld,0);fact(djoseDoor2,1);fact(djoseDoorOpening,1);uncertain("Djose in-flight doorway does not infer a rollback");
     fact(djoseDoor1,0);fact(djoseDoor2,0);fact(djoseDoorOpen,1);fact(djoseDoorOpening,0);
@@ -77,6 +134,6 @@ void trialGuideProgressFixtures() {
         else step(1,"the new tracker starts from its first checked step");
         check(read(OwnedGuideAction::Previous).find(L"Step 1 of")!=std::wstring::npos,"previous still clamps at the first step");
     }
-    resetOwnedPuzzleGuide();
+    guideRefreshFixtures();resetOwnedPuzzleGuide();
     std::puts("PASS: all six trial guides, exact Besaid, Kilika and Djose sphere rollback, native door commits, chest checkpoints and manual selection.");
 }

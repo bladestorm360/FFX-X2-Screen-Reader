@@ -208,8 +208,8 @@ bool guidePedestalRecess(const Entity& pedestal) {
     const bool previous=fixtureNativeOwner;fixtureNativeOwner=false;Point face{};
     const bool found=ownedGuidePedestalFace(*fixtureGuideScene,pedestal,face);fixtureNativeOwner=previous;return found;
 }
-// The guide holds its last exact step while a scene or an assisted push owns
-// the player, because the script is part-way through its writes. Manual F9 and
+// The guide holds selection while a scene or an assisted push owns the player;
+// completed steps can still advance expected progress. Manual F9 and
 // F10 selection starts from the last exact step, and pedestal arrival text
 // follows a selected step that is not a push.
 void guideSelectionFixture() {
@@ -239,14 +239,15 @@ void guideSelectionFixture() {
     setValue(0x0000028e,1,1);fixtureGuideControl=true;
     fixturePuzzleGuideSync(OwnedGuideAction::Completed);
     guideSays(OwnedGuideAction::Step,L"Step 5 of","manual selection follows the guide once the scene ends");
-    // Charge the sphere; an assisted push in progress holds the step too.
+    // Charge the sphere; an assisted push in progress holds selection too.
     const auto act=[](std::initializer_list<GuideWrite> writes) {for(const auto& w:writes) setValue(w.low,w.high,w.value,w.element);fixturePuzzleGuideSync(OwnedGuideAction::Completed);};
     act({{0x0c000094,1},{0x0c00009b,0}});act({{0x0c000099,1},{0x0c000094,0}});
     act({{0x0c000094,1},{0x0c00009c,0}});act({{0x0c00009a,1},{0x0c000094,0},{0x0c0000a1,1}});
     guideSays(OwnedGuideAction::Expected,L"Step 9 of","Djose expected step before the charger push");
     fixtureGuidePedestal.armed=fixtureGuidePedestal.held=true;
     setValue(0x0c0000a1,1,2);
-    guideSays(OwnedGuideAction::Expected,L"Step 9 of","guide holds the push step while the push is held");
+    guideSays(OwnedGuideAction::Expected,L"Step 10 of","completed charger push advances expected progress while held");
+    guideSays(OwnedGuideAction::Step,L"Step 9 of","held push keeps manual selection on the push step");
     fixtureGuidePedestal={};
     // djoseWitness tracks the reset tile by the lower pedestal's position; with no
     // pedestal worker in this scene the guide stays on the reset tile.

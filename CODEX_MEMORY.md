@@ -72,6 +72,10 @@ for overrides. Historical artifacts and their recorded paths remain as evidence.
 
 [Djose gap navigation](Docs/cloisters.md) guides to the reachable takeoff on either bank once the gap flag is set. The game owns the jump. Disconnected-bank fixtures cover both directions.
 
+[Guide refresh recovery](Docs/cloisters.md) disables the guide after three missing
+observations while allowed per epoch. Disallowed scenes pause capture without
+spending retries.
+
 [Release1.0.2](Docs/release.md#release102--november4) is built, guarded-deployed,
 packaged and [published Latest](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.2).
 807 installer/130 final-EXE dependency/20 scan-gate

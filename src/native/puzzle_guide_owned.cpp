@@ -23,11 +23,13 @@
 #include <cstring>
 namespace ffx {
 namespace {
-struct State {unsigned epoch=0,revision=0,step=0,expected=0,part=0,begin=0,end=0;const PuzzleRoute* route=nullptr;int pattern=-1,progress=-1;std::uint64_t placed=0,removed=0;std::set<unsigned> visited;};
+struct State {unsigned epoch=0,revision=0,step=0,expected=0,part=0,begin=0,end=0,refreshFailures=0;const PuzzleRoute* route=nullptr;int pattern=-1,progress=-1;std::uint64_t placed=0,removed=0;std::set<unsigned> visited;};
 ProcessStorage<State> storage;
 std::atomic<unsigned> revision{1};std::atomic<bool> enabled{false};
 // Queue admission is separate from work deferred until a usable observation.
 std::atomic<bool> refreshPending{false},refreshDeferred{false};
+// Keep deferred selection across disallowed scenes without sustaining capture.
+std::atomic<bool> refreshAllowed{false};
 struct MissingGuideObservation : std::runtime_error {using std::runtime_error::runtime_error;};
 std::optional<int> copiedValue(const nav::Scene& observation,const State& state,unsigned low,unsigned high=1,unsigned element=0) {
     const auto& facts=observation.parts[state.part];if(!facts.guideReady) return {};
@@ -113,6 +115,10 @@ bool advance(const nav::Scene& observation,State& state) {
 }
 bool context(const nav::Scene& observation,State& state) {
     const auto current=revision.load(std::memory_order_acquire);const PuzzleRoute* route=nullptr;unsigned selected=observation.partCount;
+    refreshAllowed=observation.allowed;
+    // Reset before reading bindings: even a missing visit phase belongs to the
+    // new epoch's retry budget. Successful refreshes do not replenish it.
+    if(state.epoch!=observation.epoch || state.revision!=current) {state={};state.epoch=observation.epoch;state.revision=current;refreshDeferred=false;}
     for(unsigned part=0;part<observation.partCount;++part) {const auto& fact=observation.parts[part];if(fact.span.chunk!=observation.primary) continue;AtelIdentity identity;
         if(!readyAtelIdentity(fact.span.chunk,identity) || identity.span.serial!=fact.span.serial) continue;
         bool verified=false;for(const auto& trial:trialUtilities) if(identity.length==trial.length && identity.checksum==trial.checksum && !std::strcmp(identity.name,trial.script)) {verified=true;break;}
@@ -126,7 +132,7 @@ bool context(const nav::Scene& observation,State& state) {
         else if(visit==ZanarkandPhase::ReturnVisit) begin=route->returnStep;
         else end=0;
     }
-    if(state.epoch!=observation.epoch || state.revision!=current || state.route!=route || state.begin!=begin || state.end!=end) {state.visited.clear();state.step=state.expected=begin;state.pattern=state.progress=-1;state.placed=state.removed=0;refreshDeferred=false;state.epoch=observation.epoch;state.revision=current;state.route=route;state.begin=begin;state.end=end;}
+    if(state.route!=route || state.begin!=begin || state.end!=end) {state.visited.clear();state.step=state.expected=begin;state.pattern=state.progress=-1;state.placed=state.removed=0;refreshDeferred=false;state.route=route;state.begin=begin;state.end=end;}
     return true;
 }
 void synchronizeTiles(const nav::Scene& observation,State& state) {
@@ -350,14 +356,20 @@ bool ownedGuideStepTarget(const nav::Scene& observation,const Entity& e) {
 }
 bool claimOwnedGuideRefresh() {bool empty=false;return refreshPending.compare_exchange_strong(empty,true,std::memory_order_acq_rel);}
 void releaseOwnedGuideRefresh() {refreshPending=false;}
-bool ownedGuideRefreshDeferred() {return refreshDeferred.load(std::memory_order_acquire);}
+bool ownedGuideRefreshDeferred() {return refreshDeferred.load(std::memory_order_acquire) && refreshAllowed.load(std::memory_order_acquire);}
 void refreshOwnedPuzzleGuide(const nav::Scene& observation,bool completed) {
-    if(nativeGameThread() || !enabled.load() || !storage.ready() || (!completed && !refreshDeferred.load())) return;
+    if(nativeGameThread() || !enabled.load() || !storage.ready()) return;
     auto& state=storage.get();
+    if(!completed && !refreshDeferred.load() && state.epoch==observation.epoch) return;
     try {
         if(!context(observation,state) || state.begin==state.end) {enabled=false;refreshDeferred=false;return;}
         follow(observation,state);
-    } catch(const MissingGuideObservation&) {refreshDeferred=true;}
+    } catch(const MissingGuideObservation&) {
+        // Disallowed scenes are not failed retries. Three missing observations
+        // while allowed in one epoch restore upstream disabled-guide behavior.
+        if(observation.allowed && ++state.refreshFailures>=3) {enabled=false;refreshDeferred=false;}
+        else refreshDeferred=true;
+    }
     catch(...) {enabled=false;refreshDeferred=false;}
 }
 std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observation,const Mesh& mesh,const std::vector<Entity>& entities,const speechq::Header&,unsigned manual,unsigned intentRevision,unsigned local,uintptr_t chunk,unsigned serial) {
