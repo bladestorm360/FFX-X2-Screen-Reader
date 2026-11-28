@@ -346,6 +346,17 @@ int main() {
     position(playerActor(),target.zone.center); check(frame()==0x2000,"lower Djose uses configured Space consent with original scripted direction");
     disable(42,1,0xd17c); check(frame()==0x2000,"lower Djose retains owned direction without exposing sphere Confirm");
     check(frame(0)==0,"lower Djose stops input immediately when Space is released");
+    restore(); frame(0);
+    check(!capturePedestalNavigationState().armed && spoken.back()!=L"Pedestal push complete",
+        "a released Djose push ends without completion once the original script returns control");
+    target=setup(3,1,{0,-18,80}); values[0x0c00009b]=3; values[0x0c00009d]=values[0x0c00009e]=1; ready(target);
+    position(playerActor(),target.zone.center); check(frame()!=0,"loaded Djose gap push starts from its stand");
+    disable(42,1,0xd17c); position(read<uintptr_t>(worker(1)+0x9c),{0,-18,85.6}); frame();
+    check(frame(0)==0 && capturePedestalNavigationState().armed && spoken.back()!=L"Pedestal push complete",
+        "releasing Space during the native gap plunge waits for the original completion");
+    values[0x0c0000d9]=1; frame(0);
+    check(!capturePedestalNavigationState().armed && spoken.back()==L"Pedestal push complete",
+        "the gap plunge completion is announced after Space is released");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
     frame(); disable(7,4,0x12ab); Event collected; dispatch(0x471d10,true,collected);
     for(unsigned rva:{0xf27080u,0xf27084u,0xf27088u,0xf2708cu,0xf27090u,0xf27094u}) write<unsigned>(address(rva),0xabcd0040);

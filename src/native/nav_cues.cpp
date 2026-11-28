@@ -121,6 +121,15 @@ bool passedLegEndpoint(Point start,Point goal,Point player) {
     const auto dx=player.x-goal.x,dz=player.z-goal.z;
     return length>.001 && dx*x+dz*z>=0 && std::abs(dx*z-dz*x)/length<=1;
 }
+// A guide walk has no selected list row, so it has no copied push text. Push
+// stands and Djose socket faces still name the side the player stands on.
+std::wstring arrivalDetail(const State& s) {
+    if(s.target.pushControl && !s.pedestal.empty()) return s.pedestal;
+    const auto& z=s.target.zone;
+    const bool socket=z.preciseTalk && z.shape==1 && z.approach.x!=0 && z.obstacleRadius>0;
+    if(!s.target.pushControl && !socket) return {};
+    return describePedestalSide(z.obstacleRadius>0?z.obstacle:s.target.position,s.player);
+}
 // A moving player can cross a precise interaction zone between field poses.
 bool interactionSettled(State& s) {
     if(!setting(Setting::AutoWalk) || !s.target.zone.preciseTalk) return true;
@@ -169,7 +178,7 @@ void advance() {
             (steps<=1 && passedLegEndpoint(s.legs[s.nextLeg-1],goal,s.player));
         if(s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):closeEnough &&
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8))) {
-            s.arrived=interactionSettled(s);if(s.arrived && !s.arrivalReported) emit(s.destination+L": route destination reached"+(s.target.pushControl?L". "+s.pedestal:L""),"navigation-arrival");
+            s.arrived=interactionSettled(s);if(s.arrived && !s.arrivalReported) {const auto detail=arrivalDetail(s);emit(s.destination+L": route destination reached"+(detail.empty()?L"":L". "+detail),"navigation-arrival");}
         } else if(s.awaitingRest) {
             // Coast carried the player off the face. The correction must still
             // respect the pedestal body if Tidus has gone around a corner.

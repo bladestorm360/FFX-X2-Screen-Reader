@@ -240,6 +240,25 @@ void updatePedestalOwnedTarget(const NativeRouteTarget& target) {
     active.target=target;
     if(target.zone.valid && !target.inactive) active.waitingShape=false;
 }
+// On the final slide the original script may keep player control after the
+// action is released and finish the push itself; the Djose gap plunge writes
+// its completion only at the end. Wait for that completion while the native
+// side still owns control, instead of dropping it as a release.
+bool finishReleasedPush() {
+    if(!active.started || active.target.pushControl>3 || active.segment+1!=active.plan.moves.size() ||
+        active.plan.moves[active.segment].mode!=PushMode::Slide || active.epoch!=generation()) return false;
+    try {
+        UtilityScript current;
+        if(!pedestalScript(active.target.pushControl,current) || current.chunk!=active.script.chunk) return false;
+        PedestalSnapshot snapshot;if(!capturePedestalSnapshot(active.script,active.target,snapshot)) return false;
+        if(pedestalPlan(active.target.pushControl,active.target.pushLocal,snapshot).complete) {
+            output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return true;
+        }
+        const auto now=pedestalClock();
+        if(distanceXZ(snapshot.position,active.last)>.1) { active.last=snapshot.position; active.progress=now; }
+        return !fieldControl() && now-active.progress<=15000;
+    }catch(...) {return false;}
+}
 void updatePedestalInput() {
     const auto revision=cancelRevision.load(std::memory_order_acquire);if(revision!=observedCancel) {observedCancel=revision;stop("selection or context changed");}
     const auto raw=read<uint16_t>(address(pedestal_rva::Held));
@@ -248,6 +267,7 @@ void updatePedestalInput() {
     const bool wasHeld=active.held;
     active.held=(raw&active.consent)!=0;
     if(!active.held) {
+        if(finishReleasedPush()) return;
         if(wasHeld || active.owned || active.started || active.single || active.stopping) { stop("push action released"); return; }
         active.approaching=autoWalkActive(); return;
     }
