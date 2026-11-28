@@ -79,3 +79,30 @@ void gapSwitchCoastFixture() {
         "a fresh stationary switch pose announces one actionable arrival");
     clearNavRoute();autoWalk=false;fixtureFloor={};
 }
+
+// Live 2026-11-28: a guide walk to W52 from the charged door recess spoke
+// arrival, then stopped out of reach. W53 has the same 5 by 5 box 11.65
+// units west and an equal talk score, so W52 is usable only east of W53's
+// reach. A coast west from an arrival pose leaves that band.
+void chargingWallCoastFixture() {
+    fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;player={23.879,0,46.04};
+    Entity target;target.worker=52;target.name=L"Charging wall recess 1";target.position={70.613,0,38.615};
+    auto& zone=target.zone;zone.valid=zone.talk=zone.preciseTalk=true;zone.viewAngle=4;
+    zone.shape=3;zone.center=target.position;zone.width=zone.depth=5;zone.range=10;zone.height=7;
+    InteractionShape second=zone;second.preciseTalk=false;second.worker=53;second.center={58.965,0,38.615};
+    zone.competing.push_back(second);
+    const auto route=interactionRoute(fixtureFloor,player,zone);
+    check(!route.empty() && distanceXZ(route.back(),zone.center)<5 && inInteractionZone(zone,route.back()),
+        "charging wall recess 1 ends inside its box, clear of the second recess");
+    fixtureRouteNavAudio(route,target);said.clear();
+    player=route.back();pump();NavLeg leg;
+    check(navLeg(leg) && !leg.arrived && leg.pendingObservation && said.empty(),
+        "entering charging wall recess 1 releases movement before reporting arrival");
+    player.x-=2;pump();
+    check(!inInteractionZone(zone,player) && navLeg(leg) && !leg.arrived && !leg.pendingObservation && inInteractionZone(zone,leg.final),
+        "coasting toward the second recess replans without false arrival");
+    player=leg.final;pump();pump();
+    check(navLeg(leg) && leg.arrived && inInteractionZone(zone,player) && said.size()==1,
+        "a stationary pose in charging wall recess 1 announces one arrival");
+    clearNavRoute();autoWalk=false;fixtureFloor={};
+}

@@ -172,8 +172,8 @@ int main() {try {
             check(findWalk(61,61),"unfilled gap never supplies a crossing");
             for(int worker:{52,53,54,61}) {
                 const auto wall=std::find_if(entities.begin(),entities.end(),[&](const Entity& e){return e.worker==worker;});
-                check(wall!=entities.end() && wall->zone.talk && wall->zone.preciseTalk==(worker!=52),
-                    "charged door, second charging wall and gap switch use precise box arrival");
+                check(wall!=entities.end() && wall->zone.talk && wall->zone.preciseTalk,
+                    "charged door, both charging walls and gap switch use precise box arrival");
             }
             // List walks use W1's own collision clearance and the usable socket,
             // even when the player has never selected a puzzle guide step.

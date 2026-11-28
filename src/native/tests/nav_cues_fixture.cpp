@@ -477,6 +477,7 @@ int main(int argc,char**) {
         check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
     }
     gapSwitchCoastFixture();
+    chargingWallCoastFixture();
     djoseCarryFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }
