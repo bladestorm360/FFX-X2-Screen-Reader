@@ -67,6 +67,7 @@ void received(Event& e) {
     // is still edge-only and DirectInput remains the producer when available.
     const bool repeat=down && (message.lParam & (1u<<30));
     const bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+    if(down && !repeat && !keyboard) autoWalkReaderModifier(((GetKeyState(VK_INSERT) | GetKeyState(VK_CAPITAL) | GetKeyState(VK_NUMPAD0)) & 0x8000) != 0);
     const bool control=(GetKeyState(VK_CONTROL)&0x8000)!=0;
     const bool systemModifier=vk=='L' && (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
         (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
