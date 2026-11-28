@@ -34,21 +34,21 @@ PARTY = {0:"Tidus",1:"Yuna",2:"Auron",3:"Kimahri",4:"Wakka",5:"Lulu",6:"Rikku"}
 MODEL_NAMES = {1:"Tidus",2:"Yuna",3:"Auron",4:"Kimahri",5:"Wakka",6:"Lulu",7:"Rikku"}
 
 TRIAL_LABELS = {
- "bsyt0100":{7:"Pedestal",16:"Destruction Sphere treasure",30:"Exit to the antechamber",
+ "bsyt0100":{7:"Pedestal",16:"Treasure Chest",30:"Exit to the antechamber",
    37:"Entry glyph",38:"Door glyph",39:"Glyph Sphere recess",40:"Door sphere recess 1",
    41:"Door sphere recess 2",42:"Hidden sphere recess",43:"Destruction Sphere",
    44:"Pedestal sphere recess",45:"Wall symbols",46:"Besaid Sphere recess"},
- "klyt1000":{6:"Pedestal",7:"Destruction Sphere treasure",28:"Entry Kilika Sphere",
+ "klyt1000":{6:"Pedestal",7:"Treasure Chest",28:"Entry Kilika Sphere",
    29:"Entry door recess",30:"Side-wall storage recess 1",31:"Wall glyph recess",32:"Side-wall storage recess 2",
    33:"Fire chamber wall recess",34:"Destruction Sphere",35:"Lower Kilika Sphere recess",
    36:"Antechamber door recess",37:"Exit to the antechamber",41:"Pedestal reset tile"},
- "djyt0600":{1:"Pedestal",6:"Upper pedestal",24:"Destruction Sphere treasure",61:"Gap switch",62:"Pedestal reset glyph",63:"Central lift",64:"Hidden glyph",66:"Exit to the antechamber"},
- "mcyt0500":{1:"Pedestal",46:"Main floor pedestal reset tile",47:"Upper walkway pedestal reset tile",19:"Destruction Sphere treasure",45:"Exit to the antechamber"},
- "bvyt1100":{13:"Rail pedestal",16:"Destruction Sphere treasure",17:"Second treasure chest",56:"Exit to the antechamber"},
- "dome0700":{32:"Destruction Sphere treasure",33:"Trial encounter",41:"Lift to the Chamber of the Fayth",42:"Exit to the trial encounter",
+ "djyt0600":{1:"Pedestal",6:"Upper pedestal",24:"Treasure Chest",61:"Gap switch",62:"Wall sphere recess",63:"Central lift",64:"Hidden glyph",66:"Exit to the antechamber",67:"Pedestal reset tile"},
+ "mcyt0500":{1:"Pedestal",46:"Main floor pedestal reset tile",47:"Upper walkway pedestal reset tile",19:"Treasure Chest",45:"Exit to the antechamber"},
+ "bvyt1100":{13:"Rail pedestal",16:"Treasure Chest",17:"Treasure Chest",56:"Exit to the antechamber"},
+ "dome0700":{32:"Treasure Chest",33:"Trial encounter",41:"Lift to the Chamber of the Fayth",42:"Exit to the trial encounter",
    44:"Pattern pedestal",45:"Pattern pedestal",46:"Pattern pedestal",47:"Pattern pedestal",
-   48:"Besaid Sphere source",49:"Kilika Sphere source and treasure recess",50:"Destruction Sphere",
-   51:"Besaid pedestal recess",52:"Kilika pedestal recess"},
+   48:"Kilika Sphere source",49:"Besaid Sphere source",50:"Destruction Sphere",
+   51:"Kilika pedestal recess",52:"Besaid pedestal recess"},
 }
 # Distinguish authored trial controls by native worker order. These numbers do
 # not infer compass directions or human identities from unverified models.
@@ -56,7 +56,7 @@ TRIAL_LABELS["djyt0600"].update({48:"Entry sphere recess 1",49:"Entry sphere rec
     52:"Charging wall recess 1",53:"Charging wall recess 2",54:"Charged Sphere door recess",55:"Left circuit recess",
     **{w:f"Upper pedestal {w-55}" for w in range(56,61)}})
 TRIAL_LABELS["mcyt0500"].update({37:"Upper Macalania Sphere recess",38:"Ramp Macalania Sphere recess",39:"Central Glyph Sphere recess",40:"Lower treasure sphere recess",41:"Lower Glyph Sphere reveal recess",42:"Revealed Macalania Sphere",43:"Lower bridge support recess"})
-TRIAL_LABELS["bvyt1100"].update({30:"Upper Bevelle Sphere source",31:"Upper rail power recess",32:"Lower Bevelle Sphere source",33:"Lower rail power recess",34:"Glyph Sphere source and Destruction Sphere destination",35:"Glyph Sphere barrier recess",36:"Destruction Sphere source",37:"Upper platform sphere recess"})
+TRIAL_LABELS["bvyt1100"].update({30:"Upper Bevelle Sphere source",31:"Upper rail power recess",32:"Lower Bevelle Sphere source",33:"Glyph Sphere source",34:"Lower rail power recess",35:"Glyph Sphere barrier recess",36:"Destruction Sphere source",37:"Upper platform sphere recess"})
 TRIAL_LABELS["dome0700"].update({w:f"Pattern pedestal {w-43}" for w in range(44,48)})
 TRIAL_LABELS["dome0700"].update({53:"First chamber pattern display",54:"Main chamber pattern display",
     56:"Trial floor activation tile",84:"Return puzzle completion tile"})

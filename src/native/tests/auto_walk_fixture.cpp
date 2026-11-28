@@ -78,6 +78,7 @@ bool relativeBearing(Point delta,double& pan,double& front) {
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 bool navLeg(NavLeg& result) { result=leg;result.pendingCollision=result.collisionSerial!=navCollisionSerial(); return known; }
 void resetNavAudio() {}
+void clearNavRoute() { known=false; }
 void refreshNavCollision() { ++replans; }
 #endif
 bool output(const std::wstring& text,bool interrupt,const char*) { lastInterrupt=interrupt;speech.push_back(text); return true; }
@@ -170,6 +171,11 @@ int main() {
     stopAutoWalk(); check(!autoWalkActive(),"empty-poll revision check starts stopped");
     revision=autoWalkInputRevision(); manualKeys={}; autoWalkKeyboard(manualKeys.data()); manualPad={}; autoWalkController(manualPad);
     check(autoWalkInputRevision()==revision,"empty keyboard and controller polls leave input revision unchanged");
+    menu=true; manualKeys={}; manualKeys[0x1c]=0x80; autoWalkKeyboard(manualKeys.data()); menu=false;
+    revision=autoWalkInputRevision(); autoWalkKeyboard(manualKeys.data());
+    check(autoWalkInputRevision()==revision && manualKeys[0x1c]==0x80,"Enter still held from a mod menu row does not count as player input and stays in the key buffer");
+    manualKeys={}; autoWalkKeyboard(manualKeys.data()); manualKeys[0x1c]=0x80; autoWalkKeyboard(manualKeys.data());
+    check(autoWalkInputRevision()==revision+1,"a fresh Enter press after the menu closes counts as player input");
     stopAutoWalk();
     begin(); check(keyboard()[0xc8]==0x80,"Backslash route injects FFX forward key");
     navCollisionRevision.fetch_add(1);
@@ -190,6 +196,64 @@ int main() {
     state={}; state.lx=18000; autoWalkController(state); check(state.lx==18000 && !state.ly,"manual stick remains intact and cancels auto walk");
     begin(); clockValue+=251; check(!keyboard()[0xc8],"stale input expires after 250 ms");
     clockValue+=400; updateAutoWalk(); check(!keyboard()[0xc8],"interrupted field event cancels instead of resuming");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk(); check(autoWalkActive() && keyboard()[0xc8],"obstacle-radius approach moves on its first update");
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"obstacle radius alone keeps movement held on the next update");
+    leg.pendingObservation=true;updateAutoWalk();
+    check(autoWalkActive() && !keyboard()[0xc8],"pending route observation releases movement");
+    leg.pendingObservation=false;updateAutoWalk();check(keyboard()[0xc8],"a fresh route observation resumes continuous movement");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true;
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess moves on the first final-approach update");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess without a socket approach keeps movement held");
+    for(double face:{1.0,-1.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        for(unsigned frame=0;frame<4;++frame) {
+            updateAutoWalk();updateAutoWalk();
+            check(autoWalkActive() && keyboard()[0xc8]==0x80,"either socket face keeps movement through consecutive updates before input polling");
+            pad::State socketPad;autoWalkController(socketPad);
+            check(socketPad.ly==24000,"socket approach also retains controller movement");
+        }
+    }
+    // Live Djose 2026-11-28: a held run coasted past the socket faces and the
+    // gap switch box. Near a precise talk target, each press lasts until the
+    // pose moves, and the next one waits until the pose is at rest.
+    for(double face:{1.0,-1.0,0.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise approach press starts held");
+        player={0,0,.2};clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach press holds until the pose has moved");
+        player={0,0,.5};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach releases after the pose moves");
+        player={0,0,.9};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach stays released while the player coasts");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach presses again once the pose rests");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"a resting press is not dropped before it moves the player");
+    }
+    begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=1;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"precise approach keeps running outside 12 units");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"talk zone without a precise target keeps running after movement");
+    begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"distant socket face keeps running");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6; leg.goal={0,0,2};
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"socket face ring leg keeps running");
+    // A direct west approach can end on the edge of the W42 window.
+    // From its extended line, steer inward to the centre, away from the corner.
+    for(const double sign:{1.0,-1.0}) {
+        begin({sign*6,0,1});leg.target.pushControl=3;
+        auto& stand=leg.target.zone;stand.valid=true;stand.shape=3;stand.center={sign*7,0,2};
+        player={sign*6,0,1.8};updateAutoWalk();
+        check(keyboard()[sign>0?0xcd:0xcb] && !keyboard()[0xd0],"final push approach steers inside the side window");
+    }
+    begin({0,0,5}); leg.target.pushControl=3;
+    updateAutoWalk();
+    check(autoWalkActive() && keyboard()[0xc8],"Djose approach moves on the first final-leg update without held consent");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"Djose push stand keeps movement held on the next final-leg update");
+    known=false;updateAutoWalk();check(!autoWalkActive(),"retired route still stops immediately");
     begin(); leg.arrived=true; updateAutoWalk(); check(!keyboard()[0xc8] && faceCalls==1,"central route arrival releases input and faces the interactible");
     {
         const auto talkTarget=[] {leg.target.zone.valid=true;leg.target.zone.talk=true;leg.target.zone.range=20;leg.target.zone.center={0,0,20};leg.arrived=true;};
@@ -208,6 +272,9 @@ int main() {
     check(autoWalkActive() && !keyboard()[0xc8],"pending copied route observation withholds movement");
     leg.pendingObservation=false;updateAutoWalk();
     check(autoWalkActive() && keyboard()[0xc8],"the next complete route observation resumes movement");
+    begin();leg.pendingObservation=true;updateAutoWalk();
+    for(unsigned i=0;i<7;++i) {clockValue+=100;updateAutoWalk();}
+    check(autoWalkActive() && !keyboard()[0xc8],"a route observation that stays pending keeps waiting without a timer");
     begin(); Event e; hooks.at(0x4b8980)(e); check(!keyboard()[0xc8],"native dialogue installation releases input immediately");
     begin(); swimmingHud=true; hooks.at(0x4b8980)(e);
     check(keyboard()[0xc8]==0x80,"nonblocking swimming HUD refresh retains keyboard auto walk");

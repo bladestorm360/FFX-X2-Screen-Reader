@@ -61,6 +61,10 @@ native party HUD uses a separate status page from its HP and MP numbers.
 [PR #16](Docs/plan.md#november24-pull-request-review-hold) adds a binding-safe
 plain L repeat shortcut, including in open mod menus. Localized Help advertises
 it when available.
+[PR #17](Docs/plan.md#november24-pull-request-review-hold) extends native-state
+Cloister progress and integrates the Djose approach, Bevelle and Zanarkand
+sphere target, and F8 guide fixes. The guide and navigation list share type-only
+chest labels and avoid announcing future socket uses in the destination list.
 Enemy HP/MP rendering awaits individual review.
 
 [Airship Proceed? choices](Docs/plan.md#november24-airship-proceed-confirmation)

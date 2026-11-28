@@ -10,9 +10,9 @@ namespace ffx {
 enum class PushMode { Slide, Scripted, Single, Crossing };
 struct PedestalBindings {
     struct Value {unsigned binding=0;int value=0;};
-    // The largest original rule reads seven bindings (Djose). Eight retains
-    // every supplied fact without an allocating map on the native owner.
-    std::array<Value,8> rows{};unsigned count=0;
+    // Djose reads eight bindings. Ten leaves room for more captured facts
+    // without an allocating map on the native owner.
+    std::array<Value,10> rows{};unsigned count=0;
     PedestalBindings()=default;
     PedestalBindings(std::initializer_list<Value> values) {for(const auto& row:values) (*this)[row.binding]=row.value;}
     int& operator[](unsigned binding) {
@@ -53,12 +53,24 @@ struct PedestalPlan {
     std::wstring_view blocked;
     unsigned phase=0,producer=0,entry=0;
     bool complete=false;
+    // Zanarkand pattern pedestals start a pattern; they never move.
+    bool startsPattern=false;
 };
 static_assert(std::is_trivially_copyable_v<PedestalSnapshot> && std::is_trivially_destructible_v<PedestalPlan>);
+inline constexpr double DjoseSideReach=9.6;
+// W15 owns the east socket and W16 the west. Prefer east when either can serve.
+inline Point djoseSocketFace(bool insert,int east,int west) {
+    const bool useEast=insert?(east==0 || west!=0):(east!=0 || west==0);
+    return {useEast?1.0:-1.0,0,0};
+}
+InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius);
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot&);
 std::wstring describePedestalPlan(const PedestalPlan&,Point,const std::wstring& action=L"push control");
 std::wstring pedestalConsentName(const PedestalPlan&);
 std::wstring describePedestalSide(Point pedestal,Point player);
+// Guide text for a push step whose plan does not match the step: empty when
+// the normal plan text applies. stepDone is the step's own script signal.
+std::wstring pedestalStepText(const PedestalPlan&,bool stepDone,bool gapStep);
 std::wstring describePedestalApproach(const PedestalPlan&,Point pedestal,Point player);
 bool pedestalScript(unsigned control,UtilityScript&);
 PedestalSnapshot pedestalSnapshot(const UtilityScript&,const Entity&);

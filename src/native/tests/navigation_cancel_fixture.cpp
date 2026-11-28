@@ -7,6 +7,7 @@
 #include "../navigation_scene.hpp"
 #include "../navigation_observations.hpp"
 #include "test_speech_domains.hpp"
+#include "../butterfly_navigation.hpp"
 
 namespace ffx {
 void prepareNavRetirement();
@@ -27,6 +28,52 @@ void publishPositionalCue(float,float,bool,unsigned) {}
 }
 namespace ffx::speechq {void notifyPreparation() noexcept {}}
 namespace ffx::nav {void requestNavigationScene() {}}
+
+void socketArrivalFixtures() {
+    Mesh mesh;mesh.openPlane=true;mesh.planeY=-18;
+    static nav::Scene observation;
+    observation.allowed=observation.control=observation.controlled=observation.cameraValid=true;
+    observation.epoch=epoch;observation.forward={0,0,1};observation.right={1,0,0};
+    observation.audioContext=navAudioContextSerial();observation.collisionSerial=navCollisionSerial();
+    speechq::Header header{};header.generation=epoch;
+    // The three stationary poses from Live check 12, with the copied pedestal
+    // centred at the guide's reset position. This models steering, not physics.
+    for(Point start:{Point{7.24,-18,16.16},Point{7.75,-18,21.94},Point{-6.72,-18,29.91}}) {
+        nativeOwner=true;stopAutoWalk();player=start;forward={0,0,1};faceCalls=0;faceResult=true;
+        Entity socket;socket.worker=1;socket.name=L"Pedestal";socket.position={0,-18,24};
+        auto& zone=socket.zone;zone.valid=zone.talk=zone.preciseTalk=true;zone.shape=1;
+        zone.center=zone.obstacle=socket.position;zone.range=9.6;zone.height=5;zone.obstacleRadius=6;
+        zone.approach={start.x>0?1.0:-1.0,0,0};
+        const auto observe=[&] {
+            nativeOwner=false;observation.player=player;++observation.observationSerial;
+            updateOwnedNavAudio(observation,mesh,{socket},header,L"");nativeOwner=true;
+        };
+        observe();nativeOwner=false;
+        const auto route=navigationRouteOwned(mesh,player,socket,{socket});
+        check(!route.empty(),"live socket pose has a collision-checked approach");
+        routeNavAudio(route,socket);nativeOwner=true;startAutoWalk();
+        // Starting during the input pump is followed by that pump's update.
+        updateAutoWalk();speech.clear();
+        for(unsigned frame=0;frame<240 && autoWalkActive();++frame) {
+            observe();clockValue+=33;updateAutoWalk();updateAutoWalk();
+            const auto keys=keyboard();
+            const double x=(keys[0xcd]?1.0:0)-(keys[0xcb]?1.0:0);
+            const double z=(keys[0xc8]?1.0:0)-(keys[0xd0]?1.0:0);
+            const double length=std::hypot(x,z);
+            if(length) {player.x+=x*.25/length;player.z+=z*.25/length;}
+        }
+        NavLeg arrived;
+        check(!autoWalkActive() && navLeg(arrived) && arrived.arrived && inInteractionZone(zone,player),
+            "each stalled socket pose reaches its named face within bounded native updates");
+        const auto released=keyboard();pad::State pad;autoWalkController(pad);
+        check(faceCalls==1 && !released[0xc8] && !released[0xcb] && !released[0xd0] && !released[0xcd] && !pad.lx && !pad.ly,
+            "socket handoff faces once and releases keyboard and controller movement");
+        std::array<uint8_t,256> enter{};enter[0x1c]=0x80;autoWalkKeyboard(enter.data());
+        check(enter[0x1c]==0x80 && !enter[0xc8] && !enter[0xcb] && !enter[0xd0] && !enter[0xcd],
+            "first fresh Enter after socket arrival reaches native input without movement");
+        nativeOwner=false;clearNavRoute();nativeOwner=true;
+    }
+}
 
 int main() {
     using namespace ffx;
@@ -57,6 +104,7 @@ int main() {
     nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");
     nativeOwner=true;check(!keyboard()[0xc8],"a recovered worker route does not re-enable the pre-gap mask");
     updateAutoWalk();check(keyboard()[0xc8],"fresh native steering resumes after the target returns");
+    socketArrivalFixtures();
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
     std::puts("PASS: production route-clear/Auto walk interleaving stays silent for native and worker cancellation.");
 }

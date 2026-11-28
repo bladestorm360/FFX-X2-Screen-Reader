@@ -27,6 +27,7 @@ struct SceneBindings {std::array<SceneValue,32> rows{};unsigned count=0;};
 struct PartFact {AtelSpan span;SceneBindings bindings;bool bindingsReady=false,butterflyExiting=false,guideReady=false,bindingsExpected=false,identityReady=false;};
 struct Scene {
     ULONGLONG capturedAt=0;
+    unsigned observationSerial=0;
     unsigned epoch=0,revision=0,count=0,actorCount=0,partCount=0,room=0,area=0;
     int playerIndex=-1;
     uintptr_t controller=0,primary=0;
@@ -39,6 +40,7 @@ struct Scene {
     // Exact Baaj request-time diagnostic facts, captured with its existing
     // native scene event. No polling or game pointer crosses into preparation.
     bool baajFactsReady=false;int baajTreasureFlags=-1,baajActivatedCount=-1;
+    bool visibleMessage=false; // Open TK window with a nonempty text source, captured on the native owner.
     CopiedControls controls;
     std::array<SceneName,20> people;
     unsigned areaNameCount=0;
@@ -53,6 +55,9 @@ struct Scene {
     std::array<RawNavigationVertex,32767> vertices;
 };
 static_assert(std::is_trivially_copyable_v<Scene> && std::is_trivially_destructible_v<Scene>);
+// Callers qualify djyt0600. Its central lift is the lower pedestal (W1).
+// W63 supplies the catalog label, but its back-door position is a camera hint.
+bool djoseLiftTarget(const Scene& observation,unsigned part,Entity& lift);
 bool captureNavigationScene(Scene&,unsigned revision,bool geometry);
 void prepareNavigationSceneStorage(); // Bootstrap, fixed Native title-cache storage.
 void captureNavigationAreaNames(Scene&,const AreaNameDemand&);

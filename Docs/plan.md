@@ -250,6 +250,23 @@ the landing commits. PR #5 remains open for the deferred proposals.
   [PR #16](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/16),
   [repeat controls](controls.md#mod-controls),
   [remaining gameplay checks](features/verification.md#repeat-the-last-announcement).
+- **Cloister guide progress and Djose navigation.** The owner approved all
+  functional fixes from PR #17 and asked to preserve the mod's labeling and
+  spoiler boundaries. The integration includes later trial progress, late
+  starts and rewind, both Djose gap approaches and the lift, Bevelle and
+  Zanarkand sphere target corrections, and both F8 guide fixes. Native pose and
+  control updates drive the interaction handoffs. The guide and navigation list
+  use type-only chest labels and concise recess names. The guide keeps routing
+  by the exact native worker.
+  The contributor reports playing the complete Djose route and retesting steps
+  1–19 after the final changes. The PR records Bevelle rail, Zanarkand rewind and
+  exit wording as gameplay gaps. Both x86 utility profiles pass the all-six
+  guide replay against retained game assets. The x86 reader profiles, F8 menu,
+  navigation audio, pedestal, Auto walk and input fixtures also pass. Catalog
+  verification covered 397 scripts and confirmed changes only in the six trial
+  catalogs. The game remains uninstalled.
+  [PR #17](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/17),
+  [guide and navigation behavior](features/puzzles/index.md#checkpoints-and-later-guide-steps).
 - **Enemy HP/MP display evidence unresolved.** The user recalls obtaining
   screenshots of an enemy HP bar. The retained Battle Mode screenshot shows
   party HP and MP and the turn order. Earlier notes document numeric party

@@ -34,9 +34,9 @@ std::atomic<uint64_t> stamp{0};
 unsigned epoch=0;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
-bool unstickRight=false;
+bool unstickRight=false,approachPressed=false;
 double best=-1;
-Point last;
+Point last,approachFrom,approachPrevious;
 FieldControlsSnapshot messageGuard;
 std::array<unsigned,4> scans{0xc8,0xcb,0xd0,0xcd};
 unsigned diveScan=0; int diveButton=-1;
@@ -103,7 +103,10 @@ void textOpened(Event& e) {
 }
 // Common 005E is also used by normal exits and authored events. Its owner
 // cancels immediately and leaves the native transition/message to announce.
-void controlDisabled(Event&) { stop("native player control disabled"); }
+void controlDisabled(Event&) {
+    if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
+    stop("native player control disabled");
+}
 }
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
 void stopAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;}}
@@ -126,9 +129,9 @@ void startAutoWalk() {
     if(leg.target.swimDepth && ((nativeInputUsesController() && diveButton<0) || (!nativeInputUsesController() && !diveScan))) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=playerPosition(); cancel=false; engaged=true;
+    last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walking to "),planLiteral(announcement,leg.target.name.data()));
@@ -208,7 +211,11 @@ void updateAutoWalk() {
     }
     Point steer=leg.goal;
     const auto x=leg.goal.x-leg.start.x,z=leg.goal.z-leg.start.z,length2=x*x+z*z;
-    if(length2>.001) {
+    const auto& zone=leg.target.zone;
+    const bool finalStand=leg.target.pushControl==3 && zone.valid && zone.shape==3 && !zone.talk &&
+        distanceXZ(leg.goal,leg.final)<.01 && distanceXZ(player,leg.final)<12;
+    if(finalStand) steer=zone.center;
+    else if(length2>.001) {
         const auto t=std::clamp(((player.x-leg.start.x)*x+(player.z-leg.start.z)*z)/length2,0.0,1.0);
         Point nearest{leg.start.x+t*x,player.y,leg.start.z+t*z};
         if(distanceXZ(nearest,player)>.35) {
@@ -220,13 +227,25 @@ void updateAutoWalk() {
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
     int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
-    if(octant>=0 && desired!=octant) {
+    if(!finalStand && octant>=0 && desired!=octant) {
         auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
         const int gap=std::abs(desired-octant);
         if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
     }
     if(desired!=octant) { octant=desired; octantSince=now; }
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
+    // Live Djose: a full-speed run coasts 6-10 units after release, past a
+    // socket face or switch box. Near a precise talk target, step the way a
+    // player taps: hold until the native pose moves, then release until it
+    // rests. A press is never dropped before the game has read it.
+    if(zone.talk && zone.preciseTalk && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
+        if(!approachPressed && distanceXZ(player,approachPrevious)<=.05) {approachPressed=true;approachFrom=player;}
+        else if(approachPressed && distanceXZ(player,approachFrom)>=.3) approachPressed=false;
+        approachPrevious=player;
+        if(!approachPressed) {mask=0;stamp=now;maskObservationRevision=observationRevision;return;}
+    } else {approachPressed=true;approachFrom=approachPrevious=player;}
+    // Keep movement through input polls until the copied endpoint requests a
+    // release. Its subsequent stationary pose owns the socket handoff.
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;
     maskObservationRevision=observationRevision;
 }
@@ -238,7 +257,22 @@ void autoWalkPlayerInput(unsigned vk) {
         cancel=true; mask=0;
     }
 }
+void autoWalkPlayerKeyboard(uint8_t* keys);
+// A key pressed while the mod menu is open stays the menu's until it is released, so
+// the Enter that picks "Read path to current step" does not cancel the walk it starts.
+// Auto walk and the pedestal approach see only the player's keys.
 void autoWalkKeyboard(uint8_t* keys) {
+    static std::array<bool,256> menuHeld{};
+    std::array<uint8_t,256> menuKeys{};
+    const bool menu=modMenuActive();
+    for(unsigned i=0;i<256;++i) {
+        menuHeld[i]=(keys[i]&0x80) && (menuHeld[i] || menu);
+        if(menuHeld[i]) {menuKeys[i]=keys[i];keys[i]=0;}
+    }
+    autoWalkPlayerKeyboard(keys);
+    for(unsigned i=0;i<256;++i) if(menuHeld[i] && !keys[i]) keys[i]=menuKeys[i];
+}
+void autoWalkPlayerKeyboard(uint8_t* keys) {
     pedestalKeyboardInput(keys);
     bool physical=false;
     for(unsigned scan:{0x11u,0x1eu,0x1fu,0x20u,0xc8u,0xd0u,0xcbu,0xcdu,0x1cu,0x01u})

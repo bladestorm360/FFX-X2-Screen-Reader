@@ -37,6 +37,7 @@ unsigned manualInputRevision=1;
 #endif
 std::map<unsigned,std::vector<Listener>> navigationListeners;std::map<unsigned,void(*)(bool)> navigationKeys;
 std::vector<std::wstring> navigationSaid;
+std::vector<std::string> navigationProducers;
 uintptr_t __cdecl nameTableGetter(unsigned) {if(!nativeOwner) ++foreignReads;return reinterpret_cast<uintptr_t>(&nameTableSize);}
 uintptr_t __cdecl areaNameGetter(unsigned,unsigned) {if(!nativeOwner) ++foreignReads;++areaGetterCalls;return reinterpret_cast<uintptr_t>(areaBytes.data());}
 uintptr_t __cdecl personGetter(unsigned) {if(!nativeOwner) ++foreignReads;return reinterpret_cast<uintptr_t>(personBytes.data());}
@@ -106,8 +107,8 @@ std::wstring playerName(int) {++foreignReads;return {};}
 bool output(const std::wstring& text,bool interrupt,const char* producer) {return speechq::output(text.data(),text.size(),interrupt,producer,false,generation());}
 bool output(const wchar_t* text,bool interrupt,const char* producer) {return speechq::output(text,std::wcslen(text),interrupt,producer,false,generation());}
 #else
-bool output(const std::wstring& text,bool,const char*) {navigationSaid.push_back(text);return true;}
-bool output(const wchar_t* text,bool,const char*) {navigationSaid.emplace_back(text);return true;}
+bool output(const std::wstring& text,bool,const char* producer) {navigationSaid.push_back(text);navigationProducers.emplace_back(producer?producer:"");return true;}
+bool output(const wchar_t* text,bool,const char* producer) {navigationSaid.emplace_back(text);navigationProducers.emplace_back(producer?producer:"");return true;}
 #endif
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) {return output(text,interrupt,producer);}
 bool hook(unsigned rva,Handler before,Handler after) {navigationListeners[rva].push_back({before,after});return true;}
@@ -148,6 +149,99 @@ int main() {try {
         nativeOwner=false;std::vector<Entity> entities;
         check(nav::scanNavigationScene(sceneCapture,entities,[](int) {return std::wstring(L"Copied native area");},[](int) {return std::wstring(L"Copied native person");}),"owned scene proof and labels ready");
         check(nav::scenePersonName(sceneCapture,0,OwnedTextContext{}).empty(),"copied native empty person name remains empty");
+        if(!std::strcmp(name,"djyt0600")) {
+            auto scanLift=[&]() {
+                entities.clear();
+                check(nav::scanNavigationScene(sceneCapture,entities,[](int){return std::wstring{};},[](int){return std::wstring{};}),"scan Djose lift destinations");
+                return std::find_if(entities.begin(),entities.end(),[](const Entity& row){return row.name==L"Central lift";});
+            };
+            auto& bindings=sceneCapture.parts[0].bindings;
+            auto gap=std::find_if(bindings.rows.begin(),bindings.rows.begin()+bindings.count,
+                [](const nav::SceneValue& v){return v.binding==0x0c0000d9;});
+            check(gap!=bindings.rows.begin()+bindings.count,"Djose copied gap completion");
+            for(unsigned local:{52u,53u,54u,61u}) {auto& target=sceneCapture.workers[local];
+                target.interactions.channels=1;target.interactions.entries[0]=2;
+                put(target.geometry.data()+0x30,5.f);put(target.geometry.data()+0x38,5.f);}
+            const auto findWalk=[&](unsigned destination,unsigned worker) {
+                scanLift();
+                return std::any_of(entities.begin(),entities.end(),[&](const Entity& e){
+                    return e.worker==static_cast<int>(worker) && e.name.find(destination==61?L"Gap switch":L"Charged Sphere door recess")==0;
+                });
+            };
+            sceneCapture.player={0,-18,70};gap->value=0;
+            check(findWalk(61,61),"unfilled gap never supplies a crossing");
+            for(int worker:{52,53,54,61}) {
+                const auto wall=std::find_if(entities.begin(),entities.end(),[&](const Entity& e){return e.worker==worker;});
+                check(wall!=entities.end() && wall->zone.talk && wall->zone.preciseTalk==(worker!=52),
+                    "charged door, second charging wall and gap switch use precise box arrival");
+            }
+            // List walks use W1's own collision clearance and the usable socket,
+            // even when the player has never selected a puzzle guide step.
+            const auto setBinding=[&](unsigned low,int value) {
+                for(unsigned i=0;i<bindings.count;++i) if(bindings.rows[i].binding==low) {bindings.rows[i].value=value;return;}
+                check(false,"copied Djose sphere binding");
+            };
+            put(sceneCapture.workers[1].geometry.data()+0x40,18.f);
+            sceneCapture.workers[1].interactions.channels=1;sceneCapture.workers[1].interactions.entries[0]=2;
+            for(int held:{0,1}) for(int east:{0,1}) for(int west:{0,1}) {
+                setBinding(0x0c000094,held);setBinding(0x0c00009d,east);setBinding(0x0c00009e,west);
+                scanLift();
+                const auto socket=std::find_if(entities.begin(),entities.end(),[](const Entity& e){
+                    return e.worker==1 && e.name==L"Pedestal sphere recess";});
+                const bool eastFace=east==west || held!=east;
+                check(socket!=entities.end() && !socket->inactive && socket->zone.range==DjoseSideReach && socket->zone.obstacleRadius>0 && socket->zone.preciseTalk &&
+                    socket->zone.approach.x==(eastFace?1.0:-1.0),"Djose take and insert use the loaded or empty face on the list");
+            }
+            // The walkable banks end before the jump rectangles. The script
+            // carries Tidus over the gap. Neither bank connects to the other.
+            Mesh banks;
+            for(double z:{74.6,162.9}) {
+                const double inside=z<100?-45.0:45.0;
+                Triangle t;t.valid=true;t.points[0]={-30,-18,z};t.points[1]={30,-18,z};t.points[2]={0,-18,z+inside};
+                for(int& neighbour:t.neighbours) neighbour=-1;
+                banks.triangles.push_back(t);
+            }
+            gap->value=1;sceneCapture.forward={0,0,1};sceneCapture.cameraValid=true;
+            for(bool south:{true,false}) {
+                const unsigned destination=south?61:54;
+                const double z=south?74.6:162.9;
+                for(double startZ:{z,z+(south?-12:12)}) {
+                    sceneCapture.player={0,-18,startZ};scanLift();
+                    const auto stage=std::find_if(entities.begin(),entities.end(),[&](const Entity& e){
+                        return e.viaForWorker==static_cast<int>(destination);});
+                    check(stage!=entities.end() && !stage->inactive && stage->name.find(south?L"north":L"south")!=stage->name.npos,
+                        "both banks give a crossing direction even without a walkable trigger rectangle");
+                    const auto route=routePoints(banks,sceneCapture.player,stage->position);
+                    check(!stage->zone.valid && !route.empty() && distanceXZ(route.back(),{0,-18,z})<.1 &&
+                        !destinationUnreachable(banks,sceneCapture.player,*stage),"jump approach survives Hide unreachable and ends on this bank");
+                    check(findWalk(south?54:61,south?54:61),"same-bank control keeps its own worker");
+                }
+            }
+            sceneCapture.player={0,-18,74.6};sceneCapture.forward={0,0,-1};scanLift();
+            const auto hasHint=[&](const wchar_t* text) {
+                return std::any_of(entities.begin(),entities.end(),[&](const Entity& e){
+                    return e.viaForWorker==61 && e.name.find(text)!=e.name.npos;});
+            };
+            check(hasHint(L"Hold south"),"crossing instructions follow the copied camera");
+            sceneCapture.cameraValid=false;scanLift();
+            check(hasHint(L"Move toward the pedestal"),"missing camera still identifies the handoff");
+            sceneCapture.player.z=94.764;check(findWalk(61,-1),"south bank includes its outer trigger edge");
+            sceneCapture.player.z=94.765;check(findWalk(61,61),"south trigger ends inside the gap");
+            sceneCapture.player.z=149.480;check(findWalk(54,-1),"north bank includes its outer trigger edge");
+            sceneCapture.player.z=149.479;check(findWalk(54,54),"north trigger ends inside the gap");
+            sceneCapture.player={0,-18,117};check(findWalk(61,61) && findWalk(54,54),"in-flight pose never stages another jump");
+            sceneCapture.player={0,-65,70};check(findWalk(61,61),"upper floor never stages a lower-floor jump");
+            sceneCapture.player=originalPosition;gap->value=0;
+            auto circuit=std::find_if(bindings.rows.begin(),bindings.rows.begin()+bindings.count,[](const nav::SceneValue& v){return v.binding==0x0c0000db;});
+            check(circuit!=bindings.rows.begin()+bindings.count,"Djose copied lift circuit");
+            circuit->value=0;auto lift=scanLift();check(lift==entities.end(),"unpowered lift has no walkable camera-hint row");
+            circuit->value=1;sceneCapture.workers[1].position={0,-18,50};
+            sceneCapture.workers[63].position={90,-18,10};lift=scanLift();
+            check(lift!=entities.end() && lift->worker<0 && lift->actor<0 && !lift->inactive && !lift->pushControl &&
+                distanceXZ(lift->position,{0,-18,56.6})<.001 && lift->position.y==-18,
+                "powered Central lift row targets the lower pedestal north edge as a fixed point");
+            sceneCapture.workers[1].actor=-1;lift=scanLift();check(lift==entities.end(),"missing pedestal never falls back to the camera hint");
+        }
         const auto mesh=nav::decodeNavigationSceneMesh(sceneCapture);check(mesh.openPlane && mesh.fixedHeight && mesh.planeY==originalPosition.y,"actual owned open swimming plane");
         check(!nav::captureNavigationScene(sceneCapture,1,false),"worker cannot enter native scene capture");
         for(const auto& e:entities) check(std::isfinite(e.position.x) && std::isfinite(e.position.y) && std::isfinite(e.position.z),"source reuse cannot change copied entities");

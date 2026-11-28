@@ -41,7 +41,7 @@ sequences of Kilika and Djose. The guide uses copied script declarations for
 the held sphere, source, destination and native doorway state. A missing
 observation or ambiguous layout uses the existing checkpoint and manual
 selection behavior. The same native request completion already used by the
-guide refreshes those facts. F9 and F10 continue to select steps independently.
+guide refreshes those facts. F9 and F10 select a guide step.
 
 - In Besaid, an empty pedestal and the held Besaid Sphere route back to the
   insertion, even if the Destruction Sphere has revealed the chest or the
@@ -65,8 +65,21 @@ socket clears at 1362F and 1363A, and commits the open door at 136FE.
 The original EV hashes and all 18 referenced worker-zero declarations match
 the retained manifest. The `--utilities` x86 fixture replays the state changes
 through the production guide in both development and release configurations.
-Later socket aliases, lift and reset steps, and the Bevelle rail still use the
-existing guide behavior. Gameplay confirmation is pending.
+
+### Checkpoints and later guide steps
+
+The guide uses copied native trial state to track later steps in Kilika, Djose,
+Macalania, Bevelle and Zanarkand, including when opened midway through a trial.
+It can recover supported undone placements. During native messages, transitions
+and held pushes, progress can advance while the spoken selection waits for
+control. The Cloister submenu can speak the current step or start its path.
+
+Djose paths use the interactable side of each socket, the reset tile, both gap
+approaches and the lift platform. Bevelle and Zanarkand guides point to the
+corrected sphere sources and recesses. The guide and navigation list share
+neutral target labels, including **Treasure Chest**. The requested guide step
+supplies the action and routes by the native worker, even when two targets have
+the same label. See [guide design and ownership](../../cloisters.md).
 
 ### Automatic trial completion
 

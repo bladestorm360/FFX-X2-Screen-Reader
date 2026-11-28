@@ -90,6 +90,7 @@ void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s\n",
 namespace {
 Entity fixtureTarget;
 void pump() {
+    ++sceneFacts.observationSerial;
     sceneFacts.epoch=epoch;sceneFacts.audioContext=navAudioContextSerial();sceneFacts.collisionSerial=navCollisionSerial(); sceneFacts.player=player; sceneFacts.forward={1,0,0}; sceneFacts.right={0,0,-1};
     sceneFacts.cameraValid=true; sceneFacts.allowed=focused&&!menu&&!battle;sceneFacts.control=sceneFacts.controlled=true;
     sceneHeader={}; sceneHeader.generation=epoch; sceneHeader.cancellation=0;
@@ -174,6 +175,49 @@ void feedbackFixtures() {
     const auto noRoutePreviews=previewStops;loseNavRoute(L"destination gone");
     check(previewStops==noRoutePreviews+1 && said.empty(),"already retired route still performs cleanup without another announcement");
 }
+void socketCoastFixtures() {
+    autoWalk=true;
+    const Mesh previousFloor=fixtureFloor;
+    fixtureFloor={};fixtureFloor.openPlane=true;
+    for(const double face:{1.0,-1.0}) {
+        Entity socket;socket.worker=1;socket.name=L"Pedestal sphere recess";
+        auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
+        z.approach={face,0,0};z.obstacleRadius=6;
+        player={20*face,0,0};
+        fixtureRouteNavAudio({player,{8.05*face,0,0}},socket);
+        const auto before=arrivals;NavLeg leg;
+        player={8.9*face,0,0};pump();
+        check(navLeg(leg) && !leg.arrived && arrivals==before,"passing through the socket face cannot announce arrival");
+        player.z=3;pump();
+        check(navLeg(leg) && !leg.arrived && inInteractionZone(z,leg.final),"coasting to a corner keeps a usable correction");
+        player=leg.final;pump();
+        const auto firstRestSerial=sceneFacts.observationSerial;
+        updateOwnedNavAudio(sceneFacts,fixtureFloor,{socket},sceneHeader,L"Fixture push action");
+        check(navLeg(leg) && !leg.arrived,"reprocessing the same captured pose cannot finish the socket handoff");
+        player.x-=face*.2;pump();
+        check(navLeg(leg) && !leg.arrived,"a moving pose restarts the socket handoff");
+        const auto movingSerial=sceneFacts.observationSerial;
+        updateOwnedNavAudio(sceneFacts,fixtureFloor,{socket},sceneHeader,L"Fixture push action");
+        check(sceneFacts.observationSerial==movingSerial && navLeg(leg) && !leg.arrived,
+            "duplicate processing of the moving pose does not count as another observation");
+        pump();
+        check(sceneFacts.observationSerial!=firstRestSerial && navLeg(leg) && leg.arrived && arrivals==before+1,
+            "one distinct subsequent stationary pose announces each socket face once");
+        clearNavRoute();
+    }
+    fixtureFloor=previousFloor;autoWalk=false;
+}
+void djoseStandBeforeTurn() {
+    Entity stand;stand.worker=1;stand.pushControl=3;stand.name=L"Pedestal";stand.position={40,0,5};
+    stand.zone.valid=true;stand.zone.shape=3;stand.zone.center={33,0,5};stand.zone.width=1;stand.zone.depth=2;stand.zone.height=9.5;
+    player={48,0,5};fixtureRouteNavAudio({player,{40,0,15},stand.zone.center},stand);
+    NavLeg leg;check(navLeg(leg) && !leg.arrived,"opposite push face does not finish a detour");
+    player={33,9,5};pump();check(navLeg(leg) && !leg.arrived,"different floor cannot finish the stand");
+    player=stand.zone.center;pump();
+    check(navLeg(leg) && leg.arrived && distanceXZ(leg.goal,stand.zone.center)<.01,
+        "list walk accepts the native push stand before an unvisited tangent waypoint");
+    clearNavRoute();
+}
 void dynamicGateFixtures() {
     // Connected two-row floor: the middle lower cell is a native mutable gate.
     // Closing it leaves a real detour through the upper row, with a fixed goal.
@@ -232,6 +276,7 @@ void dynamicGateFixtures() {
     clearNavRoute();sceneFacts.geometry.collision={};
 }
 }
+#include "nav_cues_djose_fixture.inc"
 int main(int argc,char**) {
     // Match installNavigation's bootstrap ownership setup. Retired containers
     // remain held by the fixture's prepared pools; no native-side destruction.
@@ -259,6 +304,8 @@ int main(int argc,char**) {
     player={22,0,5}; pump(); check(published.beacon && published.steps>2,"movement passing a waypoint advances without exact pixel contact");
     player={45,0,5}; pump(); pump();
     check(arrivals==1 && said.size()==1 && !published.beacon,"arrival sounds and speech happen once");
+    djoseStandBeforeTurn();
+    socketCoastFixtures();
     player={5,0,5}; fixtureRouteNavAudio({player,target.position},target);
     target.position={5,0,50}; fixtureUpdateNavTarget(target); pump();
     check(published.pan<-.9f,"moving destination recomputes connected route");
@@ -285,13 +332,43 @@ int main(int argc,char**) {
     check(published.beacon && arrivals==priorArrival,"moving NPC updates arrival zone as well as route");
     target.zone.range=10; fixtureUpdateNavTarget(target); player={52,0,5}; pump();
     check(arrivals==priorArrival+1 && !published.beacon,"geometry-only range change refreshes the strict arrival zone");
+    for(auto stand:{Point{55,0,5},Point{60,0,0}}) {
+        auto push=target;push.worker=1;push.pushControl=3;push.pushLocal=1;push.position={60,0,5};
+        push.zone={};push.zone.valid=true;push.zone.shape=3;push.zone.center=stand;
+        push.zone.width=push.zone.depth=1;push.zone.height=2;
+        auto& hold=sceneFacts.pedestal;hold={};hold.armed=hold.held=true;hold.control=3;
+        hold.epoch=epoch;hold.local=1;hold.worker=1;hold.id=push.id;
+        hold.plan.moves.push_back({push.position,stand.x<60?0x2000u:0x1000u});
+        player=stand;const auto priorSpeechCount=said.size();const auto sounds=arrivals;
+        fixtureRouteNavAudio({player,stand},push);
+        player.x+=3;push.position.x+=.25;push.zone.center.x+=.25;
+        fixtureRouteNavAudio({player,push.zone.center},push);NavLeg correction;
+        check(navLeg(correction) && !correction.arrived,"same held push can correct its stand");
+        player=stand;pump();fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+1 && arrivals==sounds+1,"one arrival and one sound through held stand retries");
+        hold.plan.moves.front().held^=0x3000;fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+2,"a new push direction announces its own stand");
+        clearNavRoute();fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+3 && arrivals==sounds+3,"new explicit stand walk has its own arrival");
+        hold={};fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+4,"separate unheld walk announces normally");
+        clearNavRoute();
+    }
+    const auto afterPushArrivals=arrivals;
     target.zone.range=5; player={36,0,5}; fixtureRouteNavAudio({player,{56,0,5}},target);
     player={56,0,5}; pump();
-    check(arrivals==priorArrival+2 && !published.beacon,"arrival occurs inside moved native interaction zone");
+    check(arrivals==afterPushArrivals+1 && !published.beacon,"arrival occurs inside moved native interaction zone");
     target.inactive=false; player={36,0,5}; fixtureRouteNavAudio({player,{56,0,5}},target);
     target.inactive=true; fixtureUpdateNavTarget(target); NavLeg inactiveLeg;
     check(!navLeg(inactiveLeg) && said.back().find(L"destination inactive")!=std::wstring::npos,
         "availability-only changes invalidate the route instead of retaining stale push eligibility");
+    target.inactive=false; target.resetTile=true;
+    fixtureRouteNavAudio({player,{56,0,5}},target);
+    check(navLeg(inactiveLeg) && inactiveLeg.target.resetTile,"tile route retains its identity in the native steering snapshot");
+    clearNavRoute();
+    const auto beforeResetRefresh=said.size(); target.inactive=true; fixtureUpdateNavTarget(target);
+    check(!navLeg(inactiveLeg) && said.size()==beforeResetRefresh,"inactive tile refresh after scene takeover stays silent");
+    target.resetTile=false;
     target.inactive=false;
     target.zone={}; target.position={45,0,5}; player={5,0,5};
     const auto priorSilent=arrivals; const auto priorSpeech=said.size(); beacon=false;
@@ -399,5 +476,7 @@ int main(int argc,char**) {
         std::printf("METRIC native leg reads=%u ready=%u invalid=%u during %u worker publishes.\n",reads,ready,invalid,writes.load());
         check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
     }
+    gapSwitchCoastFixture();
+    djoseCarryFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

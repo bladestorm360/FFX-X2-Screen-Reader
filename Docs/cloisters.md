@@ -1,5 +1,32 @@
 # Cloisters of Trials — solver, guidance and development utilities
 
+Expected-step tracking extends through Kilika, Djose, Macalania, Bevelle and
+Zanarkand. Besaid and the Kilika and Djose entrance sequences retain their
+exact sphere-transfer rules. Later trackers use owned script
+bindings and explicit reset/lift position witnesses. Completed steps and checkpoints
+advance during scenes, messages and held pushes; automatic selection and later-route
+undo recovery wait for control to return. Deferred completion refreshes retry on
+native scene observations. Missing facts restore prior progress; the third failed
+refresh while allowed in an epoch disables the guide, matching upstream failure
+behavior. Successful refreshes do not reset this budget. A new epoch or explicit
+guide reset renews it. A disallowed scene suspends guide-driven capture without
+spending retries or disabling the guide; deferred selection resumes on the next
+completion or available scene observation. Active guides also refresh on epoch
+changes without a pending completion.
+Besaid manual selection remains independent of expected-step reads.
+
+Final Djose approaches to precise interaction zones alternate movement and
+release on native updates. Push stands and intermediate legs use continuous
+movement. Arrival requires a subsequent distinct stationary native pose, with
+repeated worker processing of the same pose ignored. Only successful captures
+advance the pose serial. The existing 600 ms collision rebuild failure bound
+continues to apply to pending collision rebuilds.
+
+Guide target names match the navigation list, which uses **Treasure Chest** for
+all chests and gives sphere recesses a short identity without their future use.
+Guide routing qualifies the exact worker and can keep identical display labels
+for the two Bevelle chests.
+
 October15 correction: Zanarkand has separate first-visit and return-visit
 assistance. First visit opens only the normal trial gate and stops; the player
 takes the native exit and completes the encounter/story sequence. Return-visit
@@ -113,6 +140,23 @@ catalog now contains 2,442 targets across 397 scripts; audit:
 `navigation_audit_20261004_122952.json`. Kilika's Destruction Sphere identity
 is 6; Djose's upper pedestal uses binding 0181F0, and Macalania's pedestal
 sphere uses 015A8F rather than its position state.
+
+At the lower Djose push stand, a second route request announces arrival
+immediately. Hold the configured push control when ready. The movement
+timeout starts when you hold the control.
+
+For the lower Djose pedestal, the sphere recess row uses the east or west
+face that can accept or supply the sphere. Auto walk releases movement at
+that face and corrects a slide into a corner before announcing arrival.
+Press Confirm once after the arrival line.
+
+In Djose, the gap switch and charged door recess use the pedestal crossing
+when approached from the opposite bank. Once the loaded pedestal lands,
+the field script sets D9 to 1. The list and guide route to the walkable takeoff on the current bank.
+At the spoken instruction, hold the announced direction toward the
+pedestal until the game jumps. Request the path again after landing
+to walk to the named control. The PR contributor reports completing both gap
+crossings and socket interactions in-game.
 
 The local development build was installed at 2026-10-04 13:33 UTC after
 rechecking that FFX and its launcher were closed. The canonical deploy script

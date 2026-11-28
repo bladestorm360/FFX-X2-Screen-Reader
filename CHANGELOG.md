@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cloister guides in Kilika, Djose, Macalania, Bevelle and Zanarkand can pick up partway through a trial. Djose directions reach usable interaction points, and the F8 guide can read steps and start Auto walk.
+
 - **L** repeats the last game or navigation announcement, including in the field and open mod menus, when the game leaves the key free.
 
 - Battle target previews append harmful statuses available in the party status list or in the highlighted enemy's Sensor or Scan pane. A visible overhead Doom countdown supplies its remaining turns.

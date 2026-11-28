@@ -78,7 +78,10 @@ EntityKey key(const Entity& e) {
     // selection when native story staging transfers him to another worker or
     // actor slot; route/intention ownership still revalidates the fresh worker.
     if(e.actor>=0 && e.id==0x2101 && e.category==L"NPC") return {true,false,-1,e.id,0};
-    return {true,e.worker>=0,e.worker>=0?e.worker:e.actor,e.id,e.pushControl};
+    // Keep the selected destination as its boarding region gives way to the
+    // far-bank control. The steering intent still validates the physical worker.
+    const int worker=e.viaForWorker>=0?e.viaForWorker:e.worker;
+    return {true,worker>=0,worker>=0?worker:e.actor,e.id,e.pushControl};
 }
 struct Pending {speechq::Header header;nav::QueryObservation query;std::optional<QueuedPuzzleTarget> direct;};
 struct Owned {
@@ -108,7 +111,33 @@ void emit(const Pending& event,std::wstring text,const char* producer,bool inter
 void lockSelected() {
     auto& s=owned();const auto rows=filtered();s.selection=s.selected<rows.size()?key(*rows[s.selected]):EntityKey{};interested.store(true,std::memory_order_release);
 }
+// A selected guide sphere step routes the pedestal to the socket face it
+// names, using the sphere recess zone, instead of to a push position. A
+// selected reset tile step lets auto walk reach the tile.
+void guideTargets(const nav::Scene& observation,std::vector<Entity>& found) {
+    for(auto& e:found) {
+        if(e.inactive && ownedGuideTargetsTile(observation,e)) {
+            // Djose's inactive reset tile row (worker 67) has no valid entry
+            // region. Stepping on the tile works, so aim at a small circle
+            // on the tile itself.
+            if(!e.zone.valid) e.zone=guideTileZone(e);
+            if(e.zone.valid) e.inactive=false;
+            continue;
+        }
+        Point face;if(!e.pushControl || !ownedGuidePedestalFace(observation,e,face)) continue;
+        const auto recess=std::find_if(found.begin(),found.end(),[&](const Entity& r) {return r.worker==e.worker && !r.pushControl && r.name==L"Pedestal sphere recess";});
+        if(recess==found.end() || !recess->zone.valid) continue;
+        if(face.x!=0 || face.z!=0) recess->zone.approach=face;
+        // A Djose recess zone without the pedestal obstacle lets a walk to
+        // the east socket touch the west push face and transfer control.
+        // Keep the pedestal body out of the route.
+        const auto obstacle=e.zone.obstacle;const double radius=e.zone.obstacleRadius;
+        e.zone=recess->zone;e.inactive=recess->inactive;
+        if(radius>0 && !(e.zone.obstacleRadius>0)) {e.zone.obstacle=obstacle;e.zone.obstacleRadius=radius;}
+    }
+}
 std::wstring instruction(const Entity& target) {
+    if(auto guided=ownedGuidePedestalStep(owned().observation,target);!guided.empty()) return guided;
     auto& s=owned();PedestalPlan plan;if(!nav::scenePedestalPlan(s.observation,target,plan)) return L"The current pedestal state is unavailable.";
     auto controls=s.observation.controls;controls.swap=false;const auto context=copiedControlContext(controls);
     const bool single=!plan.moves.empty() && plan.moves.front().mode==PushMode::Single;
@@ -169,7 +198,8 @@ void pathfind(const Pending& event,bool assist=false) {
         if(assist) return;
         if(target.butterfly) {emit(event,label(target)+(target.butterflyStart?L": within start range":L": within catching range"),"navigation-facing");return;}
         if(setting(Setting::AutoWalk) && !inactiveWalk) intent(event,target,target.pushControl?nav::Intent::ArmAndFace:nav::Intent::Face);
-        if(target.pushControl) {emit(event,label(target)+L": at the push position. "+instruction(target),"navigation-facing");return;}
+        if(target.pushControl) {const auto guided=ownedGuidePedestalStep(s.observation,target);
+            emit(event,label(target)+(guided.empty()?(target.pushControl==3?L": route destination reached. ":L": at the push position. ")+instruction(target):L": "+guided),"navigation-facing");return;}
         const auto facing=direction({target.zone.center.x-player.x,0,target.zone.center.z-player.z});
         if(facing==L"here" || facing==L"unknown") emit(event,label(target)+L": within interaction range. Facing direction is unavailable at this position","navigation-facing");
         else emit(event,label(target)+L": within interaction range. "+(target.inactive?L"Currently inactive. ":L"")+L"Face "+facing,"navigation-facing");return;
@@ -189,7 +219,8 @@ void pathfind(const Pending& event,bool assist=false) {
     if(!assist && setting(Setting::AutoWalk)) extendInteractionApproach(s.mesh,target,points);
     routeNavAudio(points,target);
     if(!assist && (target.butterfly || !setting(Setting::AutoWalk) || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);emit(event,directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
+        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);
+        emit(event,target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
     if(setting(Setting::AutoWalk)) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
 }
 void execute(const Pending& event) {
@@ -244,8 +275,13 @@ void execute(const Pending& event) {
     case nav::Query::GuideStep:case nav::Query::GuideNext:case nav::Query::GuidePrevious:case nav::Query::GuideExpected:case nav::Query::GuidePath:case nav::Query::GuideCompleted:case nav::Query::GuideTileCompleted: {
         if(event.query.policyRevision!=ownedPuzzleGuideRevision()) break;
         const auto action=static_cast<OwnedGuideAction>(static_cast<unsigned>(event.query.query)-static_cast<unsigned>(nav::Query::GuideStep));
-        try {const auto text=puzzleGuideOwned(action,s.observation,s.mesh,s.entities,event.header,event.query.manual,event.query.intentRevision,event.query.local,event.query.chunk,event.query.resourceSerial);if(!text.empty()) {consoleReplyReady(text.c_str(),text.size());emit(event,text,"utility-reply");}}
-        catch(const std::exception& error) {const auto* reason=error.what();emit(event,L"Utility stopped: "+std::wstring(reason,reason+std::strlen(reason))+L".","utility-reply");}
+        // A guide row in the open mod menu is captured with ModalOpen, and the
+        // queue drops non-menu speech while the menu is open. Answer as the
+        // menu; game-driven completion refreshes keep the utility producer.
+        const bool asked=event.query.query!=nav::Query::GuideCompleted && event.query.query!=nav::Query::GuideTileCompleted;
+        const char* producer=asked && (event.header.context&speechq::ModalOpen)?"mod-menu":"utility-reply";
+        try {const auto text=puzzleGuideOwned(action,s.observation,s.mesh,s.entities,event.header,event.query.manual,event.query.intentRevision,event.query.local,event.query.chunk,event.query.resourceSerial);if(!text.empty()) {consoleReplyReady(text.c_str(),text.size());emit(event,text,producer);}}
+        catch(const std::exception& error) {const auto* reason=error.what();emit(event,L"Utility stopped: "+std::wstring(reason,reason+std::strlen(reason))+L".",producer);}
         break;
     }
     case nav::Query::GuideTarget: {
@@ -302,6 +338,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     if(!ready) {nav::navigationWaitingForData(true);return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
+    refreshOwnedPuzzleGuide(observation);guideTargets(observation,found);
     const auto& geometry=observation.geometry;
     const bool sameMesh=s.haveMesh && reach::sameGeometry(s.meshContext.geometry,geometry.geometry) && s.meshContext.swimming==geometry.swimming && s.meshContext.waterBake==geometry.waterBake && s.meshContext.waterCrossings==geometry.waterCrossings && nav::sameRouteEvents(s.meshContext.events,geometry.events) &&
         s.meshContext.collision.actorFlags==geometry.collision.actorFlags && s.meshContext.collision.actorIsControlled==geometry.collision.actorIsControlled &&
@@ -378,7 +415,7 @@ void capture(Event&) {
     captureNavCamera();
     nav::captureRequestedNavigationScene(true);captureWallCues();nav::dispatchNavigationIntents();
 }
-bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown();}
+bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown() || ownedGuideRefreshDeferred();}
 void actorEvent(Event&) {finishMapArrival();if(observationNeeded()) nav::requestNavigationScene();}
 void movementBefore(Event& e) {
     if(inBattle() || scene || airshipNavigationUiActive()) return;const auto player=playerActor();if(!player || !read<uint16_t>(player+2)) return;

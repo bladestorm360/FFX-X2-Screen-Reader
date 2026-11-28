@@ -48,6 +48,91 @@ void zoneFixtures() {
     check(!insert.empty() && inInteractionZone(slot,insert.back()) && !inInteractionZone(pedestal,insert.back()),
         "pedestal and recess have distinct actionable route endpoints");
     check(!inInteractionZone(pedestal,{50,0,30}),"equally scored overlapping controls cannot claim arrival");
+    // A guide sphere step names one pedestal face, so the route ends on it.
+    InteractionZone face; face.valid=true; face.shape=1; face.center={50,0,40}; face.range=6; face.height=5; face.talk=true; face.worker=7;
+    face.approach={1,0,0};
+    check(!inInteractionZone(face,{45,0,40}),"socket face zone refuses the opposite face");
+    check(!inInteractionZone(face,{50,0,45}),"socket face zone refuses a side face");
+    const auto east=interactionRoute(room,{20,0,40},face);
+    check(!east.empty() && inInteractionZone(face,east.back()) && east.back().x>53,"socket face route ends on the named face");
+    // Live Djose: range 10, the socket answered at 9.3 but not at 9.7.
+    face.range=10;
+    check(!inInteractionZone(face,{59.7,0,40}) && inInteractionZone(face,{58.9,0,40}),"socket face arrival keeps a 1-unit reach margin");
+    const auto margin=interactionRoute(room,{20,0,40},face);
+    check(!margin.empty() && inInteractionZone(face,margin.back()),"socket face route ends inside the reach margin");
+    for(const double side:{-1.0,1.0}) {
+        auto socket=face;socket.preciseTalk=true;socket.range=9.6;socket.obstacleRadius=6;
+        socket.obstacle=face.center;socket.center.z+=2;socket.approach={side,0,0};
+        const auto point=[&](double along,double across) {return Point{50+along*side,0,40+across};};
+        check(!inInteractionZone(socket,point(2,0)) && !inInteractionZone(socket,point(9.6,0)) &&
+            !inInteractionZone(socket,point(8,2)) && !inInteractionZone(socket,point(-8,0)),
+            "socket side is measured from the pedestal actor, independent of the talk centre");
+        check(inInteractionZone(socket,point(8,1.19)) && !inInteractionZone(socket,point(8,1.21)),
+            "either usable face includes the W42 centred band and excludes the corner");
+        // Live Djose 2026-11-28: Enter answered at 0.7 steps, not at 0.8.
+        check(inInteractionZone(socket,point(8.25,0)) && !inInteractionZone(socket,point(8.35,0)),
+            "socket face arrival stays inside the measured native reach");
+        for(Point start:{point(30,0),point(-30,0),point(0,30),point(0,-30)}) {
+            const auto socketRoute=interactionRoute(room,start,socket);
+            check(!socketRoute.empty() && inInteractionZone(socket,socketRoute.back()) && std::abs(socketRoute.back().z-40)<=.65 &&
+                distanceXZ(socketRoute.back(),socket.obstacle)<=8.05+1e-6,
+                "all four approach sides route to the chosen physical socket face");
+        }
+    }
+    face.range=6;
+    auto door=face; door.range=10; door.approach={}; door.preciseTalk=true;
+    const Point fringe{door.center.x,0,door.center.z-9.7};
+    check(!inInteractionZone(door,fringe),"door recess does not claim arrival at the outer talk fringe");
+    const auto doorPath=interactionRoute(room,fringe,door);
+    check(doorPath.size()>=2 && distanceXZ(doorPath.back(),door.center)<=9 && inInteractionZone(door,doorPath.back()),
+        "door recess routes inward from the fringe without imposing a pedestal face");
+    // Archived Djose W54 is a rotated 7 by 7 talk box. W53 uses 5 by 5.
+    for(double width:{7.0,5.0}) {
+        auto wall=door; wall.shape=3; wall.width=wall.depth=width; wall.range=4;
+        wall.angle=width==7?-.6:0;
+        for(unsigned side=0;side<8;++side) {
+            const auto angle=side*3.141592653589793/4-wall.angle;
+            auto at=[&](double r){return Point{wall.center.x+r*std::cos(angle),0,wall.center.z+r*std::sin(angle)};};
+            const double extent=width*(side%2?std::sqrt(2.0):1.0);
+            check(!inInteractionZone(wall,at(extent+1)), "expanded talk fringe must not finish a recess walk");
+            check(!inInteractionZone(wall,at(width+.01)), "diagonal corners must not finish farther out than a face");
+            check(inInteractionZone(wall,at(width-.3)), "reachable interior on every approach side");
+            auto path=interactionRoute(room,at(20),wall);
+            check(!path.empty() && distanceXZ(path.back(),wall.center)<width, "route ends inside the recess core");
+        }
+        wall.preciseTalk=false;
+        check(inInteractionZone(wall,{wall.center.x+width+1,0,wall.center.z}), "ordinary rectangle keeps expanded native reach");
+    }
+    {
+        // Archived Djose W61 gap switch: a 3 by 5 box whose inscribed circle
+        // is the switch body. North bank floor (here, the ring around a hole)
+        // still reaches an inset rectangle point on the dais.
+        auto gap=door; gap.shape=3; gap.width=3; gap.depth=5; gap.range=4; gap.angle=0;
+        check(inInteractionZone(gap,{gap.center.x+2.4,0,gap.center.z+4.4}) && !inInteractionZone(gap,{gap.center.x+2.6,0,gap.center.z}) &&
+            !inInteractionZone(gap,{gap.center.x,0,gap.center.z+4.6}),"long switch box keeps its own rectangle inset");
+        Mesh ring;
+        const double edges[]={0,gap.center.x-2.9,gap.center.x+2.9,100},rows[]={0,gap.center.z-2.9,gap.center.z+2.9,100};
+        for(unsigned zi=0;zi<3;++zi) for(unsigned xi=0;xi<3;++xi) {
+            if(xi==1 && zi==1) continue;
+            const Point a{edges[xi],0,rows[zi]},b{edges[xi+1],0,rows[zi]},c{edges[xi],0,rows[zi+1]},d{edges[xi+1],0,rows[zi+1]};
+            const unsigned id=zi*4+xi;
+            ring.triangles.push_back(triangle(a,b,c));ring.triangles.push_back(triangle(b,d,c));
+            const unsigned ringIds[2][3]={{id,id+1,id+4},{id+1,id+5,id+4}};
+            for(unsigned k=0;k<2;++k) for(unsigned j=0;j<3;++j) ring.triangles[ring.triangles.size()-2+k].vertices[j]=ringIds[k][j];
+        }
+        for(auto& t:ring.triangles) {for(unsigned e=0;e<3;++e) t.neighbours[e]=-1;}
+        for(size_t i=0;i<ring.triangles.size();++i) for(unsigned e=0;e<3;++e) for(size_t j=0;j<ring.triangles.size();++j) {
+            if(i==j) continue;const auto& o=ring.triangles[j];auto& t=ring.triangles[i];
+            for(unsigned k=0;k<3;++k) {
+                const auto& p0=t.points[e];const auto& p1=t.points[(e+1)%3];const auto& q0=o.points[(k+1)%3];const auto& q1=o.points[k];
+                if(distanceXZ(p0,q0)<1e-9 && distanceXZ(p1,q1)<1e-9) t.neighbours[e]=static_cast<int>(j);
+            }
+        }
+        for(Point start:{Point{gap.center.x,0,gap.center.z+20},Point{gap.center.x+15,0,gap.center.z},Point{gap.center.x-15,0,gap.center.z-15}}) {
+            const auto gapRoute=interactionRoute(ring,start,gap);
+            check(!gapRoute.empty() && inInteractionZone(gap,gapRoute.back()),"long switch box routes from every bank to its inset rectangle");
+        }
+    }
     pedestal.competing[0].viewAngle=.05;
     check(inInteractionZone(pedestal,{50,0,30}),"native facing cone excludes a competing control outside the facing direction");
     pedestal.competing[0].center=pedestal.center; pedestal.competing[0].range=100;
@@ -55,6 +140,17 @@ void zoneFixtures() {
     pedestal.competing[0].viewAngle=3.141592653589793; pedestal.shape=3; pedestal.range=100;
     check(interactionRoute(room,{20,0,40},pedestal).empty(),"indistinguishable native controls cannot produce a false arrival");
     InteractionZone contact; contact.valid=true; contact.shape=1; contact.center={50,0,40};
+    // Step 9 pushes east. A player on the east must go around the body to
+    // the west stand. Running on from the first turn must miss the body.
+    InteractionZone stand; stand.valid=true; stand.shape=3; stand.width=stand.depth=.4;
+    stand.height=9.5; stand.center={43.3,0,40}; stand.obstacle={50,0,40}; stand.obstacleRadius=6;
+    const auto fromEast=interactionRoute(room,{80,0,40},stand);
+    check(fromEast.size()>2 && inInteractionZone(stand,fromEast.back()),"east start routes to the Djose west push stand");
+    const auto start=fromEast.front(),turn=fromEast[1]; const auto firstLeg=distanceXZ(start,turn);
+    const Point coast{turn.x+6*(turn.x-start.x)/firstLeg,turn.y,turn.z+6*(turn.z-start.z)/firstLeg};
+    check(distanceXZ(coast,stand.obstacle)>stand.obstacleRadius,"first turn from the east must not aim through the pedestal");
+    const auto fromWest=interactionRoute(room,{20,0,40},stand);
+    check(fromWest.size()==2 && inInteractionZone(stand,fromWest.back()),"west start keeps the direct walk to the same push stand");
     contact.contactRadius=7; contact.approach={0,0,1};
     contact.competing={recess};
     auto approach=interactionRoute(room,{20,0,40},contact);
@@ -98,4 +194,14 @@ void zoneFixtures() {
     check(!interactionRoute(water,{1,-50,1},zone).empty(),"free swimming reaches native interaction zones without a walking mesh");
     zone.center.y=0; check(interactionRoute(water,{1,-50,1},zone).empty(),"free swimming cannot route to ship-deck interactions at another height");
     zone.valid=false; check(interactionRoute(counter,player,zone).empty(),"unresolved geometry never manufactures an interaction destination");
+    // Live Djose 2026-11-25: the reset tile has no usable entry region, so the
+    // guide aims at a small circle on the tile itself.
+    Entity tile; tile.worker=67; tile.position={4,0,5};
+    const auto tileZone=guideTileZone(tile);
+    check(tileZone.valid && tileZone.crossing && !tileZone.talk && inInteractionZone(tileZone,{4.3,0,5}) && !inInteractionZone(tileZone,{5.5,0,5}),
+        "guide reset tile zone is a small walk-in circle on the tile");
+    const auto onTile=interactionRoute(counter,player,tileZone);
+    check(!onTile.empty() && inInteractionZone(tileZone,onTile.back()),"guide reset tile route ends on the tile");
+    tile.position.x=std::numeric_limits<double>::quiet_NaN();
+    check(!guideTileZone(tile).valid,"guide reset tile zone needs a known tile position");
 }

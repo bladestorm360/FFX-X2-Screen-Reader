@@ -18,13 +18,14 @@ struct Mesh { std::vector<Triangle> triangles; bool openPlane=false,fixedHeight=
     const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; };
 bool swimmingPlane();
 struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range=0,height=-1,viewAngle=3.141592653589793;
-    unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false; };
+    unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };
 struct InteractionZone : InteractionShape { std::vector<InteractionShape> competing;
     double contactRadius=0,contactMinY=-1e30,contactMaxY=1e30; Point approach;
     Point obstacle; double obstacleRadius=0; };
 struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, worker = -1;
     Point position; double distance = 0; InteractionZone zone; bool unreachable=false, inactive=false; unsigned pushControl=0,pushLocal=0;
-    EntryMask usefulEntries; bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false;
+    int viaForWorker=-1; // Original guide destination when this row leads to a native crossing.
+    EntryMask usefulEntries; bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false,resetTile=false;
     unsigned butterflyEpoch=0; bool swimApproach=false,swimDepth=false,swimReady=true; double swimClearance=0; uintptr_t swimChunk=0; };
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
@@ -44,7 +45,7 @@ struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};
     unsigned id=0,pushControl=0,pushLocal=0;int actor=-1,worker=-1;
     Point position;NativeInteractionZone zone;
-    bool inactive=false,butterfly=false,swimDepth=false;uintptr_t swimChunk=0;
+    bool inactive=false,butterfly=false,swimDepth=false,resetTile=false;uintptr_t swimChunk=0;
 };
 static_assert(std::is_trivially_copyable_v<NativeRouteTarget> && std::is_trivially_destructible_v<NativeRouteTarget>);
 std::vector<unsigned> interactionEntries(uintptr_t worker,EntryMask entryMask,unsigned* channels=nullptr);
@@ -63,6 +64,8 @@ double actorContactRadius(uintptr_t actor,uintptr_t player);
 std::wstring pedestalInstruction(const Entity&);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
+// A small walk-in circle on a floor tile whose own entry region is unusable.
+InteractionZone guideTileZone(const Entity& tile);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);
 void refreshNavigation();
