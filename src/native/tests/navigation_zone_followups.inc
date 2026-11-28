@@ -67,11 +67,15 @@ void zoneFixtures() {
         check(!inInteractionZone(socket,point(2,0)) && !inInteractionZone(socket,point(9.6,0)) &&
             !inInteractionZone(socket,point(8,2)) && !inInteractionZone(socket,point(-8,0)),
             "socket side is measured from the pedestal actor, independent of the talk centre");
-        check(inInteractionZone(socket,point(8,.65)) && !inInteractionZone(socket,point(8,.66)),
-            "either usable face includes its centred band and excludes the corner");
+        check(inInteractionZone(socket,point(8,1.19)) && !inInteractionZone(socket,point(8,1.21)),
+            "either usable face includes the W42 centred band and excludes the corner");
+        // Live Djose 2026-11-28: Enter answered at 0.7 steps, not at 0.8.
+        check(inInteractionZone(socket,point(8.25,0)) && !inInteractionZone(socket,point(8.35,0)),
+            "socket face arrival stays inside the measured native reach");
         for(Point start:{point(30,0),point(-30,0),point(0,30),point(0,-30)}) {
             const auto socketRoute=interactionRoute(room,start,socket);
-            check(!socketRoute.empty() && inInteractionZone(socket,socketRoute.back()) && std::abs(socketRoute.back().z-40)<=.65,
+            check(!socketRoute.empty() && inInteractionZone(socket,socketRoute.back()) && std::abs(socketRoute.back().z-40)<=.65 &&
+                distanceXZ(socketRoute.back(),socket.obstacle)<=8.05+1e-6,
                 "all four approach sides route to the chosen physical socket face");
         }
     }
@@ -98,6 +102,36 @@ void zoneFixtures() {
         }
         wall.preciseTalk=false;
         check(inInteractionZone(wall,{wall.center.x+width+1,0,wall.center.z}), "ordinary rectangle keeps expanded native reach");
+    }
+    {
+        // Archived Djose W61 gap switch: a 3 by 5 box whose inscribed circle
+        // is the switch body. North bank floor (here, the ring around a hole)
+        // still reaches an inset rectangle point on the dais.
+        auto gap=door; gap.shape=3; gap.width=3; gap.depth=5; gap.range=4; gap.angle=0;
+        check(inInteractionZone(gap,{gap.center.x+2.4,0,gap.center.z+4.4}) && !inInteractionZone(gap,{gap.center.x+2.6,0,gap.center.z}) &&
+            !inInteractionZone(gap,{gap.center.x,0,gap.center.z+4.6}),"long switch box keeps its own rectangle inset");
+        Mesh ring;
+        const double edges[]={0,gap.center.x-2.9,gap.center.x+2.9,100},rows[]={0,gap.center.z-2.9,gap.center.z+2.9,100};
+        for(unsigned zi=0;zi<3;++zi) for(unsigned xi=0;xi<3;++xi) {
+            if(xi==1 && zi==1) continue;
+            const Point a{edges[xi],0,rows[zi]},b{edges[xi+1],0,rows[zi]},c{edges[xi],0,rows[zi+1]},d{edges[xi+1],0,rows[zi+1]};
+            const unsigned id=zi*4+xi;
+            ring.triangles.push_back(triangle(a,b,c));ring.triangles.push_back(triangle(b,d,c));
+            const unsigned ringIds[2][3]={{id,id+1,id+4},{id+1,id+5,id+4}};
+            for(unsigned k=0;k<2;++k) for(unsigned j=0;j<3;++j) ring.triangles[ring.triangles.size()-2+k].vertices[j]=ringIds[k][j];
+        }
+        for(auto& t:ring.triangles) {for(unsigned e=0;e<3;++e) t.neighbours[e]=-1;}
+        for(size_t i=0;i<ring.triangles.size();++i) for(unsigned e=0;e<3;++e) for(size_t j=0;j<ring.triangles.size();++j) {
+            if(i==j) continue;const auto& o=ring.triangles[j];auto& t=ring.triangles[i];
+            for(unsigned k=0;k<3;++k) {
+                const auto& p0=t.points[e];const auto& p1=t.points[(e+1)%3];const auto& q0=o.points[(k+1)%3];const auto& q1=o.points[k];
+                if(distanceXZ(p0,q0)<1e-9 && distanceXZ(p1,q1)<1e-9) t.neighbours[e]=static_cast<int>(j);
+            }
+        }
+        for(Point start:{Point{gap.center.x,0,gap.center.z+20},Point{gap.center.x+15,0,gap.center.z},Point{gap.center.x-15,0,gap.center.z-15}}) {
+            const auto gapRoute=interactionRoute(ring,start,gap);
+            check(!gapRoute.empty() && inInteractionZone(gap,gapRoute.back()),"long switch box routes from every bank to its inset rectangle");
+        }
     }
     pedestal.competing[0].viewAngle=.05;
     check(inInteractionZone(pedestal,{50,0,30}),"native facing cone excludes a competing control outside the facing direction");

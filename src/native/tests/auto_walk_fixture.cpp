@@ -214,6 +214,29 @@ int main() {
             check(socketPad.ly==24000,"socket approach also retains controller movement");
         }
     }
+    // Live Djose 2026-11-28: a held run coasted past the socket faces and the
+    // gap switch box. Near a precise talk target, each press lasts until the
+    // pose moves, and the next one waits until the pose is at rest.
+    for(double face:{1.0,-1.0,0.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise approach press starts held");
+        player={0,0,.2};clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach press holds until the pose has moved");
+        player={0,0,.5};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach releases after the pose moves");
+        player={0,0,.9};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach stays released while the player coasts");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach presses again once the pose rests");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"a resting press is not dropped before it moves the player");
+    }
+    begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=1;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"precise approach keeps running outside 12 units");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"talk zone without a precise target keeps running after movement");
     begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
     updateAutoWalk(); check(keyboard()[0xc8]==0x80,"distant socket face keeps running");
     begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6; leg.goal={0,0,2};

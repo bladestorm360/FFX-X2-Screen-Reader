@@ -68,14 +68,25 @@ Point onFloor(const Triangle& t,Point p) {
 double talkInset(const InteractionShape& zone) {
     return zone.preciseTalk?std::min(1.0,zone.range*.5):0;
 }
+// The Djose gap switch box (half sizes 3 by 5) holds the switch body in
+// its inscribed circle, so a long box keeps its own rectangle inset by .5.
+bool squareRecess(const InteractionShape& zone) {return std::abs(zone.width-zone.depth)<.01;}
+Point recessLocal(const InteractionShape& zone,Point p) {
+    const double c=std::cos(zone.angle),s=std::sin(zone.angle),x=p.x-zone.center.x,z=p.z-zone.center.z;
+    return {x*c-z*s,0,x*s+z*c};
+}
+bool insideRecess(const InteractionShape& zone,Point p) {
+    if(squareRecess(zone)) return distanceXZ(zone.center,p)<std::min(zone.width,zone.depth);
+    const auto local=recessLocal(zone,p);
+    return std::abs(local.x)<zone.width-.5 && std::abs(local.z)<zone.depth-.5;
+}
 bool insideShape(const InteractionShape& zone,Point p,bool target=true,bool horizontal=false) {
     if(!zone.valid) return false;
     const auto closest=onShape(zone,p);
     // Djose wall controls are boxes. The expanded corner is selectable in
     // the model but a confirm there missed in play. Aim inside the circle
-    // inscribed in the copied box, independent of its rotation or approach.
-    if(target && zone.preciseTalk && zone.shape==3 &&
-        distanceXZ(zone.center,p)>=std::min(zone.width,zone.depth)) return false;
+    // inscribed in a square box, independent of its rotation or approach.
+    if(target && zone.preciseTalk && zone.shape==3 && !insideRecess(zone,p)) return false;
     if(!horizontal && zone.height>0 && std::abs(p.y-closest.y)>=zone.height) return false;
     if(zone.shape==1 && (zone.height==0 || zone.range<=0)) return false;
     const double planar=distanceXZ(closest,p);
@@ -93,6 +104,13 @@ double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
 template<class Zone> bool pedestalSocket(const Zone& zone) {
     return zone.preciseTalk && zone.shape==1 && zone.approach.x!=0 && zone.obstacleRadius>0;
 }
+// Live Djose 2026-11-28: Enter answered on a socket face at 0.7 steps
+// (under 8.35 units from the pedestal centre) and not at 0.8 steps, so a
+// socket face ends within 8.3 units, still clear of the pedestal body.
+template<class Zone> double faceReach(const Zone& zone) {
+    const double reach=zone.range-faceReachMargin(zone);
+    return pedestalSocket(zone)?std::min(reach,std::max(8.3,zone.obstacleRadius+.35)):reach;
+}
 std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) {
     if(zone.contactRadius>0) {
         const double radius=zone.contactRadius+.25;
@@ -103,7 +121,7 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
         return anchors;
     }
     if(distanceXZ(zone.approach,{})>.1) {
-        const double reach=std::max(0.0,zone.range-(zone.talk?faceReachMargin(zone)+.25:.5));
+        const double reach=std::max(0.0,zone.talk?faceReach(zone)-.25:zone.range-.5);
         const auto origin=pedestalSocket(zone)?zone.obstacle:zone.center;
         return {{origin.x+zone.approach.x*reach,origin.y,origin.z+zone.approach.z*reach}};
     }
@@ -112,7 +130,11 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
     const double d=distanceXZ(player,closest);
     const double radius=std::max(0.0,recessBox?std::min(zone.width,zone.depth)-.5:zone.range-talkInset(zone)-.25);
     Point desired=closest;
-    if(d>1e-8 && radius>0) { desired.x+=(player.x-closest.x)*std::min(1.0,radius/d); desired.z+=(player.z-closest.z)*std::min(1.0,radius/d); }
+    if(recessBox && !squareRecess(zone)) {
+        const auto local=recessLocal(zone,player);const double c=std::cos(zone.angle),s=std::sin(zone.angle);
+        const double u=std::clamp(local.x,-(zone.width-.75),zone.width-.75),v=std::clamp(local.z,-(zone.depth-.75),zone.depth-.75);
+        desired={zone.center.x+u*c+v*s,zone.center.y,zone.center.z-u*s+v*c};
+    } else if(d>1e-8 && radius>0) { desired.x+=(player.x-closest.x)*std::min(1.0,radius/d); desired.z+=(player.z-closest.z)*std::min(1.0,radius/d); }
     if(zone.crossing && zone.shape==2 && d>1e-8) {
         desired.x+=(closest.x-player.x)/d; desired.z+=(closest.z-player.z)/d;
     } else if(zone.crossing && zone.shape==2) {
@@ -122,7 +144,7 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
     std::vector<Point> anchors{desired,closest,zone.center,zone.end};
     if(zone.shape==3) {
         const double c=std::cos(zone.angle),s=std::sin(zone.angle);
-        const double margin=zone.crossing?.25:0;
+        const double margin=zone.crossing?.25:recessBox && !squareRecess(zone)?.75:0;
         const double width=std::max(0.0,zone.width-margin),depth=std::max(0.0,zone.depth-margin);
         for(double u:{-width,0.0,width}) for(double v:{-depth,0.0,depth})
             anchors.push_back({zone.center.x+u*c+v*s,zone.center.y,zone.center.z-u*s+v*c});
@@ -245,10 +267,11 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         const auto origin=socket?zone.obstacle:zone.center;
         const double x=p.x-origin.x,z=p.z-origin.z,along=x*zone.approach.x+z*zone.approach.z;
         if(socket && along<=2) return false; // W42 never assigns a socket side inside two units.
-        if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>.65) return false;
+        // W42 assigns a socket side within 2.4 units of the face centre line.
+        if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>(socket?1.2:.65)) return false;
         // Live Djose pedestal (range 10): the socket answered at 9.3 units
         // but not at 9.7 or 9.8, so arrival needs a 1-unit margin on the face.
-        if(zone.talk && std::hypot(x,z)>zone.range-faceReachMargin(zone)) return false;
+        if(zone.talk && std::hypot(x,z)>faceReach(zone)) return false;
     }
     if(!zone.talk) return true;
     if(zone.viewAngle<=0) return false;

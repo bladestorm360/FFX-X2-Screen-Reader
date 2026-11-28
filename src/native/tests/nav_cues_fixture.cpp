@@ -184,7 +184,7 @@ void socketCoastFixtures() {
         auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
         z.approach={face,0,0};z.obstacleRadius=6;
         player={20*face,0,0};
-        fixtureRouteNavAudio({player,{8.75*face,0,0}},socket);
+        fixtureRouteNavAudio({player,{8.05*face,0,0}},socket);
         const auto before=arrivals;NavLeg leg;
         player={8.9*face,0,0};pump();
         check(navLeg(leg) && !leg.arrived && arrivals==before,"passing through the socket face cannot announce arrival");

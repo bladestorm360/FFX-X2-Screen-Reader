@@ -34,9 +34,9 @@ std::atomic<uint64_t> stamp{0};
 unsigned epoch=0;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
-bool unstickRight=false;
+bool unstickRight=false,approachPressed=false;
 double best=-1;
-Point last;
+Point last,approachFrom,approachPrevious;
 FieldControlsSnapshot messageGuard;
 std::array<unsigned,4> scans{0xc8,0xcb,0xd0,0xcd};
 unsigned diveScan=0; int diveButton=-1;
@@ -129,9 +129,9 @@ void startAutoWalk() {
     if(leg.target.swimDepth && ((nativeInputUsesController() && diveButton<0) || (!nativeInputUsesController() && !diveScan))) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=playerPosition(); cancel=false; engaged=true;
+    last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walking to "),planLiteral(announcement,leg.target.name.data()));
@@ -234,6 +234,16 @@ void updateAutoWalk() {
     }
     if(desired!=octant) { octant=desired; octantSince=now; }
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
+    // Live Djose: a full-speed run coasts 6-10 units after release, past a
+    // socket face or switch box. Near a precise talk target, step the way a
+    // player taps: hold until the native pose moves, then release until it
+    // rests. A press is never dropped before the game has read it.
+    if(zone.talk && zone.preciseTalk && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
+        if(!approachPressed && distanceXZ(player,approachPrevious)<=.05) {approachPressed=true;approachFrom=player;}
+        else if(approachPressed && distanceXZ(player,approachFrom)>=.3) approachPressed=false;
+        approachPrevious=player;
+        if(!approachPressed) {mask=0;stamp=now;maskObservationRevision=observationRevision;return;}
+    } else {approachPressed=true;approachFrom=approachPrevious=player;}
     // Keep movement through input polls until the copied endpoint requests a
     // release. Its subsequent stationary pose owns the socket handoff.
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;
