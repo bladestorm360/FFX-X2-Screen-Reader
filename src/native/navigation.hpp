@@ -13,9 +13,16 @@ struct DirectedCrossing {Point a,b,landing;double height=0;};
 struct RouteEvents {std::array<DirectedCrossing,4> rows{};unsigned kind=0,count=0;bool ready=true;};
 struct Triangle { int vertices[3]{}, neighbours[3]{}; unsigned collision = 0, collisionGroup = 0;
     Point points[3]{}, center{}; bool valid = false; };
+// Owned type-6 player-entry rectangles, indexed by dome0700 local 57..83.
+struct FloorPanel {Point center;double cosine=1,sine=0,width=0,depth=0;int worker=-1;};
+struct FloorPanels {
+    std::array<FloorPanel,27> rows{};std::array<int,10> pattern{};
+    uintptr_t chunk=0;unsigned serial=0,epoch=0,revision=0,active=0;
+    ULONGLONG capturedAt=0;double radius=0;bool required=false,ready=false;
+};
 struct Mesh { std::vector<Triangle> triangles; bool openPlane=false,fixedHeight=false; double planeY=0;
     int playerTriangle=-1; Point player; bool swimmingFloor=false; std::vector<std::array<double,3>> floorY;
-    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; };
+    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels; };
 bool swimmingPlane();
 struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range=0,height=-1,viewAngle=3.141592653589793;
     unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };
@@ -25,7 +32,7 @@ struct InteractionZone : InteractionShape { std::vector<InteractionShape> compet
 struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, worker = -1;
     Point position; double distance = 0; InteractionZone zone; bool unreachable=false, inactive=false; unsigned pushControl=0,pushLocal=0;
     int viaForWorker=-1; // Original guide destination when this row leads to a native crossing.
-    EntryMask usefulEntries; bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false,resetTile=false;
+    EntryMask usefulEntries; unsigned panelLocal=0;bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false,resetTile=false;
     unsigned butterflyEpoch=0; bool swimApproach=false,swimDepth=false,swimReady=true; double swimClearance=0; uintptr_t swimChunk=0; };
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
@@ -45,11 +52,11 @@ struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};
     unsigned id=0,pushControl=0,pushLocal=0;int actor=-1,worker=-1;
     Point position;NativeInteractionZone zone;
-    bool inactive=false,butterfly=false,swimDepth=false,resetTile=false;uintptr_t swimChunk=0;
+    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false;uintptr_t swimChunk=0;
 };
 static_assert(std::is_trivially_copyable_v<NativeRouteTarget> && std::is_trivially_destructible_v<NativeRouteTarget>);
 std::vector<unsigned> interactionEntries(uintptr_t worker,EntryMask entryMask,unsigned* channels=nullptr);
-struct NativeInteractionFacts {unsigned channels=0;std::array<unsigned,7> entries{};};
+struct NativeInteractionFacts {unsigned channels=0;std::array<unsigned,7> entries{};bool entryReady=false;};
 // Native captures only the original fixed seven-channel getters/flags. Saved
 // callback proofs run later over owned script tables and copied saved facts.
 NativeInteractionFacts captureNativeInteractionFacts(uintptr_t worker,EntryMask entryMask={});
@@ -68,6 +75,10 @@ bool inInteractionZone(const NativeInteractionZone&,Point);
 InteractionZone guideTileZone(const Entity& tile);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);
+double panelLegCorridor(const FloorPanels&,unsigned exempt,Point,Point);
+bool insidePanel(const FloorPanel&,Point);
+bool touchesPanel(const FloorPanel&,Point,Point,double margin);
+std::vector<Point> panelSafeRoute(const Mesh&,const Entity&,const std::vector<Point>&);
 void refreshNavigation();
 bool requestNavigationAssistRoute();
 void requestNavigationAssistInstruction();

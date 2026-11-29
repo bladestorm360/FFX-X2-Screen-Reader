@@ -1,4 +1,5 @@
 #include "navigation_scene.hpp"
+#include "floor_panel_watch.hpp"
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
 #include "interaction_region.hpp"
@@ -23,6 +24,7 @@
 #include <cmath>
 namespace ffx::nav {
 namespace {
+FloorPanelWatch panelWatch;
 struct CachedAreaNames {AreaNameDemand demand;uintptr_t table=0;unsigned available=0;bool ready=false;std::array<SceneAreaName,AreaNameLimit> rows;};
 ProcessStorage<CachedAreaNames> cachedAreaNames;
 template<class T,class Body> T field(const Body& body,unsigned offset) {
@@ -42,10 +44,10 @@ void captureBaajFacts(Scene& s,const WorkerFact& fact,uintptr_t worker,const Ate
     s.baajFactsReady=captureUtilityValue(script,0x01000a70,1,0,s.baajTreasureFlags) &&
         captureUtilityValue(script,0x0c000000,1,0,s.baajActivatedCount);
 }
-double radius(const ActorBody& body) {return (field<float>(body.bytes,0x5c)+field<float>(body.bytes,0x64))*.5*field<float>(body.bytes,0x4e4);}
+double radius(const ActorBody& body) {return collisionBodyRadius(body);}
 double bottom(const ActorBody& body) {const auto extent=field<float>(body.bytes,0x51c);return extent==0?field<float>(body.bytes,0x6a8):bodyPoint(body).y-extent;}
 void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
-    part.bindings={};part.bindingsReady=part.guideReady=part.bindingsExpected=part.identityReady=false;
+    part.panelMap=false;part.bindings={};part.bindingsReady=part.guideReady=part.bindingsExpected=part.identityReady=false;
     const auto& span=part.span;if(span.size<0x38) return;
     const auto nameAt=read<unsigned>(span.chunk+0xc);if(nameAt>span.size-8) return;
     char name[9]{};if(!copy(span.chunk+nameAt,name,8)) return;
@@ -59,11 +61,12 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     else if(!std::strcmp(name,"mcyt0500")) {rows=macalania;count=_countof(macalania);}
     else if(!std::strcmp(name,"bvyt1100")) {rows=bevelle;count=_countof(bevelle);}
     static constexpr unsigned zanarkand[]={0x0c000021},butterfly[]={0x0c000041};
-    if(!std::strcmp(name,"dome0700")) {rows=zanarkand;count=_countof(zanarkand);}
+    if(!std::strcmp(name,"dome0700")) {part.panelMap=true;rows=zanarkand;count=_countof(zanarkand);}
     else if(!std::strcmp(name,"mcfr0100") || !std::strcmp(name,"mcfr0200")) {rows=butterfly;count=_countof(butterfly);}
     if(!rows) return;
     part.bindingsExpected=true;AtelIdentity identity;part.identityReady=readyAtelIdentity(span.chunk,identity) && identity.span.serial==span.serial;
     if(!part.identityReady) return;
+    if(part.panelMap && (std::strcmp(identity.name,name) || identity.length!=54261 || identity.checksum!=0x0d1b589b)) return;
     if(!workerZero || read<uintptr_t>(workerZero+4)!=span.chunk || read<uint16_t>(workerZero+0x2e,0xffff)!=0) return;
     UtilityScript script;script.controller=controller;script.chunk=span.chunk;script.worker=workerZero;script.header=read<uintptr_t>(workerZero);
     script.allocationSerial=span.serial;script.workers=read<uint16_t>(span.chunk+0x34);script.length=read<unsigned>(span.chunk);script.codeOffset=read<unsigned>(span.chunk+0x30);script.name=name;
@@ -103,9 +106,17 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
 }
 }
 void prepareNavigationSceneStorage() {cachedAreaNames.prepare();}
+bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner) {
+    // An invalidated or expired observation already refuses every input.
+    return panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64()) &&
+        (!knownOwner || !panelWatch.matches(chunk));
+}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
     s.observationSerial=0;
+    // The panel revision alone guards routes: a capture lands almost every
+    // Dome frame, after the leg was published.
+    s.panelRevision=floorPanelScriptActive.load()?0:floorPanelRevision.load();
     s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
     s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
@@ -153,13 +164,31 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
         fact.interactions=captureNativeInteractionFacts(worker,EntryMask{},span);fact.valid=validNativePoint(fact.position);
         if(fact.valid) captureBaajFacts(s,fact,worker,span);
     }
-    for(unsigned part=0;part<s.partCount;++part) {captureBindings(s.parts[part],s.controller,workerZeros[part]);s.parts[part].butterflyExiting=butterflyNavigationLeaving(s.parts[part].span);}
+    unsigned panelPart=s.partCount;
+    for(unsigned part=0;part<s.partCount;++part) {
+        auto& facts=s.parts[part];
+        captureBindings(facts,s.controller,workerZeros[part]);facts.butterflyExiting=butterflyNavigationLeaving(facts.span);
+        if(facts.span.chunk==s.primary && facts.panelMap) panelPart=part;
+    }
     if(needGeometry && captureNativeGeometry(s.geometry,revision,false)) {
         const auto& g=s.geometry.geometry;
         s.geometryValid=(!g.count || copyReadyRegion(g.triangles,s.triangles.data(),g.count*16,g.count*16)) &&
             (!g.vertexCount || copyReadyRegion(g.vertices,s.vertices.data(),g.vertexCount*8,g.vertexCount*8));
     }
     s.geometry.roomState=roomStateToken(s.parts,s.partCount);
+    const auto chunk=panelPart<s.partCount?s.primary:0;
+    if(chunk!=floorPanelChunk.exchange(chunk)) {
+        panelWatch.revision=0;
+        const auto revisionAfterChange=floorPanelRevision.fetch_add(1)+1;
+        if(s.panelRevision) s.panelRevision=revisionAfterChange;
+    }
+    if(chunk && s.panelRevision) {
+        if(panelWatch.revision==s.panelRevision && !panelWatch.matches(s.primary))
+            s.panelRevision=floorPanelRevision.fetch_add(1)+1;
+        if(!panelWatch.capture(s,panelPart,player)) {
+            panelWatch.revision=0;s.panelRevision=0;floorPanelRevision.fetch_add(1);
+        }
+    }
     if(s.epoch!=generation()) return false;
     static unsigned observationSerial=0;s.observationSerial=++observationSerial;
     return true;
@@ -425,7 +454,7 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             else if(result.interactive) {e.category=categories[navigationEntityCategory(nullptr,model,bound)];e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
         } else continue;
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
-        configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?1u:region?0x20u:0u,s.extraTalkRange);
+        configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
         e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
             ((index>=48 && index<=55) || index==61 || index==62 || index==64);
         if(w.type==6 && !e.zone.valid) e.inactive=true;
