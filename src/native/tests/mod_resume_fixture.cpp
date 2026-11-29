@@ -66,7 +66,8 @@ void resetModInput() {}
 void resetDirectInput() {}
 void resetControllerInput() {}
 void invalidateUtilityContext() {}
-bool serviceOwnerReset() noexcept {return resetReady;}
+bool serviceOwnerReset(bool) noexcept {return resetReady;}
+namespace retirement {void reclaimed() noexcept {}}
 void refreshGameContext() {scene=visibleScene;}
 bool refreshMessageScreen() {++messages;return message;}
 bool inBattle() {return battle;}
