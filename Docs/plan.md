@@ -13,15 +13,15 @@ review order. A recorded decision defines the approved scope for later work
 after the hold is lifted.
 
 The owner confirmed that FFX is uninstalled and put local deployment on hold
-for this review session. Close a PR when the owner's review decision is final
-and any approved hand-merge has been completed and verified.
+for this review session. Finish the fixes in an accepted PR as part of its
+integration. Correct a proposed mechanism during integration when it conflicts
+with a project requirement. Close the PR after its verified landing.
 Follow the [repository guidance](../AGENTS.md) for the adoption label and
 landing-commit comment. Record the result for each review, including any
 outstanding proposals kept open by the owner.
 
-GitHub shows **Hand-merged** on PRs #1, #3, #4, #7, #9, #10 and #11, and
-**Partially adopted** on #5, #6 and #8. Each has a verified comment linking
-the landing commits. PR #5 remains open for the deferred proposals.
+GitHub uses **Hand-merged** for completed hand-merges and **Partially adopted**
+for earlier selected integrations. The PR comments link each landing commit.
 
 - **Blitzball fix already covered.** The owner directed closing PR #1 because
   release 1.0.2 already ships the adapted fix. GitHub closed the PR without a
@@ -89,10 +89,28 @@ the landing commits. PR #5 remains open for the deferred proposals.
   and before delivering W's buffered release. The game loses that release.
   In the controller fixture, after the stale exclusive frame masks held A,
   supply a new raw B press without publishing a fresh SDL frame. B reaches
-  the game. These input changes, the hook lifecycle changes, the wall-clock
-  reset retry and the shared memory protection change remain deferred.
+  the game. The following checkpoint resolves these gaps and finishes PR #5.
   [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
   [input behavior](features/runtime/index.md#input-and-settings).
+- **PR #5 stability completion.** Input ownership now distinguishes a game
+  press that the menu temporarily drains from a press captured by the mod.
+  Mixed state/buffered reads and Windows messages preserve game-owned releases.
+  Both native controller routes keep captured controls through release and
+  neutralize newly pressed controls during stale modal frames. An untracked
+  load recovers on its owner's proven stack unwind or thread exit. Optional
+  target failures preserve the installed subset when shared dependencies are
+  intact. If applying the batch fails, dispatch remains disabled and existing
+  hook storage stays resident. Reset retry uses the retirement worker's
+  reclaimed-capacity publication or the next native PInput update after an
+  exception. Memory reads check page protections without changing them.
+  Focused x86 input, controller, overflow, batch failure, retirement, ABI,
+  threading, tail, native-action and speech checks passed. Both 176-hook reader
+  profiles passed against retained evidence. The synthetic
+  median for 4,096 scalar reads rose from 0.033 ms to 2.706 ms under the
+  bounded runner. This measures the read helper on a controlled address set.
+  Actual gameplay responsiveness remains unmeasured.
+  [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
+  [runtime behavior](features/runtime/index.md).
 - **Installer keyboard and text fixes only.** The owner approved the keyboard
   and literal-symbol fixes from PR #6 and directed closing it after verification.
   Setup retains the existing DLL/ASI cleanup policy for migration from the prior

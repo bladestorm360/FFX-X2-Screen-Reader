@@ -5,7 +5,7 @@ namespace ffx {
 // the generation and publish bounded copied request values.
 void configureOwnerReset(void(*reset)(),void(*arrival)(unsigned,unsigned));
 bool ownerResetReady() noexcept;
-bool serviceOwnerReset() noexcept;
+bool serviceOwnerReset(bool inputBoundary=false) noexcept;
 void publishFieldArrival(unsigned room,unsigned epoch) noexcept;
 bool nativeResourceLoading() noexcept;
 }

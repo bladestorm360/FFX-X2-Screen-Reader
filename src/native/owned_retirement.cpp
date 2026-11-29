@@ -4,6 +4,7 @@ namespace ffx::retirement {
 namespace {
 std::atomic<PoolBase*> head{nullptr};
 std::atomic<unsigned> failed{0};
+std::atomic<unsigned> revision{0};
 std::atomic<HANDLE> signal{nullptr};
 std::atomic<bool> started{false};
 void drain() noexcept {
@@ -22,6 +23,8 @@ bool registerPool(PoolBase* pool) noexcept {
 void wake() noexcept {if(const auto event=signal.load(std::memory_order_acquire)) SetEvent(event);}
 void rejected() noexcept {failed.fetch_add(1,std::memory_order_relaxed);}
 unsigned failures() noexcept {return failed.load(std::memory_order_acquire);}
+unsigned reclaimRevision() noexcept {return revision.load(std::memory_order_acquire);}
+void reclaimed() noexcept {revision.fetch_add(1,std::memory_order_release);}
 bool start(HMODULE module) noexcept {
     if(started.load(std::memory_order_acquire)) return true;
     HMODULE pinned=nullptr;(void)module;

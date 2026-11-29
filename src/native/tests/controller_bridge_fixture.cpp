@@ -13,6 +13,11 @@
 #include <map>
 namespace ffx {
 bool captureControllerBinding(uint64_t);
+using RawPad=DWORD(WINAPI*)(DWORD,XINPUT_STATE*);
+RawPad swapControllerNativeStateForTest(RawPad);
+XINPUT_GAMEPAD rawControls{};
+unsigned rawReads=0;
+DWORD WINAPI rawPad(DWORD,XINPUT_STATE* state) {++rawReads;*state={};state->Gamepad=rawControls;return ERROR_SUCCESS;}
 bool testForeground=true,fixtureMenu=false,fixtureGrid=false,fixtureGuidance=false;
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
@@ -111,10 +116,29 @@ int main() {
     check(lastPhysical.held&pad::bit(pad::North),"pedestal cancellation precedes consumed button filtering");
     check(actions==1 && lastVk=='M' && !readGame(),"mod Y reads native map and consumes game controls");
     pumpController(); check(actions==1 && !readGame(),"held action is drained");
+    rawControls.wButtons=XINPUT_GAMEPAD_Y|XINPUT_GAMEPAD_A;
+    const auto nativePad=swapControllerNativeStateForTest(rawPad);
+    Sleep(20);readGame();
+    check(rawReads && game.Gamepad.wButtons==XINPUT_GAMEPAD_A,"stale input masks the used shortcut and preserves the unrelated native key");
+    swapControllerNativeStateForTest(nativePad);
     button(pad::North,false); button(pad::South,true); check(readGame()&XINPUT_GAMEPAD_A,"native controls resume after release");
     button(pad::South,false); button(pad::View,true); button(pad::View,false); button(pad::Menu,true);
     check(fixtureMenu && !readGame(),"settings chord captures native Start");
     button(pad::Menu,false); button(pad::Up,true); check(menuKeys==1 && !readGame(),"controller navigates mod menu exclusively");
+    swapControllerNativeStateForTest(rawPad);
+    rawControls.wButtons=XINPUT_GAMEPAD_B;rawControls.sThumbLX=20000;rawControls.bRightTrigger=230;
+    Sleep(20);readGame();
+    check(!game.Gamepad.wButtons && !game.Gamepad.sThumbLX && !game.Gamepad.bRightTrigger,"new digital and analog controls cannot reach the game during a stale menu frame");
+    std::array<uint8_t,0x400> rawDirect{};Event rawDecoded;rawDecoded.parentRva=0x22db80;
+    rawDecoded.ecx=reinterpret_cast<uintptr_t>(rawDirect.data());
+    rawDirect[0x39a]=1;write<int>(rawDecoded.ecx+0x370,160);rawDirect[0x39f]=1;
+    nativeListeners[0x22d700](rawDecoded);
+    check(!rawDirect[0x39a] && !read<int>(rawDecoded.ecx+0x370) && !rawDirect[0x39f],"stale DirectInput also neutralizes the menu's new press");
+    fixtureMenu=false;readGame();
+    check(!game.Gamepad.wButtons && !game.Gamepad.sThumbLX && !game.Gamepad.bRightTrigger,"captured controls stay neutral until they are released");
+    rawControls={};readGame();rawControls.wButtons=XINPUT_GAMEPAD_B;
+    check(readGame()==XINPUT_GAMEPAD_B,"the next native press after a release reaches the game");
+    fixtureMenu=true;swapControllerNativeStateForTest(nativePad);
     button(pad::Up,false);fixtureGuidance=true;button(pad::LB,true);
     check(lastMenuVk==VK_HOME && !readGame(),"F8 retains L1 Home even when a guide is available underneath");
     button(pad::LB,false);fixtureGuidance=false;

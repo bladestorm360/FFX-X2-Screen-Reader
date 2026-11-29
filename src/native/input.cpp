@@ -71,13 +71,14 @@ void received(Event& e) {
     const bool control=(GetKeyState(VK_CONTROL)&0x8000)!=0;
     const bool systemModifier=vk=='L' && (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
         (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
-    bool captured=swallowedMessages[vk];
-    if(down && !repeat) captured=keyboard?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
-    // Retain the original L press owner across modifier changes. Modals still
-    // take all keyboard input, including keys already held when they opened.
-    else if(!captured) captured=vk=='L'?modMenuActive():capturesKey(vk,shift,control);
-    swallowedMessages[vk]=down && captured;
-    if(captured) {
+    const bool modal=inputDialogActive() || modMenuActive();
+    if(down && !repeat) {
+        const bool captured=keyboard?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
+        swallowedMessages[vk]=captured || modal;
+    }
+    const bool suppress=swallowedMessages[vk] || (repeat && modal);
+    if(up) swallowedMessages[vk]=false;
+    if(suppress) {
         message.message=WM_NULL; write<MSG>(e.args[0],message);
     }
 }

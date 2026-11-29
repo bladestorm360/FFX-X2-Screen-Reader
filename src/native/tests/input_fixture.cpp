@@ -228,7 +228,8 @@ int main() {
     records[1].dwOfs=DIK_N; records[1].dwData=0x80; unsigned count=2;
     Event data; data.args[0]=object; data.args[1]=sizeof(records[0]); data.args[2]=reinterpret_cast<uintptr_t>(records);
     data.args[3]=reinterpret_cast<uintptr_t>(&count); data.args[4]=DIGDD_PEEK;
-    fire(0xfffe0002,data); drain(); check(pressed==5 && count==1,"buffered Peek suppresses mod press without enqueueing or draining");
+    fire(0xfffe0002,data); drain();
+    check(pressed==5 && !count,"buffered Peek suppresses the polled mod key's release and repeat press without enqueueing");
     records[0].dwOfs=DIK_N; records[0].dwData=0;
     records[1].dwOfs=DIK_N; records[1].dwData=0x80; count=2;
     data.args[4]=0; fire(0xfffe0002,data); drain(); check(pressed==6,"buffered keyboard events");
@@ -474,7 +475,7 @@ int main() {
     testModMenu=true;msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);
     check(msg.message==WM_NULL,"open mod menu retains exclusive input for the held L");
     testModMenu=false;msg.message=WM_KEYUP;fire(0xffff0000,message);
-    check(msg.message==WM_NULL && repeatCalls==4,"modal handback consumes the held release without replay");
+    check(msg.message==WM_KEYUP && repeatCalls==4,"modal handback releases the game's original L without replay");
     repeatAvailable=true;
     msg.message=WM_SYSKEYDOWN;msg.lParam=1u<<29;fire(0xffff0000,message);drain();
     check(msg.message==WM_SYSKEYDOWN && repeatCalls==4,"Alt+L passes through the Windows system-key path");
@@ -541,5 +542,29 @@ int main() {
     bracketData.args[3]=reinterpret_cast<uintptr_t>(&bracketCount);bracketData.args[4]=0;
     fire(0xfffe0002,bracketData);drain();
     check(!bracketCount && nextBracketPresses==1 && pressed==beforeJapanese+1,"type-7 buffered input maps physical ] to Next");
+    directInputKeyboardTypeForTest(4);
+    keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwOfs=DIK_W;bracket.dwData=0x80;bracketCount=1;
+    fire(0xfffe0002,bracketData);
+    check(bracketCount==1,"game receives the original buffered W press");
+    testModMenu=true;
+    keys[DIK_W]=0x80;fire(0xfffe0001,state);
+    check(!keys[DIK_W],"open menu neutralizes the polled held key");
+    keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwData=0;bracketCount=1;fire(0xfffe0002,bracketData);
+    check(bracketCount==1,"mixed state and buffered reads preserve the game's W release");
+    keys[DIK_W]=0x80;fire(0xfffe0001,state);
+    testModMenu=false;keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwData=0;bracketCount=1;fire(0xfffe0002,bracketData);
+    check(!bracketCount,"mixed reads retain the menu's ownership through release");
+
+    directKeyboard(false);
+    skipped.wParam='W';skipped.message=WM_KEYDOWN;skipped.lParam=0;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYDOWN,"game receives the original Windows W press");
+    testModMenu=true;skipped.lParam=1u<<30;fire(0xffff0000,pending);
+    check(skipped.message==WM_NULL,"open menu suppresses Windows autorepeat");
+    skipped.message=WM_KEYUP;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYUP,"open menu releases the game's original Windows W press");
+    testModMenu=false;
     std::puts("PASS: native keyboard, type-7 punctuation, skipped message returns, Escape PInput help, shortcut ownership, buffered Peek, focus, generation and SDL isolation.");
 }

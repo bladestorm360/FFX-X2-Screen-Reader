@@ -25,6 +25,14 @@ qualifies loaded worker/header/chunk identities and caps collection at500 loaded
 workers/1024 locals. A pointer retained only as an identity token is not worker
 permission to dereference it.
 
+Hook registration may skip a failed feature target. Shared loader, menu,
+input-owner and script-lifetime targets remain required. A partially applied
+batch disables dispatch before rollback and keeps its trampoline storage
+resident. An untracked resource call pauses reading until its own thread
+proves the frame unwound or exits. A reset blocked by retirement retries after
+the worker publishes reclaimed capacity. A reset exception can retry at the
+next native PInput boundary. The first dropped field arrival is logged.
+
 See [current ATEL ownership](../../atel_field_owner_20261013.md),
 [thread/reset repairs](../../threading_freezes_20261009.md) and
 [SDL ownership](../../sdl_owner_20261012.md). Earlier polling/synchronous designs
@@ -66,6 +74,12 @@ timing requires user-side confirmation.
 
 ## Native text and localization
 
+The shared memory reader checks every region spanned by a bounded copy before
+accessing bytes. Guarded and uncommitted pages fail with the destination
+untouched. Checks use Windows page metadata and leave protections alone.
+Native ownership still qualifies lifetimes because a region can change after
+inspection. The original exception handler remains the final copy guard.
+
 `game_text.cpp`, `text.cpp`, `message_text.cpp`, `owned_text_decoder.hpp` and the
 ready-text adapters decode the actual native getters/order. `button_glyphs.cpp`,
 `game_binding_input.cpp` and copied controls translate native logical action
@@ -97,6 +111,12 @@ ANSI and Unicode forwarding. A return dropped during loading or generation
 retirement leaves no nesting state behind. DirectInput corrects the type-7
 Japanese-106 scan codes before translating with the active Windows layout, for
 both keyboard state reads and buffered input.
+
+A key's original press determines where its release goes. A menu can neutralize
+a held game key in state reads through release while still delivering its
+buffered or Windows release. Controller fallback keeps consumed controls neutral
+until release and neutralizes newly held controls while a mod modal is active,
+including the native DirectInput decoder when its SDL frame is stale.
 
 The October20 local developer console reserves Shift+F1 through queue pressure
 and focus/console handoff, preserving plain F1. Existing chords default to

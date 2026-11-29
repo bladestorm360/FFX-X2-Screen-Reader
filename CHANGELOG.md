@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Windows hotkeys recover after a skipped message callback. DirectInput punctuation shortcuts work when Windows reports a Japanese-106 keyboard.
+- Keyboard releases and controller input keep the right owner when a mod menu opens or closes. Resource tracking recovers when a crowded hook unwinds, and a failed reader reset retries when the game or worker is ready.
 
 - Thunder Plains lightning warnings and optional Auto dodge can resume after a missed strike.
 

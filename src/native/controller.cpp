@@ -15,6 +15,7 @@
 #include "nonblocking_snapshots.hpp"
 #include <xinput.h>
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 #include <cwctype>
@@ -36,6 +37,47 @@ std::atomic<bool> importsReady{false};
 // Only the native input owner observes battle/grid state. Foreign XInput
 // callers consume this copied generation token, never native UI pointers.
 std::atomic<uint64_t> reservedContext{0};
+constexpr unsigned LeftTrigger=1u<<16,RightTrigger=1u<<17,RightStick=1u<<18,LeftStick=1u<<19;
+constexpr int controls[]={pad::South,pad::East,pad::West,pad::North,pad::Menu,pad::L3,pad::R3,pad::LB,pad::RB,pad::Up,pad::Down,pad::Left,pad::Right};
+constexpr WORD buttons[]={XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_Y,XINPUT_GAMEPAD_START,
+    XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB,XINPUT_GAMEPAD_LEFT_SHOULDER,XINPUT_GAMEPAD_RIGHT_SHOULDER,
+    XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT};
+constexpr WORD nativeButtons[]={XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_Y,
+    XINPUT_GAMEPAD_LEFT_SHOULDER,XINPUT_GAMEPAD_RIGHT_SHOULDER,0,0,XINPUT_GAMEPAD_BACK,XINPUT_GAMEPAD_START,
+    XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_RIGHT,
+    XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_LEFT};
+std::atomic<uint64_t> fallbackControls{0};
+bool controllerModal() {return inputDialogActive() || modMenuActive() || utilityConsoleActive();}
+unsigned capturedControls(uint64_t token,unsigned epoch) {
+    return static_cast<unsigned>(token>>32)==epoch?static_cast<unsigned>(token):0;
+}
+unsigned heldControls(const XINPUT_GAMEPAD& game) {
+    unsigned held=game.wButtons;
+    if(game.bLeftTrigger>XINPUT_GAMEPAD_TRIGGER_THRESHOLD) held|=LeftTrigger;
+    if(game.bRightTrigger>XINPUT_GAMEPAD_TRIGGER_THRESHOLD) held|=RightTrigger;
+    if(std::abs(game.sThumbRX)>XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE || std::abs(game.sThumbRY)>XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) held|=RightStick;
+    if(std::abs(game.sThumbLX)>XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE || std::abs(game.sThumbLY)>XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE) held|=LeftStick;
+    return held;
+}
+void hideControls(XINPUT_GAMEPAD& game,unsigned mask) {
+    game.wButtons&=static_cast<WORD>(~mask);
+    if(mask&LeftTrigger) game.bLeftTrigger=0;
+    if(mask&RightTrigger) game.bRightTrigger=0;
+    if(mask&RightStick) game.sThumbRX=game.sThumbRY=0;
+    if(mask&LeftStick) game.sThumbLX=game.sThumbLY=0;
+}
+unsigned keepCaptured(unsigned held,unsigned captured) {
+    const auto epoch=generation();
+    auto previous=fallbackControls.load(std::memory_order_acquire);
+    const auto owned=capturedControls(previous,epoch);
+    const unsigned next=(owned&held)|captured;
+    const uint64_t token=(uint64_t{epoch}<<32)|next;
+    // A raw reader may relinquish released controls. A newer owner
+    // publication must survive if it arrived while that read was in flight.
+    if(token!=previous && !fallbackControls.compare_exchange_strong(previous,token,std::memory_order_acq_rel))
+        return next|(capturedControls(previous,epoch)&held);
+    return next;
+}
 unsigned reservedControls() {
     const auto token=reservedContext.load(std::memory_order_acquire);
     return static_cast<unsigned>(token>>32)==generation()?static_cast<unsigned>(token):0;
@@ -66,12 +108,23 @@ DWORD WINAPI getState(DWORD index,XINPUT_STATE* state) {
     XINPUT_STATE copied;
     if(!currentState(copied)) {
         const auto result=nativeGet?nativeGet(index,state):ERROR_DEVICE_NOT_CONNECTED;
-        if(result==ERROR_SUCCESS && state && inputDialogActive()) state->Gamepad={};
-        else if(result==ERROR_SUCCESS && state)stripReserved(state->Gamepad);
+        if(result==ERROR_SUCCESS && state) {
+            auto& game=state->Gamepad;
+            if(!index && nativeReaderResourcesReady()) {
+                const bool modal=controllerModal();
+                if(modal || capturedControls(fallbackControls.load(std::memory_order_acquire),generation())) {
+                    const unsigned held=heldControls(game);
+                    const unsigned capture=keepCaptured(held,modal?held:0);
+                    if(modal) game={};else hideControls(game,capture);
+                }
+            } else if(inputDialogActive()) game={};
+            stripReserved(game);
+        }
         return result;
     }
     if(!state) return ERROR_BAD_ARGUMENTS;
     if(index) return ERROR_DEVICE_NOT_CONNECTED;
+    if(controllerModal()) copied.Gamepad={};
     *state=copied;return ERROR_SUCCESS;
 }
 DWORD WINAPI setState(DWORD index,XINPUT_VIBRATION* vibration) {
@@ -127,27 +180,48 @@ bool nativeMenuActive(bool battle) {
     return reinterpret_cast<MenuMask>(address(0x4aa410))()!=0 || sphereGridOpen();
 }
 void padRead(Event&) {}
+unsigned heldNativePad(uintptr_t base) {
+    unsigned held=0;
+    for(unsigned i=0;i<_countof(nativeButtons);++i) if(nativeButtons[i] && read<uint8_t>(base+0x398+i)) held|=nativeButtons[i];
+    if(read<uint8_t>(base+0x39e)) held|=LeftTrigger;
+    if(read<uint8_t>(base+0x39f)) held|=RightTrigger;
+    const auto outsideDeadZone=[base](unsigned offset,int deadZone) {
+        const int value=read<int>(base+offset);return value>deadZone || value<-deadZone;
+    };
+    if(outsideDeadZone(0x370,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE/128) || outsideDeadZone(0x37c,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE/128)) held|=LeftStick;
+    if(outsideDeadZone(0x374,XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE/128) || outsideDeadZone(0x380,XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE/128)) held|=RightStick;
+    return held;
+}
 void nativePad(Event& e) {
     if(!nativeGameThread() || (e.parentRva!=0x22db80 && e.parentRva!=0x22dd50)) return;
     // 62D700 is shared by the native DirectInput and XInput gamepad decoders,
     // and keyboard/mouse base classes: accept only verified pad parents.
     // Replace raw controls before native edge dispatch.
-    XINPUT_STATE state{};if(!currentState(state)) {
-        const auto mask=reservedControls();
-        if(mask&1) {write<int>(e.ecx+0x374,0);write<int>(e.ecx+0x380,0);}
-        if(mask&2) {write<uint8_t>(e.ecx+0x39e,0);write<uint8_t>(e.ecx+0x39f,0);}
-        return;
+    XINPUT_STATE state{};const bool modal=controllerModal();
+    if(!currentState(state)) {
+        unsigned captured=0;
+        // XInput already filtered its raw result. Only the DirectInput route
+        // can observe an unfiltered native release at this shared decoder.
+        if(e.parentRva==0x22db80 && (modal || capturedControls(fallbackControls.load(std::memory_order_acquire),generation()))) {
+            const auto held=heldNativePad(e.ecx);captured=keepCaptured(held,modal?held:0);
+        }
+        if(!modal) {
+            const auto mask=reservedControls();
+            if(captured&LeftStick) {write<int>(e.ecx+0x370,0);write<int>(e.ecx+0x37c,0);}
+            if((mask&1) || (captured&RightStick)) {write<int>(e.ecx+0x374,0);write<int>(e.ecx+0x380,0);}
+            if((mask&2) || (captured&LeftTrigger)) write<uint8_t>(e.ecx+0x39e,0);
+            if((mask&2) || (captured&RightTrigger)) write<uint8_t>(e.ecx+0x39f,0);
+            if(captured) for(unsigned i=0;i<_countof(nativeButtons);++i) if(captured&nativeButtons[i]) write<uint8_t>(e.ecx+0x398+i,0);
+            return;
+        }
     }
+    if(modal) state.Gamepad={};
     const auto game=state.Gamepad;
     write<int>(e.ecx+0x370,game.sThumbLX/128);
     write<int>(e.ecx+0x37c,-game.sThumbLY/128);
     write<int>(e.ecx+0x374,game.sThumbRX/128);
     write<int>(e.ecx+0x380,-game.sThumbRY/128);
-    constexpr WORD masks[]={XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_Y,
-        XINPUT_GAMEPAD_LEFT_SHOULDER,XINPUT_GAMEPAD_RIGHT_SHOULDER,0,0,
-        XINPUT_GAMEPAD_BACK,XINPUT_GAMEPAD_START,XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB,
-        XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_LEFT};
-    for(unsigned i=0;i<_countof(masks);++i) write<uint8_t>(e.ecx+0x398+i,(game.wButtons&masks[i])!=0);
+    for(unsigned i=0;i<_countof(nativeButtons);++i) write<uint8_t>(e.ecx+0x398+i,(game.wButtons&nativeButtons[i])!=0);
     write<uint8_t>(e.ecx+0x39e,game.bLeftTrigger!=0);
     write<uint8_t>(e.ecx+0x39f,game.bRightTrigger!=0);
 }
@@ -206,16 +280,25 @@ void publish(bool exclusive) {
     if(consumed&(pad::bit(pad::RSUp)|pad::bit(pad::RSDown)|pad::bit(pad::RSLeft)|pad::bit(pad::RSRight))) visible.rx=visible.ry=0;
     XINPUT_GAMEPAD game{};
     if(!exclusive) autoWalkController(visible);
-    if(gameSelect) { game.wButtons=XINPUT_GAMEPAD_BACK; gameSelect=false; }
     if(!exclusive) {
-        constexpr int controls[]={pad::South,pad::East,pad::West,pad::North,pad::Menu,pad::L3,pad::R3,pad::LB,pad::RB,pad::Up,pad::Down,pad::Left,pad::Right};
-        constexpr WORD buttons[]={XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_Y,XINPUT_GAMEPAD_START,
-            XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB,XINPUT_GAMEPAD_LEFT_SHOULDER,XINPUT_GAMEPAD_RIGHT_SHOULDER,
-            XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT};
         for(unsigned i=0;i<_countof(controls);++i) if(visible.held&pad::bit(controls[i])) game.wButtons|=buttons[i];
         game.sThumbLX=visible.lx; game.sThumbLY=visible.ly; game.sThumbRX=visible.rx; game.sThumbRY=visible.ry;
         game.bLeftTrigger=visible.lt; game.bRightTrigger=visible.rt;
     }
+    const auto& raw=latestFrame.state;
+    XINPUT_GAMEPAD held{};
+    for(unsigned i=0;i<_countof(controls);++i) if(raw.held&pad::bit(controls[i])) held.wButtons|=buttons[i];
+    if(raw.held&pad::bit(pad::View)) held.wButtons|=XINPUT_GAMEPAD_BACK;
+    held.bLeftTrigger=raw.lt;held.bRightTrigger=raw.rt;
+    held.sThumbLX=raw.lx;held.sThumbLY=raw.ly;held.sThumbRX=raw.rx;held.sThumbRY=raw.ry;
+    const unsigned actual=heldControls(held);
+    unsigned captured=0;
+    for(unsigned i=0;i<_countof(controls);++i) if(consumed&pad::bit(controls[i])) captured|=buttons[i];
+    if(consumed&pad::bit(pad::LT)) captured|=LeftTrigger;
+    if(consumed&pad::bit(pad::RT)) captured|=RightTrigger;
+    if(consumed&(pad::bit(pad::RSUp)|pad::bit(pad::RSDown)|pad::bit(pad::RSLeft)|pad::bit(pad::RSRight))) captured|=RightStick;
+    hideControls(game,keepCaptured(actual,exclusive?actual:captured&actual));
+    if(gameSelect) {game.wButtons|=XINPUT_GAMEPAD_BACK;gameSelect=false;}
     stripReserved(game);
     if(std::memcmp(&filteredState.Gamepad,&game,sizeof(game)) || !filteredState.dwPacketNumber) ++filteredState.dwPacketNumber;
     filteredState.Gamepad=game;
@@ -349,6 +432,9 @@ void pumpController() {
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }
 void drainController() { drain=true; }
+#if defined(FFX_READER_TEST) && !defined(FFX_SDL_OWNER_TEST)
+GetState swapControllerNativeStateForTest(GetState get) {const auto old=nativeGet;nativeGet=get;return old;}
+#endif
 #ifdef FFX_SDL_OWNER_TEST
 DWORD controllerStateForTest(DWORD index,XINPUT_STATE* state) {return getState(index,state);}
 DWORD controllerRumbleForTest(DWORD index,XINPUT_VIBRATION* value) {return setState(index,value);}

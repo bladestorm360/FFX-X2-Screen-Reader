@@ -14,9 +14,11 @@ namespace ffx {
 namespace {
 std::atomic<uintptr_t> keyboard{0};
 std::array<uint8_t, 256> held{};
-std::array<bool,256> swallowed{};
+enum class KeyOwner : uint8_t {Game,DrainedGame,Mod};
+std::array<KeyOwner,256> owners{};
 uintptr_t activeKeyboard=0;
 bool japaneseScanCodes=false;
+void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);}
 // DirectInput uses Japanese-106 key codes on type-7 keyboards even with
 // a US layout. Restore the scan code before translating with the active layout.
 unsigned physicalScan(unsigned dik) {
@@ -44,7 +46,7 @@ void deviceState(Event& e) {
         e.result=DI_OK; e.overrideResult=true; return;
     }
     if (e.args[0] != keyboard || e.args[1] != 256) return;
-    if (FAILED(static_cast<HRESULT>(e.result))) { held.fill(0); swallowed.fill(false); return; }
+    if(FAILED(static_cast<HRESULT>(e.result))) {clearKeyboardHistory();return;}
     std::array<uint8_t, 256> keys{};
     if (!copy(e.args[2], keys.data(), keys.size())) return;
     const bool shift = (keys[DIK_LSHIFT] | keys[DIK_RSHIFT]) & 0x80;
@@ -52,10 +54,13 @@ void deviceState(Event& e) {
     const bool systemModifier=(keys[DIK_LMENU] | keys[DIK_RMENU] | keys[DIK_LWIN] | keys[DIK_RWIN]) & 0x80;
     const bool modal=inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive());
     for (unsigned i = 0; i < keys.size(); ++i) {
-        if((keys[i]&0x80) && !(held[i]&0x80)) swallowed[i]=consumeKey(virtualKey(i),shift,control,systemModifier);
-        if(modal && (keys[i]&0x80)) swallowed[i]=true;
-        if(!(keys[i]&0x80)) swallowed[i]=false;
-        if(swallowed[i]) write<uint8_t>(e.args[2]+i,0);
+        if(!(keys[i]&0x80)) continue;
+        auto& owner=owners[i];
+        if(!(held[i]&0x80)) owner=consumeKey(virtualKey(i),shift,control,systemModifier) || modal?KeyOwner::Mod:KeyOwner::Game;
+        // Neutralize a held game key for the modal's state read without
+        // taking ownership of its pending buffered release.
+        if(modal && owner==KeyOwner::Game) owner=KeyOwner::DrainedGame;
+        if(owner!=KeyOwner::Game) write<uint8_t>(e.args[2]+i,0);
     }
     held = keys;
     autoWalkKeyboard(keys.data());
@@ -67,8 +72,9 @@ void deviceData(Event& e) {
     const unsigned count = read<unsigned>(e.args[3]);
     if (count > 256 || e.args[1] < 16 || e.args[1] > 32 || !e.args[2]) return;
     const bool peek=(e.args[4]&DIGDD_PEEK)!=0;
+    const bool modal=inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive());
     auto nextHeld=held;
-    auto nextSwallowed=swallowed;
+    auto nextOwners=owners;
     unsigned kept=0;
     for (unsigned i = 0; i < count; ++i) {
         const auto entry = e.args[2] + i * e.args[1];
@@ -79,10 +85,15 @@ void deviceData(Event& e) {
         const bool shift=((nextHeld[DIK_LSHIFT] | nextHeld[DIK_RSHIFT]) & 0x80) != 0;
         const bool control=((nextHeld[DIK_LCONTROL] | nextHeld[DIK_RCONTROL]) & 0x80) != 0;
         const bool systemModifier=((nextHeld[DIK_LMENU] | nextHeld[DIK_RMENU] | nextHeld[DIK_LWIN] | nextHeld[DIK_RWIN]) & 0x80) != 0;
-        if (down && !wasDown) nextSwallowed[scan]=peek?capturesKey(virtualKey(scan),shift,control,systemModifier):consumeKey(virtualKey(scan),shift,control,systemModifier);
-        if(inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive())) nextSwallowed[scan]=true;
-        const bool suppress=nextSwallowed[scan];
-        if(!down) nextSwallowed[scan]=false;
+        auto& owner=nextOwners[scan];
+        if(down && !wasDown) {
+            const auto vk=virtualKey(scan);
+            const bool captured=peek?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier);
+            owner=captured || modal?KeyOwner::Mod:KeyOwner::Game;
+        }
+        if(down && modal && owner==KeyOwner::Game) owner=KeyOwner::DrainedGame;
+        const bool suppress=down?owner!=KeyOwner::Game:owner==KeyOwner::Mod;
+        if(!down) owner=KeyOwner::Game;
         if(!suppress) {
             uint8_t record[32]{}; if(copy(entry,record,e.args[1])) {
                 for(unsigned j=0;j<e.args[1];++j) write<uint8_t>(e.args[2]+kept*e.args[1]+j,record[j]);
@@ -90,7 +101,7 @@ void deviceData(Event& e) {
             }
         }
     }
-    if(!peek) { held=nextHeld; swallowed=nextSwallowed; }
+    if(!peek) {held=nextHeld;owners=nextOwners;}
     write<unsigned>(e.args[3],kept);
 }
 // Windows SDK IDirectInputDevice8 has exactly32 methods. Each template
@@ -112,7 +123,7 @@ template<size_t I> ULONG WINAPI releaseAdapter(void* object) {
         auto token=reinterpret_cast<uintptr_t>(object);
         if(keyboard.compare_exchange_strong(token,0)) {
             NativeReaderAccess access;
-            if(access) { activeKeyboard=0;held.fill(0);swallowed.fill(false);directKeyboard(false); }
+            if(access) {activeKeyboard=0;clearKeyboardHistory();directKeyboard(false);}
         }
     }
     SetLastError(error);return result;
@@ -173,9 +184,9 @@ bool bindDevice(uintptr_t object,Kind kind) {
 void keyboardUpdating(Event& e) {
     if(!nativeGameThread()) return;
     const auto object=read<uintptr_t>(e.ecx+0x14);
-    if(!object || !bindDevice(object,Kind::Keyboard)) {if(activeKeyboard) {keyboard=0;activeKeyboard=0;held.fill(0);swallowed.fill(false);directKeyboard(false);}return;}
+    if(!object || !bindDevice(object,Kind::Keyboard)) {if(activeKeyboard) {keyboard=0;activeKeyboard=0;clearKeyboardHistory();directKeyboard(false);}return;}
     const auto previous=keyboard.exchange(object);
-    if(previous!=object || activeKeyboard!=object) {activeKeyboard=object;held.fill(0);swallowed.fill(false);directKeyboard(true);}
+    if(previous!=object || activeKeyboard!=object) {activeKeyboard=object;clearKeyboardHistory();directKeyboard(true);}
 }
 void padUpdating(Event& e) {
     if(nativeGameThread()) bindDevice(read<uintptr_t>(e.ecx+0x14),Kind::Pad);
@@ -193,6 +204,6 @@ void installDirectInputKeyboard() {
 void directInputKeyboardTypeForTest(int type) {japaneseScanCodes=type==7;}
 void directInputStateForTest(Event& e,bool pad) {e.before[31]=pad?2:1;deviceState(e);}
 void directInputDataForTest(Event& e,bool pad) {e.before[31]=pad?2:1;deviceData(e);}
-void directInputReleaseForTest(Event& e) {if(!e.result && keyboard==e.args[0]) {keyboard=0;activeKeyboard=0;held.fill(0);swallowed.fill(false);directKeyboard(false);}}
+void directInputReleaseForTest(Event& e) {if(!e.result && keyboard==e.args[0]) {keyboard=0;activeKeyboard=0;clearKeyboardHistory();directKeyboard(false);}}
 #endif
 }

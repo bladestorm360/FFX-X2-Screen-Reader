@@ -78,6 +78,22 @@ int main() {
         pages[4094] = 0x50; pages[4095] = 0;
         parts = ffx::decode(reinterpret_cast<uintptr_t>(pages + 4094), 256);
         require(parts.size() == 1 && parts[0] == L"A", "terminator at unreadable page boundary");
+        {
+            SYSTEM_INFO system{};GetSystemInfo(&system);
+            const auto pageSize=system.dwPageSize;
+            auto* guarded=static_cast<uint8_t*>(VirtualAlloc(nullptr,2*pageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+            require(guarded!=nullptr,"guarded copy fixture allocation");
+            guarded[pageSize]=1;
+            DWORD old=0;
+            require(VirtualProtect(guarded+pageSize,pageSize,PAGE_READWRITE|PAGE_GUARD,&old),"a previously resident guard page");
+            uint32_t value=0x12345678;MEMORY_BASIC_INFORMATION info{};
+            require(!ffx::copy(reinterpret_cast<uintptr_t>(guarded+pageSize),&value,sizeof(value)),"copy refuses a guard page");
+            require(!ffx::copy(reinterpret_cast<uintptr_t>(guarded+pageSize-1),&value,sizeof(value)) &&
+                value==0x12345678,"copy checks both pages before modifying its destination");
+            require(VirtualQuery(guarded+pageSize,&info,sizeof(info)) && (info.Protect&PAGE_GUARD),"copy preserves the original guard");
+            require(ffx::copy(reinterpret_cast<uintptr_t>(guarded),&value,sizeof(value)) && !value,"an ordinary readable page still copies");
+            VirtualFree(guarded,0,MEM_RELEASE);
+        }
         pages[4095] = 0x04;
         parts = ffx::decode(reinterpret_cast<uintptr_t>(pages + 4094), 256);
         require(parts.size() == 1 && parts[0] == L"A", "truncated opcode at page boundary");

@@ -17,6 +17,8 @@ bool start(HMODULE) noexcept;
 void wake() noexcept;
 void rejected() noexcept;
 unsigned failures() noexcept;
+unsigned reclaimRevision() noexcept;
+void reclaimed() noexcept;
 #ifdef FFX_RETIREMENT_TEST
 void drainForTest() noexcept;
 #endif
@@ -34,6 +36,7 @@ template<class T, unsigned N=64> class Pool final : public PoolBase {
                 // Construction, allocation and destruction occur on the worker.
                 { T empty; using std::swap; swap(empty,slot.value); }
                 slot.state.store(0,std::memory_order_release);
+                reclaimed();
             } catch(...) {} // Keep ownership; a later worker pass may retry.
         }
     }
