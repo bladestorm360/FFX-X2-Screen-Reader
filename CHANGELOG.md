@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows hotkeys recover after a skipped message callback. DirectInput punctuation shortcuts work when Windows reports a Japanese-106 keyboard.
+
 - Thunder Plains lightning warnings and optional Auto dodge can resume after a missed strike.
 
 - Cloister guides in Kilika, Djose, Macalania, Bevelle and Zanarkand can pick up partway through a trial. Djose directions reach usable interaction points, and the F8 guide can read steps and start Auto walk.

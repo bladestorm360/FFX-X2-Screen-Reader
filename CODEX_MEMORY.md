@@ -11,8 +11,10 @@ The approved [PR #4 hand-merge](Docs/plan.md#november24-pull-request-review-hold
 uses native Items opening and cancellation events. Blank cells, popup focus
 and optional field indexing pass offline. PRs #1 through #4 are closed.
 [PR #5](Docs/plan.md#november24-pull-request-review-hold) remains open. Its
-settings-write protection is integrated and passes offline and Windows CI
-with the same INI format. The owner deferred the remaining proposals.
+settings-write protection keeps the existing INI format. A later hand-merge
+adds Windows message recovery and Japanese-106 DirectInput punctuation. The
+remaining keyboard, controller and runtime changes are deferred. Offline
+tests reproduced the mixed keyboard-release and stale-menu controller gaps.
 [PR #6](Docs/plan.md#november24-pull-request-review-hold) integrates only the
 setup keyboard shortcut and dialog text fixes. The owner retained the existing
 [installer cleanup policy](Docs/windows_installer_20261007.md#current-migration-behavior).

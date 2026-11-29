@@ -62,7 +62,7 @@ the landing commits. PR #5 remains open for the deferred proposals.
   [field menu behavior](features/menus/index.md#field-item-focus-and-system-popups),
   [Windows CI run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/45924950918),
   [local verification](../../Analysis/FFX/MenuSpeech_20261126/verification.json).
-- **Settings-write protection only.** For PR #5 the owner approved skipping
+- **Settings-write protection.** For PR #5 the owner approved skipping
   unchanged settings saves and protecting Accessibility writes while keeping
   the existing INI format. The game and launcher share the settings file, so
   their workers serialize publication and apply only changed keys to the latest
@@ -71,12 +71,28 @@ the landing commits. PR #5 remains open for the deferred proposals.
   game/launcher-style writer contention, and ANSI and Unicode files. The
   pre-change fixture reproduces the unnecessary write. The settings and F8
   accessibility fixtures and hosted Windows build and tests pass at `b6f3af8`.
-  This is a partial integration. The owner directed keeping PR #5 open and
-  deferred its remaining proposals.
+  The owner directed keeping PR #5 open for the remaining proposals.
   [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
   [settings persistence](features/runtime/index.md#input-and-settings),
   [Windows CI run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/45931170481),
   [local verification](../../Analysis/FFX/SettingsWrite_20261126/verification.json).
+- **Windows message recovery and Japanese-106 punctuation.** After rereviewing
+  PR #5 at `b366a2b`, the owner approved the selective integration. A message
+  callback uses its captured parent's identity, so a skipped return can no
+  longer leave a counter suppressing future hotkeys. DirectInput normalizes
+  type-7 scan codes before active-layout translation. The x86 `--input`,
+  `--abi`, `--threading`, `--tail` and `--native-actions` checks passed. The
+  preference behavior and format follow the earlier settings integration.
+  On the PR head, `--overflow`, `--hook-batch` and `--retirement` passed their
+  supplied scenarios. Two additional offline cases reproduced gaps. In the
+  input fixture, insert a state read with W still held after opening the menu
+  and before delivering W's buffered release. The game loses that release.
+  In the controller fixture, after the stale exclusive frame masks held A,
+  supply a new raw B press without publishing a fresh SDL frame. B reaches
+  the game. These input changes, the hook lifecycle changes, the wall-clock
+  reset retry and the shared memory protection change remain deferred.
+  [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
+  [input behavior](features/runtime/index.md#input-and-settings).
 - **Installer keyboard and text fixes only.** The owner approved the keyboard
   and literal-symbol fixes from PR #6 and directed closing it after verification.
   Setup retains the existing DLL/ASI cleanup policy for migration from the prior
@@ -267,6 +283,9 @@ the landing commits. PR #5 remains open for the deferred proposals.
   catalogs. The game remains uninstalled.
   [PR #17](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/17),
   [guide and navigation behavior](features/puzzles/index.md#checkpoints-and-later-guide-steps).
+- **Review coordination.** Issue #18 proposed an order for the existing PRs,
+  listed drafts awaiting gameplay checks and asked about reviewing one at a
+  time. GitHub records it as completed. [Issue #18](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/18).
 - **Thunder Plains warning recovery.** The owner approved PR #19 with an exact
   native tick-zero restart after a strike window has advanced. The same-count
   fixture uses the original input query range of ticks zero through eleven

@@ -36,16 +36,17 @@ async::TryCaptureQueue<Key,64> queue;
 std::atomic<unsigned> inputRevision{1};
 std::array<bool,256> swallowedMessages{};
 std::atomic<bool> keyboard{false};
-thread_local unsigned messageDepth = 0;
+constexpr unsigned FirstMessageHook=0xffff0000;
 bool plainRepeatAvailable(bool shift,bool control,bool systemModifier) {
     return !shift && !control && !systemModifier && repeatShortcutAvailable();
 }
-void messageEnter(Event& e) { e.before[0] = ++messageDepth; }
 void received(Event& e) {
-    if (messageDepth) --messageDepth;
-    if(e.before[0]>1 || !nativeGameThread()) return;
+    if(!nativeGameThread()) return;
+    // The hook frame already identifies A/W forwarding. A separate nesting
+    // counter could stay elevated when loading or a generation change skips a return.
+    if(e.parentRva>=FirstMessageHook && e.parentRva<FirstMessageHook+4) return;
     if (!e.result || e.result == static_cast<uintptr_t>(-1) ||
-        (e.rva < 0xffff0002 && !(e.args[4] & PM_REMOVE))) return;
+        (e.rva < FirstMessageHook+2 && !(e.args[4] & PM_REMOVE))) return;
     MSG message{};
     if (!copy(e.args[0], &message, sizeof(message))) return;
     const bool down=message.message==WM_KEYDOWN || message.message==WM_SYSKEYDOWN;
@@ -194,7 +195,7 @@ bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
 void installInput() {
     const auto user = GetModuleHandleW(L"user32.dll");
     const char* names[] = {"PeekMessageA", "PeekMessageW", "GetMessageA", "GetMessageW"};
-    for (unsigned i = 0; i < 4; ++i) hookAddress(reinterpret_cast<uintptr_t>(GetProcAddress(user, names[i])), 0xffff0000 + i, messageEnter, received);
+    for (unsigned i = 0; i < 4; ++i) hookAddress(reinterpret_cast<uintptr_t>(GetProcAddress(user, names[i])), FirstMessageHook + i, nullptr, received);
     // PInput::Update also runs while the save/load UI bypasses the game's
     // field-input aggregator. Refresh SDL before native device reads there.
     hook(0x225930,inputBefore,inputAfter);

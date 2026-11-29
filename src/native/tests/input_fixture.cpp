@@ -12,6 +12,7 @@ namespace ffx {
 void directInputStateForTest(Event&,bool);
 void directInputDataForTest(Event&,bool);
 void directInputReleaseForTest(Event&);
+void directInputKeyboardTypeForTest(int);
 bool testForeground=true;
 bool testInputDialog=false;
 bool inputDialogActive() {return testInputDialog;}
@@ -102,6 +103,9 @@ static bool consoleContext() { return fieldConsole; }
 static unsigned consolePresses=0;
 static void consoleKey(bool shift) { (void)shift; if(!scene) ++consolePresses; }
 static void key(bool shift) { ++pressed; if(shift)++shifted; }
+static unsigned backtickPresses=0,nextBracketPresses=0;
+static void backtickKey(bool) {++backtickPresses;}
+static void nextBracketKey(bool) {++nextBracketPresses;}
 static unsigned functionKeyCalls=0;
 static bool guideKeyContext=false;
 static bool guideContext() {return guideKeyContext;}
@@ -122,6 +126,8 @@ int main() {
     BYTE fixtureModifiers[256]{};
     check(SetKeyboardState(fixtureModifiers)!=0,"isolate synthetic message modifiers");
     installInput(); hotkey('N',key); hotkey(VK_OEM_4,key);
+    directInputKeyboardTypeForTest(4);
+    hotkey(VK_OEM_3,backtickKey);hotkey(VK_OEM_6,nextBracketKey);
     // The actual mod_menu fixture checks production registrations. Exercise
     // that ownership layout through the production native input adapters too.
     for(unsigned vk=VK_F2;vk<=VK_F5;++vk) hotkeyWhen(vk,functionKey,gridContext);
@@ -181,8 +187,12 @@ int main() {
     msg.message=WM_KEYDOWN;
     // Nested A/W forwarding has one message owner.
     Event outer=message; outer.rva=0xffff0000;
-    events.at(0xffff0000).enter(outer);
-    fire(0xffff0001,message); events.at(0xffff0000).leave(outer); drain();
+    const auto messageHandlers=events.at(0xffff0000);
+    if(messageHandlers.enter) messageHandlers.enter(outer);
+    Event forwarded=message;forwarded.parentRva=outer.rva;
+    fire(0xffff0001,forwarded);
+    check(msg.message==WM_KEYDOWN,"nested Windows forwarding leaves the message for its outer owner");
+    messageHandlers.leave(outer);drain();
     check(pressed==2,"nested Windows message produces one event");
     uintptr_t table[32]{}; for(auto& slot:table)slot=0x10000;
     uintptr_t device=reinterpret_cast<uintptr_t>(table), object=reinterpret_cast<uintptr_t>(&device);
@@ -505,5 +515,31 @@ int main() {
         check(!keys[repeatScan],"claimed L stays consumed under real queue pressure");
         drain();check(repeatCalls==6,"a refused repeat never replays later");
     }
-    std::puts("PASS: native keyboard, Escape PInput manual help/retirement, exclusive Shift-F1 under queue pressure/console focus, plain F1 and NVDA F12 passthrough, modifier/context shortcuts, exclusive menus, buffered Peek, focus, generation and SDL isolation.");
+    // Native loading can retire a call without dispatching its leave listener.
+    directKeyboard(false);
+    MSG skipped{};skipped.message=WM_KEYDOWN;skipped.wParam='N';
+    Event pending;pending.rva=0xffff0000;pending.epoch=epoch;pending.result=1;
+    pending.args[0]=reinterpret_cast<uintptr_t>(&skipped);pending.args[4]=PM_REMOVE;
+    if(messageHandlers.enter) messageHandlers.enter(pending);
+    ++epoch;
+    const auto beforeRecovery=pressed;
+    pending.epoch=epoch;fire(0xffff0000,pending);drain();
+    check(skipped.message==WM_NULL && pressed==beforeRecovery+1,"the next message dispatches after an older call skips its return");
+    skipped.message=WM_KEYUP;fire(0xffff0000,pending);
+    directKeyboard(true);
+
+    directInputKeyboardTypeForTest(7);
+    const auto beforeJapanese=pressed;
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_AT]=0x80;fire(0xfffe0001,state);drain();
+    check(pressed==beforeJapanese+1 && !keys[DIK_AT],"type-7 DirectInput state maps physical [ to Previous");
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_KANJI]=0x80;fire(0xfffe0001,state);drain();
+    check(backtickPresses==1 && !keys[DIK_KANJI],"type-7 DirectInput state maps physical backtick");
+    keys.fill(0);fire(0xfffe0001,state);
+    DIDEVICEOBJECTDATA bracket{};bracket.dwOfs=DIK_LBRACKET;bracket.dwData=0x80;
+    unsigned bracketCount=1;
+    Event bracketData=data;bracketData.args[2]=reinterpret_cast<uintptr_t>(&bracket);
+    bracketData.args[3]=reinterpret_cast<uintptr_t>(&bracketCount);bracketData.args[4]=0;
+    fire(0xfffe0002,bracketData);drain();
+    check(!bracketCount && nextBracketPresses==1 && pressed==beforeJapanese+1,"type-7 buffered input maps physical ] to Next");
+    std::puts("PASS: native keyboard, type-7 punctuation, skipped message returns, Escape PInput help, shortcut ownership, buffered Peek, focus, generation and SDL isolation.");
 }

@@ -92,6 +92,12 @@ of controller mod mode. `direct_input.cpp` preserves exact COM ABI, device
 ownership, Peek/buffered semantics and Release lifetime. Foreign devices/threads
 are not used as permission to mutate shared decoder state.
 
+Windows message callbacks use the native hook parent's identity to recognize
+ANSI and Unicode forwarding. A return dropped during loading or generation
+retirement leaves no nesting state behind. DirectInput corrects the type-7
+Japanese-106 scan codes before translating with the active Windows layout, for
+both keyboard state reads and buffered input.
+
 The October20 local developer console reserves Shift+F1 through queue pressure
 and focus/console handoff, preserving plain F1. Existing chords default to
 ordinary handback. [Design, bounds and regression evidence](console_f1_20261020.md).

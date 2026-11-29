@@ -16,7 +16,24 @@ std::atomic<uintptr_t> keyboard{0};
 std::array<uint8_t, 256> held{};
 std::array<bool,256> swallowed{};
 uintptr_t activeKeyboard=0;
-unsigned virtualKey(unsigned scan) {
+bool japaneseScanCodes=false;
+// DirectInput uses Japanese-106 key codes on type-7 keyboards even with
+// a US layout. Restore the scan code before translating with the active layout.
+unsigned physicalScan(unsigned dik) {
+    if(!japaneseScanCodes) return dik;
+    switch(dik) {
+    case DIK_CIRCUMFLEX: return 0x0d;
+    case DIK_AT: return 0x1a;
+    case DIK_LBRACKET: return 0x1b;
+    case DIK_COLON: return 0x28;
+    case DIK_KANJI: return 0x29;
+    case DIK_RBRACKET: return 0x2b;
+    case DIK_BACKSLASH: return 0x73;
+    default: return dik;
+    }
+}
+unsigned virtualKey(unsigned dik) {
+    const auto scan=physicalScan(dik);
     return MapVirtualKeyW(scan & 0x80 ? 0xe000 | (scan & 0x7f) : scan, MAPVK_VSC_TO_VK_EX);
 }
 void deviceState(Event& e) {
@@ -169,9 +186,11 @@ void observeDirectInput(uintptr_t) {
     // so bootstrap/proxy never calls COM APIs or intercepts foreign devices.
 }
 void installDirectInputKeyboard() {
+    japaneseScanCodes=GetKeyboardType(0)==7;
     hook(0x22d770,keyboardUpdating,nullptr);hook(0x22db80,padUpdating,nullptr);
 }
 #ifdef FFX_READER_TEST
+void directInputKeyboardTypeForTest(int type) {japaneseScanCodes=type==7;}
 void directInputStateForTest(Event& e,bool pad) {e.before[31]=pad?2:1;deviceState(e);}
 void directInputDataForTest(Event& e,bool pad) {e.before[31]=pad?2:1;deviceData(e);}
 void directInputReleaseForTest(Event& e) {if(!e.result && keyboard==e.args[0]) {keyboard=0;activeKeyboard=0;held.fill(0);swallowed.fill(false);directKeyboard(false);}}
