@@ -159,7 +159,7 @@ int main() {try {
             auto gap=std::find_if(bindings.rows.begin(),bindings.rows.begin()+bindings.count,
                 [](const nav::SceneValue& v){return v.binding==0x0c0000d9;});
             check(gap!=bindings.rows.begin()+bindings.count,"Djose copied gap completion");
-            for(unsigned local:{49u,50u,51u,52u,53u,54u,55u,61u,64u}) {auto& target=sceneCapture.workers[local];
+            for(unsigned local:{48u,49u,50u,51u,52u,53u,54u,55u,61u,62u,64u}) {auto& target=sceneCapture.workers[local];
                 target.interactions.channels=1;target.interactions.entries[0]=2;
                 put(target.geometry.data()+0x30,5.f);put(target.geometry.data()+0x38,5.f);}
             const auto findWalk=[&](unsigned destination,unsigned worker) {
@@ -170,10 +170,10 @@ int main() {try {
             };
             sceneCapture.player={0,-18,70};gap->value=0;
             check(findWalk(61,61),"unfilled gap never supplies a crossing");
-            for(int worker:{49,50,51,52,53,54,55,61,64}) {
+            for(int worker:{48,49,50,51,52,53,54,55,61,62,64}) {
                 const auto wall=std::find_if(entities.begin(),entities.end(),[&](const Entity& e){return e.worker==worker;});
                 check(wall!=entities.end() && wall->zone.talk && wall->zone.preciseTalk,
-                    "entry, door, charging wall, circuit, gap switch and hidden glyph targets use precise box arrival");
+                    "entry, door, charging wall, circuit, wall, gap switch and hidden glyph targets use precise box arrival");
             }
             // List walks use W1's own collision clearance and the usable socket,
             // even when the player has never selected a puzzle guide step.
