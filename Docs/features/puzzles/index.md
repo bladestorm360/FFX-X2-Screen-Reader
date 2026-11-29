@@ -179,8 +179,12 @@ Taunt suppression is scoped to the owned challenge/caption, not general dialogue
 
 `lightning.cpp` reads the native Thunder Plains warning-flash producer, offering
 an independent default-On warning and default-Off native auto-dodge. Menus,
-dialogue, focus loss and battle refuse assistance. The cue precedes the native
-dodge window; it is not guessed from an unrelated actor animation.
+dialogue, focus loss and battle refuse assistance. The cue uses the native
+opening flash. A return to tick zero after the preceding window advanced can
+rearm the warning and Auto dodge even if the native bolt count is unchanged.
+Both retained Thunder Plains scripts supply the identities and query sequence
+for the offline test. The same-count repeat is simulated because the retained
+ordinary strike scripts advance the count.
 [Lightning evidence](../../thunder_lightning_20261008.md).
 
 `minigames.cpp`/`minigame_memory.cpp` capture original Chocobo training/race state,

@@ -185,5 +185,18 @@ int main() {
     write<unsigned>(chunkPtr()+read<unsigned>(h+0x14)+countIndex*8,0x0c000006);
     check(!query(6).overrideResult && cues==0,"changed native declaration rejected");
     load(); query(0); ++epoch; query(0); check(query(6).overrideResult && cueEpoch==epoch,"new resource generation clears stale ownership");
+    for(bool north:{false,true}) {
+        load(north);automatic=false;
+        // The qualified native input query stops at tick 11. Simulate a miss
+        // and reuse the worker, signal and bolt count on the next opening.
+        for(unsigned elapsed=0;elapsed<12;++elapsed) nativeCount(query(elapsed));
+        check(!nativeSuccess() && cues==1,"first strike missed with one warning");
+        automatic=true;
+        query(0);query(0);
+        check(cues==2,"a same-count opening warns once after a miss");
+        check(query(6).overrideResult,"auto-dodge can run in the new window");
+        query(3);
+        check(!query(6).overrideResult && cues==2,"a nonzero rewind cannot rearm the strike");
+    }
     puts("PASS: lightning actual EV receipts/preparation, pending first-window retention, both archived maps, manual input, cancellation and identity guards");
 }

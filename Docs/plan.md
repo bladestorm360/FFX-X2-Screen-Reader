@@ -267,6 +267,15 @@ the landing commits. PR #5 remains open for the deferred proposals.
   catalogs. The game remains uninstalled.
   [PR #17](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/17),
   [guide and navigation behavior](features/puzzles/index.md#checkpoints-and-later-guide-steps).
+- **Thunder Plains warning recovery.** The owner approved PR #19 with an exact
+  native tick-zero restart after a strike window has advanced. The same-count
+  fixture uses the original input query range of ticks zero through eleven
+  in both retained map scripts. It verifies a warning once per window, optional
+  Auto dodge after a miss, and rejection of nonzero counter reversals. The
+  bounded x86 lightning fixture passed. The contributor's game run observed
+  advancing bolt counts, so it did not reproduce the same-count failure.
+  [PR #19](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/19),
+  [lightning controls and evidence](features/puzzles/index.md#minigames).
 - **Enemy HP/MP display evidence unresolved.** The user recalls obtaining
   screenshots of an enemy HP bar. The retained Battle Mode screenshot shows
   party HP and MP and the turn order. Earlier notes document numeric party

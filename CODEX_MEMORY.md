@@ -65,6 +65,9 @@ it when available.
 Cloister progress and integrates the Djose approach, Bevelle and Zanarkand
 sphere target, and F8 guide fixes. The guide and navigation list share type-only
 chest labels and avoid announcing future socket uses in the destination list.
+[PR #19](Docs/plan.md#november24-pull-request-review-hold) rearms the Thunder
+Plains warning and Auto dodge at the next native tick-zero opening. A
+same-count miss replay passes in both retained maps.
 Enemy HP/MP rendering awaits individual review.
 
 [Airship Proceed? choices](Docs/plan.md#november24-airship-proceed-confirmation)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Thunder Plains lightning warnings and optional Auto dodge can resume after a missed strike.
+
 - Cloister guides in Kilika, Djose, Macalania, Bevelle and Zanarkand can pick up partway through a trial. Djose directions reach usable interaction points, and the F8 guide can read steps and start Auto walk.
 
 - **L** repeats the last game or navigation announcement, including in the field and open mod menus, when the game leaves the key free.
