@@ -275,7 +275,7 @@ void zanarkandGuideRouteFixture() {
         {"put Besaid Sphere back",{{0x5c000010,2},{0x5c000008,0}},7},
         {"take Besaid Sphere again",{{0x5c000010,0},{0x5c000008,2}},8},
     });
-    auto lateStart=firstVisit;lateStart.push_back({0x0c000020,3});
+    auto lateStart=firstVisit;lateStart.insert(lateStart.end(),{{0x5c000004,3},{0x0c000020,3},{0x0c000022,6}});
     walkGuideRoute("dome0700",{{"late start after three pedestals",lateStart,6}});
     lateStart=firstVisit;lateStart.insert(lateStart.end(),{{0x0c000020,5},{0x5c000010,0},{0x5c000018,2}});
     walkGuideRoute("dome0700",{{"late start after Besaid recess",lateStart,9}});
