@@ -83,6 +83,31 @@ void exitLabelFixtures() {
     AtelScript unknown; unknown.name="changed"; unknown.checksum=ruins.checksum;
     check(navigationExitName(unknown,37,-1,L"Exit")==L"Exit 38","different script cannot adopt hashed catalog destinations");
     check(navigationExitName(unknown,2,-1,L"Exit to the antechamber")==L"Exit 3 to the antechamber","unresolved destination preserves the authored trial role");
+    const auto viaLand=retainedExitScript("bvyt0900","bv"),viaWater=retainedExitScript("stbv0000","st");
+    const auto namedArea=[](int area) {
+        return area==244 || area==245?std::wstring(L"Bevelle - Via Purifico"):
+            area==246?std::wstring(L"Bevelle - Main Gate"):area==247?std::wstring(L"Highbridge"):std::wstring{};
+    };
+    const auto* landExit=navigationTarget(navigationCatalog(viaLand),30);
+    const auto* waterExit=navigationTarget(navigationCatalog(viaWater),26);
+    check(landExit && landExit->room==209 && landExit->entries.contains(6) &&
+        waterExit && waterExit->room==208 && waterExit->entries.contains(4),"Via labels belong to the verified land and underwater passages");
+    check(navigationExitName(viaLand,30,landExit->room,L"Exit 1",namedArea)==L"Exit 1 to Bevelle - Via Purifico",
+        "identical native area names are spoken once");
+    check(navigationExitName(viaWater,26,waterExit->room,L"Exit 1",namedArea)==L"Exit 1 to Bevelle - Main Gate or Highbridge",
+        "two native arrival areas keep the exit number and both names");
+    auto alteredVia=viaWater;alteredVia.checksum^=1;
+    check(navigationExitName(alteredVia,26,208,L"Exit 1",namedArea)==L"Exit 1" &&
+        navigationExitName(viaWater,25,208,L"Exit 1",namedArea)==L"Exit 1" &&
+        navigationExitName(viaWater,26,209,L"Exit 1",namedArea)==L"Exit 1","unverified scripts, workers and destinations cannot adopt the passage labels");
+    unsigned areasRequested=0;
+    const auto pendingArea=[&](int area) {
+        if(area==246) areasRequested|=1;
+        if(area==247) areasRequested|=2;
+        return area==247?namedArea(area):std::wstring{};
+    };
+    check(navigationExitName(viaWater,26,208,L"Exit 1",pendingArea)==L"Exit 1" && areasRequested==3,
+        "request both native names together and keep the generic label until both arrive");
     const auto winno=retainedExitScript("swin0200","sw");
     const auto winnoName=[](int area) {return area==91?std::wstring(L"S.S. Winno - Deck"):std::wstring(L"Zanarkand");};
     check(navigationExitName(winno,34,191,L"Exit",winnoName)==L"Exit 1 to Jecht Shot challenge","original Jecht trigger names its challenge role instead of the later flashback room");

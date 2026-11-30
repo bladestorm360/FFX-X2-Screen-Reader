@@ -5,6 +5,18 @@
 #include <tuple>
 #include "exit_destinations_data.hpp"
 namespace ffx {
+namespace {
+std::array<int,2> viaPassageAreas(const AtelScript& script,unsigned worker,int room) {
+    // The original land and underwater exits have two dictionary areas each.
+    // Match the qualified script and its verified destination independently
+    // of the ground/water transition and the native area chosen on arrival.
+    if(worker==30 && room==209 && script.name=="bvyt0900" && script.codeLength==37649 && script.checksum==0x97fd6083)
+        return {244,245};
+    if(worker==26 && room==208 && script.name=="stbv0000" && script.codeLength==19861 && script.checksum==0xada03b86)
+        return {246,247};
+    return {};
+}
+}
 std::wstring navigationExitName(const AtelScript& script,unsigned worker,int room,const std::wstring& authored) {
     return navigationExitName(script,worker,room,authored,[](int index) {return nativeAreaName(index);});
 }
@@ -19,6 +31,7 @@ std::wstring navigationExitName(const AtelScript& script,unsigned worker,int roo
     // generic Zanarkand area. The title is retained from its native tutorial.
     if(known && script.name=="swin0200" && script.checksum==0x273a7d2b && worker==34)
         return L"Exit 1 to Jecht Shot challenge";
+    const auto via=viaPassageAreas(script,worker,room);
     std::vector<std::wstring> names;
     if(known) for(const auto index:it->areas) {
         if(!index) break;
@@ -26,8 +39,16 @@ std::wstring navigationExitName(const AtelScript& script,unsigned worker,int roo
         if(name.empty()) { names.clear(); break; }
         names.push_back(name);
     }
-    else if(room>=0) {
-        const auto name=lookup(areaIndex(room));
+    else if(via[0]) {
+        // Request both copied area names together. Until both are available,
+        // keep the generic exit label rather than choosing one arrival area.
+        const auto first=lookup(via[0]),second=lookup(via[1]);
+        if(!first.empty() && !second.empty()) {
+            names.push_back(first);
+            if(second!=first) names.push_back(second);
+        }
+    } else if(const auto index=room>=0?areaIndex(room):-1;index>=0) {
+        const auto name=lookup(index);
         if(!name.empty()) names.push_back(name);
     }
     // Different subareas of one native location share its own prefix. The

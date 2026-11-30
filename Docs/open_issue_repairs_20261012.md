@@ -213,6 +213,11 @@ Kilika's old continuation 52179 follows sphere-fire fade and a message sequence;
 
 Via land is **bvyt0900**, length37649/FNV97fd6083/SHA256 in retained flow. Its exit is worker30 **entry6**, an inside-region progression scene (not the no-op entry4). Original Common010C -> native8584B0 ->86FED0 transitions to room209/0; native flags/geometry remain authoritative. Water is stbv0000 length19861/FNVada03b86: worker26 entry4 -> room208/0. New supplemental catalog preserves both real scripts' exact identities, useful callbacks and progression. No script trigger is auto-activated by discovery.
 
+The verified exit labels keep the existing exit numbers. The land passage uses
+the native Via Purifico area name. The underwater passage uses the Main Gate
+and Highbridge area names because both belong to its destination room. The
+label waits for both copied dictionary entries before naming either area.
+
 Land chests11..17 call obtainTreasure(1,104..110), then native byte declaration6 records mask1..64. Manual guidance numbers chests without disclosing contents. Accessible chests1,2,6,7; Talk42 prepares the relocation glyph (byteA=1); crossing43 completes relocation (byteB=1). After relocation, byte9 node0..5 names northwest/north/west/south/east/sealed-west panel; byte8 cycles1north,2west,3south,4east,0none. Worker28/6 sets the direction before its corresponding visible light for30 frames. ByteD pauses cycling during warps. A guide cue is a mod-side timing instruction at the desired native direction edge only while near45 units, field controls available and the guide selected. It does not read undisplayed item names. Same-value writes are not new direction events; distinct cycles retain cues.
 
 Manual chamber routing: node0 worker36 west->5; node1 worker38 west->0; node2 worker40 north->0; node3 worker37 north->1; node4 worker39 west->2. Node5 worker41 east->0 returns. Guide paths stop25 units beside the circle; entering too early selects the wrong native destination. Seven actual chest coordinates, current activation/panel/collection state and the actual live collision mesh supply routes. No minimap guess or invented obstacle is used.
