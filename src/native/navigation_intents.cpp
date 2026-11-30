@@ -122,7 +122,8 @@ void invoke(unsigned slot) {
 void startNavigationIntents() {frames.prepare();}
 unsigned navigationIntentRevision() {return revision.load(std::memory_order_acquire);}
 void invalidateNavigationIntents() {revision.fetch_add(1,std::memory_order_acq_rel);}
-bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent kind,unsigned manual,unsigned wantedRevision) {
+bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent kind,unsigned manual,unsigned wantedRevision,bool* busy) {
+    if(busy) *busy=false;
     if(nativeGameThread() || !frames.ready() || (target.worker>=0 && static_cast<unsigned>(target.worker)>=observation.count) || wantedRevision!=navigationIntentRevision()) return false;
     // qualify() requires the controlled actor; never queue an action it must refuse.
     if(!observation.controlled) return false;
@@ -133,7 +134,8 @@ bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent
     if(part>=observation.partCount) return false;
     unsigned slot=Slots,token=(nextTicket.fetch_add(1)+1)&~(Writing|Held);if(!token) token=(nextTicket.fetch_add(1)+1)&~(Writing|Held);
     for(unsigned i=0;i<Slots;++i) {unsigned empty=0;if(tickets[i].compare_exchange_strong(empty,token|Writing,std::memory_order_acquire)) {slot=i;break;}}
-    if(slot==Slots) return false;auto& f=frames.get()[slot];OwnedNavTarget captured;
+    if(slot==Slots) {if(busy) *busy=true;return false;}
+    auto& f=frames.get()[slot];OwnedNavTarget captured;
     if(!captureOwnedNavTarget(target,captured)) {release(slot,token|Writing);return false;}f.target=captured.native;
     f.span=observation.parts[part].span;f.controller=observation.controller;f.primary=observation.primary;f.epoch=observation.epoch;f.revision=wantedRevision;f.manual=manual;f.pointOnly=pointOnly;f.player=observation.player;f.events=observation.geometry.events;f.collisionSerial=observation.collisionSerial;
     if(worker) {f.global=worker->global;f.local=worker->local;f.header=worker->header;f.type=worker->type;f.geometry=worker->geometry;}f.saved=observation.saved;f.kind=kind;f.capturedAt=observation.capturedAt;
@@ -147,7 +149,9 @@ bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent
         bool zero=false;for(unsigned i=0;i<observation.count;++i) {const auto& row=observation.workers[i];if(row.valid && row.part==part && !row.local) {f.zeroGlobal=row.global;f.zeroHeader=row.header;zero=true;break;}}
         if(!zero) {release(slot,token|Writing);return false;}
     }
-    tickets[slot].store(token,std::memory_order_release);if(!pending.tryPush(slot)) {release(slot,token);return false;}return true;
+    tickets[slot].store(token,std::memory_order_release);
+    if(!pending.tryPush(slot)) {release(slot,token);if(busy) *busy=true;return false;}
+    return true;
 }
 void dispatchNavigationIntents() {
     if(!nativeGameThread()) return;unsigned slot=Slots;
@@ -162,7 +166,7 @@ void dispatchNavigationIntents() {
             if(okay || kind==Intent::UpdatePedestal) return;
             if(const auto text=intentCancelText(lastRejection)) output(text,false,"navigation-action-canceled");
         };
-        if(!deferNativeAction(action)) {release(slot,token|Held);output(L"Navigation action is busy. Request the route again.",false,"navigation-pressure");}
+        if(!deferNativeAction(action)) {release(slot,token|Held);output(L"Navigation busy. Press again.",false,"navigation-pressure");}
     }
 }
 }

@@ -384,7 +384,8 @@ bool scenePedestalPlan(const Scene&,const Entity&,PedestalPlan&) { return false;
 InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) { return {}; }
 unsigned navigationIntentRevision() { return 0; }
 void invalidateNavigationIntents() {}
-bool submitNavigationIntent(const Scene&,const Entity&,Intent kind,unsigned,unsigned) {
+bool submitNavigationIntent(const Scene&,const Entity&,Intent kind,unsigned,unsigned,bool* busy) {
+    if(busy) *busy=false;
     fixtureGuideIntent=kind;return fixtureGuideAutoWalk;
 }
 }
