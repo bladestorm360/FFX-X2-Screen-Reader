@@ -571,9 +571,14 @@ int main() {
     const auto beforeOff=pressed;
     check(!consumeKey('N',false) && !capturesKey('N'),"disabled mod keys pass through");
     keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
-    check(keys[DIK_N]==0x80 && pressed==beforeOff,"disabled DirectInput releases capture and discards queued commands");
+    check(!keys[DIK_N] && pressed==beforeOff,"disabled DirectInput retains an existing captured press and discards queued commands");
     skipped.message=WM_KEYUP;fire(0xffff0000,pending);
-    check(skipped.message==WM_KEYUP,"disabled message key releases pass through");
+    check(skipped.message==WM_NULL,"disabled Windows input still retires the mod's captured press");
+    keys.fill(0);fire(0xfffe0001,state);
+    keys[DIK_N]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_N]==0x80,"a fresh DirectInput press passes through while disabled");
+    skipped.message=WM_KEYDOWN;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYDOWN,"a fresh Windows press passes through while disabled");
     modEnabled=true;
     drain();check(pressed==beforeOff,"reenable never replays pre-toggle queued keys");
     keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
