@@ -80,7 +80,7 @@ void toggleOnOwner(unsigned requests) {
     if(requests) {
         // A rapid off/on still invalidates assistance. Speak the final state once.
         toggleMod(menuLanguageIndex(nativeMenuLanguage()),(requests&1)!=0);
-        stopAutoWalk();stopNavPreview();
+        cancelAutoWalkResume();stopAutoWalk();stopNavPreview();
         resetModInput();resetDirectInput();resetControllerInput();
         invalidateUtilityContext();
         pending=modEnabled.load()?generation():0;

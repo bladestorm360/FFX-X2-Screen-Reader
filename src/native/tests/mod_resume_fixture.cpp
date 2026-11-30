@@ -61,6 +61,7 @@ void interruptSpeechForInput() {}
 bool output(const wchar_t* text,bool,const char*) {said.emplace_back(text);return true;}
 void protectSpeech(bool) {}
 void stopAutoWalk() {}
+void cancelAutoWalkResume() {}
 void stopNavPreview() {}
 void resetModInput() {}
 void resetDirectInput() {}

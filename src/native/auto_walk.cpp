@@ -161,11 +161,13 @@ void cancelFieldResume() {if(resumePhase.load()!=ResumeNone && !inBattle()) resu
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
 void suspendAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("reset");else {engaged=false;cancel=true;mask=0;stamp=0;}}
 void stopAutoWalk() {
-    if(resumePhase.load()!=ResumeNone) resumeCancel=true;
+    cancelFieldResume();
     manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;}
 }
+void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
     if(!autoWalkActive() && resumePhase.load()==ResumeNone) return false;
+    cancelAutoWalkResume();
     stopAutoWalk();output(L"Auto walk stopped",true,"auto-walk");return true;
 }
 void releaseAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("route lost");else {engaged=false;cancel=true;mask=0;stamp=0;}}

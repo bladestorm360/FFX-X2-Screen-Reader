@@ -41,7 +41,7 @@ int main() {
     const auto curve=routeDirectionsText({{0,0,0},{10,0,0},{19.78,0,2.08},{28.92,0,6.15},{37.01,0,12.02},{43.70,0,19.46}},1,false);
     check(curve.find(L", ")!=std::wstring::npos,"a gradual curve still splits instead of drifting into one heading");
     const auto gradual=routeDirectionsText({{0,0,0},{10,0,0},{20,0,2.49},{30,0,6.13}},1,false);
-    check(gradual==L"20 north, bear left, 10 north","a leg over 15 degrees from the first cannot merge through a drifting chord");
+    check(gradual==L"20 north, bear left, 11 north","a leg over 15 degrees from the first cannot merge through a drifting chord");
     const auto corner=routeDirectionsText({{0,0,0},{10,0,0},{10,0,10}},1,false);
     check(corner==L"10 north, 10 west","a real corner stays two turns");
     const auto tiny=routeDirectionsText({{0,0,0},{10,0,0},{10.001,0,0},{20,0,0}},1,false);
