@@ -74,6 +74,10 @@ same-count miss replay passes in both retained maps.
 [PRs #21 through #30](Docs/plan.md#november30-approved-hand-merges) were
 approved for hand-merge with the existing native-event and visible-information
 rules. The review record links the landing commits and each acceptance decision.
+[PRs #31 through #33](Docs/plan.md#november30-additional-hand-merges) stage
+puzzle generator output, preserve Escape's Resume speech on native opening,
+and name the two verified Via Purifico exits. PR #21's separate Steam HP
+artifact remains an offline replay input only.
 
 [Airship Proceed? choices](Docs/plan.md#november24-airship-proceed-confirmation)
 are fixed in [PR #20](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/20).

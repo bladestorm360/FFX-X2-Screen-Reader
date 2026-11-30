@@ -2,7 +2,7 @@
 
 **Documentation only until the user lifts the hold.** A specific PR change,
 hand-merge, build or deployment may proceed when the owner explicitly approves
-it. The merge of PR #20 and the approved hand-merges of PRs #21 through #30
+it. The merge of PR #20 and the approved hand-merges of PRs #21 through #33
 are recorded below.
 
 Review one PR at a time in conversation with the user. Explain the current mod
@@ -342,11 +342,28 @@ and plunge completion. The bounded x86 reader fixtures passed for the
 reference and installed profiles at 177 hook sites, including native battle
 outcomes, visible vitals and field navigation. Both profiles used the retained
 263-byte reference HP apply body. No qualified 371-byte Steam artifact was
-available for the alternate replay. The native race replay covered nine
+available for the alternate replay. PR #21's HP changes are confined to the
+offline fixture and preparation script. The game retains its original damage
+and healing routines. The native race replay covered nine
 archived activity variants, all four training courses, partial request refusal
 and stale retirement. All six trial guides passed the development and release
 regression fixtures. Deployment and gameplay on the integrated build remain
 outside this review session.
+
+### November30 additional hand-merges
+
+| PR | Landing commit | Integrated behavior |
+| --- | --- | --- |
+| [#31](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/31) | 095110c | The three puzzle generators stage candidate headers and check the entire output set before writing. Maintained headers require an explicit override. Current Bevelle data remains in use. |
+| [#32](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/32) | cd8e36d | Resume follows confirmed native Escape visibility. Only the associated late opening press preserves speech. Reopen replay belongs to the same menu and movie. Native focus can still speak if the opening capture is refused. |
+| [#33](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/33) | c6e4cc1 | Both verified Via Purifico exits retain their numbers and use native area names. The route wording previously landed in PR #25 and retains its cumulative-bend checks. |
+
+Nine generator tests and all three command-line checks passed. The offline
+input, menu speech and both x86 reader profiles passed, including Escape
+opening, closing, queue refusal, movie replacement and the two exact passages.
+All six Cloister guides passed in the development and release regression
+fixtures. The navigation geometry and route-format fixtures passed.
+Gameplay remains unverified on the integrated build while the game is absent.
 
 ## November24 airship Proceed confirmation
 
