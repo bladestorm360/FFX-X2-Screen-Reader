@@ -116,6 +116,11 @@ bool needsHeldInput() {
     default: return false;
     }
 }
+bool atDjoseGap() {
+    return active.started && active.target.pushControl==3 && active.target.pushLocal==1 &&
+        active.plan.phase==1 && active.segment+1==active.plan.moves.size() &&
+        active.plan.moves[active.segment].mode==PushMode::Slide;
+}
 void entered(Event& e) { e.before[0]=interpreter; e.before[1]=interpreterEpoch; interpreter=e.args[0]; interpreterEpoch=generation(); }
 void left(Event& e) { interpreter=static_cast<uintptr_t>(e.before[0]); interpreterEpoch=static_cast<unsigned>(e.before[1]); }
 void disabled(Event& e) {
@@ -140,6 +145,7 @@ void collected(Event&) { published=0; }
 void requestStarted(Event& e) {
     if(!armed || active.epoch!=generation() || read<uintptr_t>(e.args[0]+4)!=active.script.chunk) return;
     const auto local=read<uint16_t>(e.args[0]+0x2e,0xffff),entry=read<uint16_t>(e.args[1]+8,0xffff);
+    if(atDjoseGap() && local==1 && entry==10) active.committed=true;
     if(active.target.pushControl==7 && active.plan.phase==0 && local==39 && entry==6) stop("entrance rail push launched");
     else if(active.held && (active.target.pushControl==5 || active.target.pushControl==6) &&
         local==active.plan.producer && entry==active.plan.entry) active.started=true;
@@ -240,6 +246,34 @@ void updatePedestalOwnedTarget(const NativeRouteTarget& target) {
     active.target=target;
     if(target.zone.valid && !target.inactive) active.waitingShape=false;
 }
+// The committed Djose plunge is native-owned. Keep only its completion
+// observation after release and retire when the game returns player control.
+bool observeDjoseGap() {
+    if(!atDjoseGap() || active.epoch!=generation() || !context() || manual.load()) return false;
+    try {
+        UtilityScript current;
+        if(!pedestalScript(3,current) || current.controller!=active.script.controller || current.chunk!=active.script.chunk ||
+            current.allocationSerial!=active.script.allocationSerial) return false;
+        int complete=0;
+        if(!captureUtilityValue(current,0x0c0000d9,1,0,complete)) return false;
+        if(complete==1) {
+            output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return true;
+        }
+        if(fieldControl()) return false;
+        if(!active.committed) {
+            const auto worker=utilityWorker(current,active.plan.producer);
+            int motion=0;
+            if(!active.owned || read<uintptr_t>(worker+0x90)!=active.signal ||
+                !producer(worker,active.plan.producer,active.plan.entry) ||
+                !captureUtilityValue(current,0x0c0000d5,1,0,motion) || motion!=3) return false;
+            active.committed=true;
+        }
+        if(published) suppress(published);
+        published=injected=0;
+        if(active.held) suppress(active.consent);
+        return true;
+    }catch(...) {return false;}
+}
 void updatePedestalInput() {
     const auto revision=cancelRevision.load(std::memory_order_acquire);if(revision!=observedCancel) {observedCancel=revision;stop("selection or context changed");}
     const auto raw=read<uint16_t>(address(pedestal_rva::Held));
@@ -247,6 +281,10 @@ void updatePedestalInput() {
     if(!armed) return;
     const bool wasHeld=active.held;
     active.held=(raw&active.consent)!=0;
+    if(atDjoseGap() && (active.committed || !active.held)) {
+        if(observeDjoseGap()) return;
+        if(active.committed) {stop("native gap push ended");return;}
+    }
     if(!active.held) {
         if(wasHeld || active.owned || active.started || active.single || active.stopping) { stop("push action released"); return; }
         active.approaching=autoWalkActive(); return;

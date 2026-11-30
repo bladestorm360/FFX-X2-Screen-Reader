@@ -432,7 +432,8 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         } else continue;
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?1u:region?0x20u:0u,s.extraTalkRange);
-        e.zone.preciseTalk=trial && script.name=="djyt0600" && (index==53 || index==54 || index==61) && e.zone.talk;
+        e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
+            ((index>=48 && index<=55) || index==61 || index==62 || index==64);
         if(w.type==6 && !e.zone.valid) e.inactive=true;
         if(!e.pushControl || e.pushControl>2) competitors(e,s,context.rows);pedestalZone(e,s,w,context.rows,script);butterflyStarter(e,s,w,row,course);
         if(e.category==L"Exit" && room!=-2) {if(room<0) room=scanWorker(script,index,&activeEntries).room;e.name=navigationExitName(script,index,room,e.name,context.areas);}
@@ -447,6 +448,7 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
                     // W1's talk callback also requires W42 side 2 or 8.
                     // Extra talk range cannot extend that actor-relative window.
                     recess.zone.preciseTalk=true;
+                    recess.zone.pedestalSide=true;
                     recess.zone.range=std::min(recess.zone.range,DjoseSideReach);
                     recess.zone.obstacle=e.position;
                     recess.zone.obstacleRadius=radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]);

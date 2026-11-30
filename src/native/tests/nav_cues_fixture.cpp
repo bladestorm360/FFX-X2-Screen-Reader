@@ -70,6 +70,11 @@ bool nativeGameThread() { return nativeOwner; }
 bool nativeReaderResourcesReady() noexcept { return true; }
 Point playerPosition() { return player; }
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push action"; }
+std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {
+    std::wstring text;for(const auto& part:parts) {if(!text.empty()) text+=separator;text+=part;}return text;
+}
+// Fixture world axes: +x east, +z north.
+std::wstring direction(Point d) { return std::abs(d.x)>=std::abs(d.z)?(d.x>0?L"east":L"west"):(d.z>0?L"north":L"south"); }
 Mesh readMesh() { ++floorReads; return fixtureFloor; }
 void installWallCues() { fixtureWallMask=0; }
 void captureWallCues() { ++wallCaptures; fixtureWallMask=nearbyWalls(fixtureFloor,player,{1,0,0},{0,0,-1},2*11.13); }
@@ -92,6 +97,7 @@ using namespace ffx;
 void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s\n",message); exit(1); } }
 namespace {
 Entity fixtureTarget;
+std::wstring fixturePedestal=L"Fixture push action";
 void pump() {
     ++sceneFacts.observationSerial;
     sceneFacts.epoch=epoch;sceneFacts.audioContext=navAudioContextSerial();sceneFacts.collisionSerial=navCollisionSerial(); sceneFacts.player=player; sceneFacts.forward={1,0,0}; sceneFacts.right={0,0,-1};
@@ -99,7 +105,7 @@ void pump() {
     sceneHeader={}; sceneHeader.generation=epoch; sceneHeader.cancellation=0;
     captureWallCues();
     const auto live=fixtureTarget.butterfly?fixtureButterflies:std::vector<Entity>{fixtureTarget};
-    updateOwnedNavAudio(sceneFacts,fixtureFloor,live,sceneHeader,L"Fixture push action");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,live,sceneHeader,fixturePedestal);
 }
 void fixtureRouteNavAudio(const std::vector<Point>& points,const Entity& target) {
     fixtureTarget=target; pump(); routeNavAudio(points,target);
@@ -214,6 +220,17 @@ void socketCoastFixtures() {
             "one distinct subsequent stationary pose announces each socket face once");
         clearNavRoute();
     }
+    // A guide walk copies no list-row push text; the face still names its side.
+    fixturePedestal.clear();said.clear();
+    Entity socket;socket.worker=1;socket.name=L"Pedestal";
+    auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
+    z.approach={-1,0,0};z.obstacle={4,0,0};z.obstacleRadius=6;z.pedestalSide=true;
+    player={-16,0,0};fixtureRouteNavAudio({player,{-4.05,0,0}},socket);
+    player={-4.05,0,0};pump();pump();NavLeg leg;
+    check(navLeg(leg) && leg.arrived && !said.empty() &&
+        said.back()==L"Pedestal: route destination reached. You are on the west side of the pedestal.",
+        "a guide walk to a socket face names the pedestal side on arrival");
+    clearNavRoute();fixturePedestal=L"Fixture push action";
     fixtureFloor=previousFloor;autoWalk=false;
 }
 void djoseStandBeforeTurn() {
@@ -225,7 +242,16 @@ void djoseStandBeforeTurn() {
     player=stand.zone.center;pump();
     check(navLeg(leg) && leg.arrived && distanceXZ(leg.goal,stand.zone.center)<.01,
         "list walk accepts the native push stand before an unvisited tangent waypoint");
+    check(!said.empty() && said.back()==L"Pedestal: route destination reached. Fixture push action",
+        "a list walk keeps the selected row's push text on arrival");
     clearNavRoute();
+    fixturePedestal.clear();
+    player={48,0,5};fixtureRouteNavAudio({player,{40,0,15},stand.zone.center},stand);
+    player=stand.zone.center;pump();
+    check(navLeg(leg) && leg.arrived && !said.empty() &&
+        said.back()==L"Pedestal: route destination reached. You are on the west side of the pedestal.",
+        "a guide walk to a push stand names the pedestal side instead of an empty push text");
+    clearNavRoute();fixturePedestal=L"Fixture push action";
 }
 void dynamicGateFixtures() {
     // Connected two-row floor: the middle lower cell is a native mutable gate.
@@ -486,6 +512,8 @@ int main(int argc,char**) {
         check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
     }
     gapSwitchCoastFixture();
+    chargingWallCoastFixture();
+    djoseRecessCoastFixtures();
     djoseCarryFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

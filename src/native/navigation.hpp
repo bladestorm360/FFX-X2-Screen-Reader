@@ -21,7 +21,7 @@ struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range
     unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };
 struct InteractionZone : InteractionShape { std::vector<InteractionShape> competing;
     double contactRadius=0,contactMinY=-1e30,contactMaxY=1e30; Point approach;
-    Point obstacle; double obstacleRadius=0; };
+    Point obstacle; double obstacleRadius=0; bool pedestalSide=false; };
 struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, worker = -1;
     Point position; double distance = 0; InteractionZone zone; bool unreachable=false, inactive=false; unsigned pushControl=0,pushLocal=0;
     int viaForWorker=-1; // Original guide destination when this row leads to a native crossing.
@@ -39,7 +39,7 @@ struct NativeInteractionRows {
 struct NativeInteractionZone : InteractionShape {
     NativeInteractionRows competing;
     double contactRadius=0,contactMinY=-1e30,contactMaxY=1e30;
-    Point approach,obstacle;double obstacleRadius=0;
+    Point approach,obstacle;double obstacleRadius=0;bool pedestalSide=false;
 };
 struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};

@@ -79,3 +79,67 @@ void gapSwitchCoastFixture() {
         "a fresh stationary switch pose announces one actionable arrival");
     clearNavRoute();autoWalk=false;fixtureFloor={};
 }
+
+// Live 2026-11-28: a guide walk to W52 from the charged door recess spoke
+// arrival, then stopped out of reach. W53 has the same 5 by 5 box 11.65
+// units west and an equal talk score, so W52 is usable only east of W53's
+// reach. A coast west from an arrival pose leaves that band.
+void chargingWallCoastFixture() {
+    fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;player={23.879,0,46.04};
+    Entity target;target.worker=52;target.name=L"Charging wall recess 1";target.position={70.613,0,38.615};
+    auto& zone=target.zone;zone.valid=zone.talk=zone.preciseTalk=true;zone.viewAngle=4;
+    zone.shape=3;zone.center=target.position;zone.width=zone.depth=5;zone.range=10;zone.height=7;
+    InteractionShape second=zone;second.preciseTalk=false;second.worker=53;second.center={58.965,0,38.615};
+    zone.competing.push_back(second);
+    const auto route=interactionRoute(fixtureFloor,player,zone);
+    check(!route.empty() && distanceXZ(route.back(),zone.center)<5 && inInteractionZone(zone,route.back()),
+        "charging wall recess 1 ends inside its box, clear of the second recess");
+    fixtureRouteNavAudio(route,target);said.clear();
+    player=route.back();pump();NavLeg leg;
+    check(navLeg(leg) && !leg.arrived && leg.pendingObservation && said.empty(),
+        "entering charging wall recess 1 releases movement before reporting arrival");
+    player.x-=2;pump();
+    check(!inInteractionZone(zone,player) && navLeg(leg) && !leg.arrived && !leg.pendingObservation && inInteractionZone(zone,leg.final),
+        "coasting toward the second recess replans without false arrival");
+    player=leg.final;pump();pump();
+    check(navLeg(leg) && leg.arrived && inInteractionZone(zone,player) && said.size()==1,
+        "a stationary pose in charging wall recess 1 announces one arrival");
+    clearNavRoute();autoWalk=false;fixtureFloor={};
+}
+
+// Live 2026-11-28: the Left circuit recess (W55) failed like W52. Each Djose
+// wall recess that shares an equal-score talk reach with another box ends
+// inside its own box and waits for a stationary pose; a coast along the last
+// leg replans instead of reporting a false arrival.
+void recessCoastFixture(int worker,const wchar_t* name,Point center,double half,double angle,
+    int other,Point otherCenter,double otherHalf,double otherAngle,Point start) {
+    fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;player=start;
+    Entity target;target.worker=worker;target.name=name;target.position=center;
+    auto& zone=target.zone;zone.valid=zone.talk=zone.preciseTalk=true;zone.viewAngle=4;zone.shape=3;
+    zone.center=center;zone.width=zone.depth=half;zone.angle=angle;zone.range=10;zone.height=7;
+    InteractionShape second=zone;second.preciseTalk=false;second.worker=other;second.center=otherCenter;
+    second.width=second.depth=otherHalf;second.angle=otherAngle;zone.competing.push_back(second);
+    const auto route=interactionRoute(fixtureFloor,player,zone);
+    check(route.size()>=2 && distanceXZ(route.back(),zone.center)<half && inInteractionZone(zone,route.back()),
+        "a shared-reach Djose recess route ends inside its own box");
+    fixtureRouteNavAudio(route,target);said.clear();
+    const auto& last=route[route.size()-2];const double length=distanceXZ(last,route.back());
+    const Point coast{(route.back().x-last.x)/length*2,0,(route.back().z-last.z)/length*2};
+    player=route.back();pump();NavLeg leg;
+    check(navLeg(leg) && !leg.arrived && leg.pendingObservation && said.empty(),
+        "entering a shared-reach Djose recess releases movement before reporting arrival");
+    player.x+=coast.x;player.z+=coast.z;pump();
+    check(navLeg(leg) && !leg.arrived && said.empty() && inInteractionZone(zone,leg.final),
+        "coasting past a shared-reach Djose recess endpoint keeps a usable correction without arrival");
+    player=leg.final;pump();pump();
+    check(navLeg(leg) && leg.arrived && inInteractionZone(zone,player) && said.size()==1,
+        "a stationary pose in a shared-reach Djose recess announces one arrival");
+    clearNavRoute();autoWalk=false;fixtureFloor={};
+}
+void djoseRecessCoastFixtures() {
+    // ATEL djyt0600 type-3 talk boxes: centre, half size, rotation.
+    recessCoastFixture(55,L"Left circuit recess",{-23.879,0,46.04},7,.8,63,{0,0,50},7,0,{23.879,0,46.04});
+    recessCoastFixture(55,L"Left circuit recess",{-23.879,0,46.04},7,.8,63,{0,0,50},7,0,{10,0,10});
+    recessCoastFixture(50,L"Door sphere recess 1",{7,0,-185},8,0,51,{-7,0,-185},8,0,{38.617,0,-218.256});
+    recessCoastFixture(51,L"Door sphere recess 2",{-7,0,-185},8,0,50,{7,0,-185},8,0,{-38.617,0,-218.256});
+}

@@ -97,6 +97,7 @@ bool sameTarget(const Entity& a,const Entity& b) {
     if(a.actor!=b.actor || a.worker!=b.worker || a.id!=b.id || a.pushControl!=b.pushControl || a.pushLocal!=b.pushLocal) return false;
     const auto& x=a.zone;const auto& y=b.zone;
     bool equal=sameShape(x,y) && x.competing.size()==y.competing.size() && std::abs(x.contactRadius-y.contactRadius)<.1 &&
+        x.pedestalSide==y.pedestalSide &&
         distanceXZ(x.approach,y.approach)<.1 && distanceXZ(x.obstacle,y.obstacle)<.1 && std::abs(x.obstacleRadius-y.obstacleRadius)<.1 &&
         std::abs(x.contactMinY-y.contactMinY)<.1 && std::abs(x.contactMaxY-y.contactMaxY)<.1;
     for(size_t i=0;equal && i<x.competing.size();++i) equal=sameShape(x.competing[i],y.competing[i]);
@@ -120,6 +121,14 @@ bool passedLegEndpoint(Point start,Point goal,Point player) {
     const auto x=goal.x-start.x,z=goal.z-start.z,length=std::hypot(x,z);
     const auto dx=player.x-goal.x,dz=player.z-goal.z;
     return length>.001 && dx*x+dz*z>=0 && std::abs(dx*z-dz*x)/length<=1;
+}
+// A guide walk has no selected list row, so it has no copied push text. Push
+// stands and Djose socket faces still name the side the player stands on.
+std::wstring arrivalDetail(const State& s) {
+    if(s.target.pushControl && !s.pedestal.empty()) return s.pedestal;
+    const auto& z=s.target.zone;
+    if(s.target.pushControl!=3 && !z.pedestalSide) return {};
+    return describePedestalSide(z.obstacleRadius>0?z.obstacle:s.target.position,s.player);
 }
 // A moving player can cross a precise interaction zone between field poses.
 bool interactionSettled(State& s) {
@@ -169,7 +178,7 @@ void advance() {
             (steps<=1 && passedLegEndpoint(s.legs[s.nextLeg-1],goal,s.player));
         if(s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):closeEnough &&
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8))) {
-            s.arrived=interactionSettled(s);if(s.arrived && !s.arrivalReported) emit(s.destination+L": route destination reached"+(s.target.pushControl?L". "+s.pedestal:L""),"navigation-arrival");
+            s.arrived=interactionSettled(s);if(s.arrived && !s.arrivalReported) {const auto detail=arrivalDetail(s);emit(s.destination+L": route destination reached"+(detail.empty()?L"":L". "+detail),"navigation-arrival");}
         } else if(s.awaitingRest) {
             // Coast carried the player off the face. The correction must still
             // respect the pedestal body if Tidus has gone around a corner.

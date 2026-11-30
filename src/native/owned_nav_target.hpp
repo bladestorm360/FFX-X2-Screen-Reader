@@ -62,6 +62,7 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
     native.zone.contactMaxY=source.zone.contactMaxY;
     native.zone.approach=source.zone.approach; native.zone.obstacle=source.zone.obstacle;
     native.zone.obstacleRadius=source.zone.obstacleRadius;
+    native.zone.pedestalSide=source.zone.pedestalSide;
 
     captured.distance=source.distance; captured.usefulEntries=source.usefulEntries;
     captured.butterflyEpoch=source.butterflyEpoch;
@@ -98,6 +99,7 @@ inline bool restoreOwnedNavTarget(const OwnedNavTarget& source, Entity& destinat
     restored.zone.approach=source.native.zone.approach;
     restored.zone.obstacle=source.native.zone.obstacle;
     restored.zone.obstacleRadius=source.native.zone.obstacleRadius;
+    restored.zone.pedestalSide=source.native.zone.pedestalSide;
     restored.unreachable=source.unreachable; restored.inactive=source.native.inactive;
     restored.pushControl=source.native.pushControl; restored.pushLocal=source.native.pushLocal;
     restored.usefulEntries=source.usefulEntries;

@@ -88,6 +88,10 @@ spheres181ED/181EE must be nonzero and not10 or it falls unsuccessfully.
 Successful bounce sets **181229=1 at20C5**. There is no legitimate exact final
 floating Z literal: original integration oscillates the position. Use the native
 completion flag and one push, rather than an invented fixed landing distance.
+The assistance releases all mod-held movement when the original plunge commits.
+After the player releases the push action, it reads completion only while the
+same native script owns the animation. Restored control or a context change
+retires the observation. A release before the plunge cancels the push normally.
 
 Relevant T0 raw bindings (high1, element0):181225=0C0000D5,
 181226=0C0000D6,181229=0C0000D9,18122B=0C0000DB.

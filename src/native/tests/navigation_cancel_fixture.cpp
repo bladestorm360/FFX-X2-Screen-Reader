@@ -25,6 +25,7 @@ void pauseNavRouteAudio() {}
 void stopNavPreview() {}
 void navAudioArrival() {}
 void publishPositionalCue(float,float,bool,unsigned) {}
+std::wstring describePedestalSide(Point,Point) {return {};}
 }
 namespace ffx::speechq {void notifyPreparation() noexcept {}}
 namespace ffx::nav {void requestNavigationScene() {}}
