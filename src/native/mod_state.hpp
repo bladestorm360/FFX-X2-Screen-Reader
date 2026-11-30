@@ -21,5 +21,5 @@ void startModToggle();
 bool modToggleKey(unsigned vk,bool down,bool control,bool shift,bool focused);
 void resetModInput();
 void resetDirectInput();
-void resetControllerInput();
+void resetControllerInput(unsigned previousEpoch);
 }

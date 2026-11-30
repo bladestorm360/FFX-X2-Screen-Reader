@@ -378,7 +378,7 @@ int main() {
         SDL_SetJoystickVirtualButton(second,control,true);physical::manualOwnerStep();
         SDL_SetJoystickVirtualButton(second,control,false);physical::manualOwnerStep();
     }
-    resetControllerInput();fixtureMenu=false;modEnabled=true;
+    resetControllerInput(generation());fixtureMenu=false;modEnabled=true;
     for(unsigned i=0;i<8;++i) pumpController();
     check(lastVk==beforeReplay,"reenable discards controller command edges collected while off");
     SDL_DetachVirtualJoystick(replacement); pumpController(); SDL_CloseJoystick(second);

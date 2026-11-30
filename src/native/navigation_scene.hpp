@@ -32,9 +32,8 @@ struct Scene {
     int playerIndex=-1;
     uintptr_t controller=0,primary=0;
     Point player,forward,right;
-    float extraTalkRange=0,surface=0;
-    unsigned confirmMask=0,audioContext=0,collisionSerial=0;
-    bool surfaceReady=false;
+    float extraTalkRange=0;
+    unsigned confirmMask=0,audioContext=0,collisionSerial=0,languageIndex=1;
     bool allowed=false,cameraValid=false,control=false,controlled=false,swimming=false,dive=false,geometryValid=false,message=false,battle=false;
     int window=0;
     // Exact Baaj request-time diagnostic facts, captured with its existing

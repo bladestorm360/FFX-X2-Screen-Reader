@@ -11,6 +11,7 @@
 #include "butterfly_processing.hpp"
 #include "mod_menu.hpp"
 #include "settings.hpp"
+#include "menu_list_text.hpp"
 #include "nav_audio.hpp"
 #include "utilities.hpp"
 #include "owned_mesh_decoder.hpp"
@@ -106,7 +107,7 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
     s.observationSerial=0;
     s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
-    s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=s.surfaceReady=false;
+    s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
     s.controller=read<uintptr_t>(address(0xf26ae8));const auto count=read<uint16_t>(s.controller+0xc);
     const auto actors=read<uintptr_t>(address(0x1fc44e4));const auto actorCount=read<unsigned>(address(0x1fc44e0));const auto player=playerActor();
@@ -114,14 +115,7 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
        player<actors || (player-actors)%0x880 || (player-actors)/0x880>=actorCount || !nativeRegion(actors,actorCount*0x880)) return false;
     s.primary=read<uintptr_t>(s.controller+0x48);s.room=read<uint16_t>(address(0xd2ca90));s.area=read<uint16_t>(address(0xd2ca90)+0xe);
     s.player=playerPosition();if(!validNativePoint(s.player)) return false;
-    if(s.room==71 && s.area==20) {
-        AtelSpan physical;if(nativeAtelSpan(s.primary,physical) && physical.size>=12) {
-            const auto begin=read<unsigned>(s.primary+4),end=read<unsigned>(s.primary+8);
-            if(begin && begin<=physical.size && end<=physical.size && end>=begin && end-begin>=64) {
-                s.surface=read<float>(s.primary+begin+48,std::numeric_limits<float>::quiet_NaN());s.surfaceReady=std::isfinite(s.surface);
-            }
-        }
-    }
+    s.languageIndex=setting(Setting::ClockDirections)?menuLanguageIndex(nativeMenuLanguage()):1;
     s.controlled=player==read<uintptr_t>(address(0xf00740));
     using MessageMode=int(__cdecl*)();s.message=reinterpret_cast<MessageMode>(address(0x46c840))()!=0;s.window=scene.load(std::memory_order_acquire);
     s.battle=inBattle();

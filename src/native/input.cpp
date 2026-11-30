@@ -59,6 +59,7 @@ void received(Event& e) {
         // Opening the console changes focus before F1 is necessarily released.
         // Retain each captured key's owner through repeat/release; do not queue
         // new commands or let an already captured console chord become turbo.
+        if(down && !(message.lParam&(1u<<30))) swallowedMessages[vk]=false;
         const bool captured=swallowedMessages[vk];
         if(up) swallowedMessages[vk]=false;
         if(captured) {message.message=WM_NULL;write<MSG>(e.args[0],message);}

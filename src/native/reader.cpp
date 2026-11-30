@@ -78,10 +78,11 @@ void completedArrival(unsigned room,unsigned epoch) {
 void toggleOnOwner(unsigned requests) {
     static unsigned pending=0;
     if(requests) {
+        const unsigned previousEpoch=generation();
         // A rapid off/on still invalidates assistance. Speak the final state once.
         toggleMod(menuLanguageIndex(nativeMenuLanguage()),(requests&1)!=0);
         cancelAutoWalkResume();stopAutoWalk();stopNavPreview();
-        resetModInput();resetDirectInput();resetControllerInput();
+        resetModInput();resetDirectInput();resetControllerInput(previousEpoch);
         invalidateUtilityContext();
         pending=modEnabled.load()?generation():0;
         if(!modEnabled.load()) {serviceOwnerReset();return;}

@@ -65,7 +65,7 @@ void cancelAutoWalkResume() {}
 void stopNavPreview() {}
 void resetModInput() {}
 void resetDirectInput() {}
-void resetControllerInput() {}
+void resetControllerInput(unsigned) {}
 void invalidateUtilityContext() {}
 bool serviceOwnerReset(bool) noexcept {return resetReady;}
 namespace retirement {void reclaimed() noexcept {}}

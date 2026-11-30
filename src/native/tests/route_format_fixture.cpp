@@ -62,5 +62,7 @@ int main() {
     check(destinationClockText({0,-30,0},ahead,true)==L"here, above","a target straight overhead keeps its height");
     check(destinationClockText({10,0,0},ahead,false)==L"unknown","no camera means unknown direction");
     check(destinationClockText({0,0,10},{0,0,1},true)==L"12 o'clock","clock turns with the camera");
+    check(destinationClockText({5,-30,-8.66},ahead,true,2,true)==L"\u00e0 2 h, au-dessus",
+        "French clock distance and elevation use the copied native locale");
     std::puts("PASS: route wording merges near-straight legs into one turn and keeps real corners and curves; camera clock positions with height.");
 }

@@ -446,11 +446,11 @@ void pumpController() {
     publish(result.exclusive || modMenuActive() || utilityConsoleActive());
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }
-void resetControllerInput() {
+void resetControllerInput(unsigned previousEpoch) {
     commandResumeAt=GetTickCount64();
     owned=false;
     auto previous=fallbackControls.load(std::memory_order_acquire);
-    const auto retained=(uint64_t{generation()}<<32)|static_cast<unsigned>(previous);
+    const auto retained=(uint64_t{generation()}<<32)|capturedControls(previous,previousEpoch);
     fallbackControls.compare_exchange_strong(previous,retained,std::memory_order_acq_rel);
     router={};consumed=0;havePending=haveFrame=gameSelect=false;contextEpoch=0;
     cancelControllerBinding();

@@ -1,4 +1,5 @@
 namespace {
+extern unsigned fixtureLocale;
 void gameOverFixtures() {
     constexpr unsigned begin=0x388e20;
     auto& hooks=listeners[begin];
