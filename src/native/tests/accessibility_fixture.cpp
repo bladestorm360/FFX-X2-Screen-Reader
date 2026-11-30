@@ -232,6 +232,9 @@ void repeatBindingChecks() {
 int main() {
     installTextPlans();
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
+    const auto testIni=settingsPath();
+    check(testIni.find(L"FFXAccessibility.fixture-")!=std::wstring::npos,"accessibility fixture has private settings");
+    check(DeleteFileW(testIni.c_str()) || GetLastError()==ERROR_FILE_NOT_FOUND,"clear a reused fixture path before loading defaults");
     initializeControllerBindings();
     pad::Router router; pad::State state;
     router.update(state,true,false); check(!router.draining,"neutral focus acquisition");
@@ -625,4 +628,6 @@ int main() {
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
+    drainSettingsForTest();
+    DeleteFileW(testIni.c_str());
 }

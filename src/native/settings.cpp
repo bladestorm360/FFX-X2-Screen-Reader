@@ -159,7 +159,12 @@ std::wstring settingsPath() {
     const auto length=GetModuleFileNameW(nullptr,path,MAX_PATH);
     if(!length || length>=MAX_PATH) return {};
     std::wstring result(path); const auto slash=result.find_last_of(L"\\/");
-    return slash==std::wstring::npos?L"":result.substr(0,slash+1)+L"FFXAccessibility.ini";
+    if(slash==std::wstring::npos) return {};
+#ifdef FFX_ACCESSIBILITY_TEST
+    return result.substr(0,slash+1)+L"FFXAccessibility.fixture-"+std::to_wstring(GetCurrentProcessId())+L".ini";
+#else
+    return result.substr(0,slash+1)+L"FFXAccessibility.ini";
+#endif
 }
 void loadSettings() {
     const auto path=settingsPath(); if(path.empty()) return;

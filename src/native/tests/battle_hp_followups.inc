@@ -2,7 +2,9 @@
 // eligibility, actor lookup and accepted popup rendering are controlled seams.
 namespace {
 bool hpPlaybackAllowed=true;
-unsigned hpNativeGlobals[2]{};
+// [0] 0xc421dc, [1] 0x113338c; [2] 0x112ca15 and [3] 0x11334c4 are only read
+// and written by the installed Steam build's longer HP apply body.
+unsigned hpNativeGlobals[4]{};
 int hpSwitchCurrent=0,hpSwitchMaximum=0;
 std::array<int,2> hpSwitchDigits{};
 unsigned hpSwitchDigitCount=0;
@@ -24,9 +26,15 @@ void __cdecl hpPopup(unsigned id,unsigned kind,int damage,unsigned,unsigned,unsi
 }
 void battleHpFixtures() {
     std::map<unsigned,uintptr_t> functions;
-    const auto constants=ffx_fixture::load<1024>("offline-output/battle_hp_20261021/renderer-constants.bin",4299032417666201483ull);
+    constexpr auto reference="offline-output/battle_hp_20261021";
+    constexpr auto steam="offline-output/battle_hp_20261021-steam371";
+    const auto root=ffx_fixture::evidenceRoot();
+    const bool installedBuild=nativeProfile==NativeProfile::Installed && std::filesystem::is_regular_file(root/steam/"qualified");
+    const std::string directory=installedBuild?steam:reference;
+    const auto input=[&](const char* name) {return directory+"/"+name;};
+    const auto constants=ffx_fixture::load<1024>(input("renderer-constants.bin").c_str(),4299032417666201483ull);
     std::map<unsigned,unsigned> constantOffsets;
-    std::ifstream constantMap(ffx_fixture::evidenceRoot()/"offline-output/battle_hp_20261021/renderer-constants-map.txt");
+    std::ifstream constantMap(root/input("renderer-constants-map.txt"));
     check(constantMap.good(),"native Switch constant map");
     unsigned constantAddress=0,constantOffset=0;
     while(constantMap>>constantAddress>>constantOffset) {
@@ -37,16 +45,20 @@ void battleHpFixtures() {
         const auto p=VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);
         check(p!=nullptr,"native HP replay allocation");memcpy(p,body.bytes,sizeof(body.bytes));functions[va]=reinterpret_cast<uintptr_t>(p);
     };
-    load(0x78d330,ffx_fixture::load<291>("offline-output/battle_hp_20261021/0078d330.bin",15421666080208540904ull));
-    load(0x78e2f0,ffx_fixture::load<263>("offline-output/battle_hp_20261021/0078e2f0.bin",8449707717570726986ull));
-    load(0x78e400,ffx_fixture::load<94>("offline-output/battle_hp_20261021/0078e400.bin",9468633039791497172ull));
-    load(0x79a0d0,ffx_fixture::load<26>("offline-output/battle_hp_20261021/0079a0d0.bin",3316147878827660020ull));
-    load(0x79ade0,ffx_fixture::load<22>("offline-output/battle_hp_20261021/0079ade0.bin",770586423167526627ull));
-    load(0x79ae00,ffx_fixture::load<22>("offline-output/battle_hp_20261021/0079ae00.bin",7756988651344995439ull));
-    load(0x79ae60,ffx_fixture::load<22>("offline-output/battle_hp_20261021/0079ae60.bin",8710986050131545508ull));
-    load(0x79ae80,ffx_fixture::load<22>("offline-output/battle_hp_20261021/0079ae80.bin",2064281304047716896ull));
-    load(0x892c20,ffx_fixture::load<1071>("offline-output/battle_hp_20261021/00892c20.bin",16841974069963862874ull));
-    const auto originalTable=ffx_fixture::load<16>("offline-output/battle_hp_20261021/renderer-jump-table.bin",10851866026507597024ull);
+    load(0x78d330,ffx_fixture::load<291>(input("0078d330.bin").c_str(),15421666080208540904ull));
+    // Two qualified inputs: the reference build's 263-byte HP apply body, or the
+    // installed Steam build's 371-byte one (prepare_battle_hp_installed.py). The
+    // installed renderer is the same code with its own constant addresses.
+    if(installedBuild) load(0x78e2f0,ffx_fixture::load<371>(input("0078e2f0.bin").c_str(),3706824218332705446ull));
+    else load(0x78e2f0,ffx_fixture::load<263>(input("0078e2f0.bin").c_str(),8449707717570726986ull));
+    load(0x78e400,ffx_fixture::load<94>(input("0078e400.bin").c_str(),9468633039791497172ull));
+    load(0x79a0d0,ffx_fixture::load<26>(input("0079a0d0.bin").c_str(),3316147878827660020ull));
+    load(0x79ade0,ffx_fixture::load<22>(input("0079ade0.bin").c_str(),770586423167526627ull));
+    load(0x79ae00,ffx_fixture::load<22>(input("0079ae00.bin").c_str(),7756988651344995439ull));
+    load(0x79ae60,ffx_fixture::load<22>(input("0079ae60.bin").c_str(),8710986050131545508ull));
+    load(0x79ae80,ffx_fixture::load<22>(input("0079ae80.bin").c_str(),2064281304047716896ull));
+    load(0x892c20,ffx_fixture::load<1071>(input("00892c20.bin").c_str(),installedBuild?6889689218689078827ull:16841974069963862874ull));
+    const auto originalTable=ffx_fixture::load<16>(input("renderer-jump-table.bin").c_str(),10851866026507597024ull);
     std::array<uintptr_t,4> jumpTable{};
     for(unsigned i=0;i<jumpTable.size();++i) {
         unsigned label=0;memcpy(&label,originalTable.bytes+i*4,4);
@@ -54,8 +66,8 @@ void battleHpFixtures() {
         jumpTable[i]=functions.at(0x892c20)+label-0x892c20;
     }
     for(const auto& item:functions) {
-        char filename[100]{};std::snprintf(filename,sizeof(filename),"offline-output/battle_hp_20261021/%08x-fixups.txt",item.first);
-        std::ifstream fixes(ffx_fixture::evidenceRoot()/filename);check(fixes.good(),"native HP fixup input");
+        char filename[100]{};std::snprintf(filename,sizeof(filename),"%08x-fixups.txt",item.first);
+        std::ifstream fixes(root/input(filename));check(fixes.good(),"native HP fixup input");
         unsigned offset=0,target=0,relative=0;
         while(fixes>>offset>>target>>relative) {
             uintptr_t value=0;
@@ -66,6 +78,8 @@ void battleHpFixtures() {
             else if(target==0x79fa20)value=reinterpret_cast<uintptr_t>(hpPopup);
             else if(target==0xc421dc)value=reinterpret_cast<uintptr_t>(&hpNativeGlobals[0]);
             else if(target==0x113338c)value=reinterpret_cast<uintptr_t>(&hpNativeGlobals[1]);
+            else if(installedBuild && target==0x112ca15)value=reinterpret_cast<uintptr_t>(&hpNativeGlobals[2]);
+            else if(installedBuild && target==0x11334c4)value=reinterpret_cast<uintptr_t>(&hpNativeGlobals[3]);
             else if(target==0x6449d0 || target==0x644990)value=reinterpret_cast<uintptr_t>(hpDisplayScale);
             else if(target==0x8ac2a0)value=reinterpret_cast<uintptr_t>(hpDisplayLanguage);
             else if(target==0x892880 || target==0x903bb0)value=reinterpret_cast<uintptr_t>(hpDisplayGraphic);
