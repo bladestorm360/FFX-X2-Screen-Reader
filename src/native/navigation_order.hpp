@@ -1,5 +1,6 @@
 #pragma once
 #include "navigation.hpp"
+#include "nav_resume.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -101,5 +102,23 @@ template<class Key,class Lost,class Visible> int rowAfterLoss(const std::vector<
     for(const auto& e:entities) if(key(e)==lost) passed=true;else if(visible(e)) {++count;if(!passed) ++before;}
     if(!count) return -1;
     return static_cast<int>(step<0?(before+count-1)%count:before%count);
+}
+// The native owner has already qualified the returned room. Within it, require
+// the same worker/actor and operation. Point-only rows require the original
+// coordinates. A duplicate match cannot choose where the player walks.
+template<class Label> int resumeRow(const std::vector<Entity>& rows,const ResumeRequest& target,Label label) {
+    int found=-1;
+    const double drift=target.worker>=0 || target.actor>=0?55.65:.1;
+    for(size_t i=0;i<rows.size();++i) {
+        const auto& e=rows[i];
+        if(e.id!=target.id || e.actor!=target.actor || e.worker!=target.worker ||
+            e.pushControl!=target.pushControl || e.pushLocal!=target.pushLocal ||
+            label(e)!=target.name.data()) continue;
+        const auto dx=e.position.x-target.position.x,dy=e.position.y-target.position.y,dz=e.position.z-target.position.z;
+        if(!(std::hypot(std::hypot(dx,dz),dy)<=drift)) continue;
+        if(found>=0) return -1;
+        found=static_cast<int>(i);
+    }
+    return found;
 }
 }

@@ -227,5 +227,22 @@ int main() {
         auto changed=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;},false);
         check(same[0].unreachable && !changed[0].unreachable,"a room state change drops carried verdicts until the next check");
     }
+    // Battle resume: the fresh scan finds the walked destination again by its facts.
+    {
+        const auto named=[](unsigned id,const wchar_t* name,double x,unsigned push=0) {ffx::Entity e;e.id=id;e.name=name;e.position={x,0,0};e.pushControl=push;return e;};
+        std::vector<ffx::Entity> rows{named(7,L"Save Sphere",100),named(9,L"Chest",10),named(9,L"Chest",30),named(9,L"Chest",200)};
+        rows[0].worker=4;rows[1].worker=5;rows[2].worker=6;rows[3].worker=7;
+        const auto label=[](const ffx::Entity& e){return e.name;};
+        ffx::nav::ResumeRequest target;
+        target.id=9;target.worker=6;target.position={10,0,0};
+        wcscpy_s(target.name.data(),target.name.size(),L"Chest");
+        check(ffx::nav::resumeRow(rows,target,label)==2,"resume keeps the original destination even next to another chest");
+        target.position={120,0,0};
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"a destination far from its old position is not resumed");
+        target.position={30,0,0};target.pushControl=3;
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"a push target matches only the same push control");
+        target.pushControl=0;rows.push_back(rows[2]);
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"ambiguous native identity does not resume a walk");
+    }
     std::puts("PASS: synthetic navigation order, insertion/removal, explicit refresh, unreachable selection skip and normalized camera-cut threshold.");
 }

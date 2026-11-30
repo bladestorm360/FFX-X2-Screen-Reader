@@ -20,7 +20,10 @@ std::array<KeyOwner,256> owners{};
 bool seedState=false,seedData=false;
 uintptr_t activeKeyboard=0;
 bool japaneseScanCodes=false;
-void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);}
+void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);autoWalkReaderModifier(false);}
+bool readerModifierHeld(const std::array<uint8_t,256>& keys) {
+    return ((keys[DIK_INSERT] | keys[DIK_NUMPAD0] | keys[DIK_CAPITAL]) & 0x80)!=0;
+}
 // DirectInput uses Japanese-106 key codes on type-7 keyboards even with
 // a US layout. Restore the scan code before translating with the active layout.
 unsigned physicalScan(unsigned dik) {
@@ -56,10 +59,15 @@ void deviceState(Event& e) {
     const bool control = (keys[DIK_LCONTROL] | keys[DIK_RCONTROL]) & 0x80;
     const bool systemModifier=(keys[DIK_LMENU] | keys[DIK_RMENU] | keys[DIK_LWIN] | keys[DIK_RWIN]) & 0x80;
     const bool modal=enabled && (inputDialogActive() || (gameFocused() && modMenuActive() && !utilityConsoleActive()));
+    if(enabled) autoWalkReaderModifier(readerModifierHeld(keys));
     for (unsigned i = 0; i < keys.size(); ++i) {
         if(!(keys[i]&0x80)) continue;
         auto& owner=owners[i];
-        if(!(held[i]&0x80)) owner=(enabled && !seedState && consumeKey(virtualKey(i),shift,control,systemModifier)) || modal?KeyOwner::Mod:KeyOwner::Game;
+        if(!(held[i]&0x80)) {
+            const auto vk=virtualKey(i);
+            const bool captured=enabled && !seedState && (autoWalkReaderChord(vk) || consumeKey(vk,shift,control,systemModifier));
+            owner=captured || modal?KeyOwner::Mod:KeyOwner::Game;
+        }
         // Neutralize a held game key for the modal's state read without
         // taking ownership of its pending buffered release.
         if(modal && owner==KeyOwner::Game) owner=KeyOwner::DrainedGame;
@@ -94,7 +102,9 @@ void deviceData(Event& e) {
         auto& owner=nextOwners[scan];
         if(down && !wasDown) {
             const auto vk=virtualKey(scan);
-            const bool captured=enabled && !seedData && (peek?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier));
+            if(enabled) autoWalkReaderModifier(readerModifierHeld(nextHeld));
+            const bool captured=enabled && !seedData && (autoWalkReaderChord(vk) ||
+                (peek?capturesKey(vk,shift,control,systemModifier):consumeKey(vk,shift,control,systemModifier)));
             owner=captured || modal?KeyOwner::Mod:KeyOwner::Game;
         }
         if(down && modal && owner==KeyOwner::Game) owner=KeyOwner::DrainedGame;
@@ -108,6 +118,7 @@ void deviceData(Event& e) {
         }
     }
     if(!peek) {held=nextHeld;owners=nextOwners;seedData=false;}
+    if(enabled) autoWalkReaderModifier(readerModifierHeld(held));
     write<unsigned>(e.args[3],kept);
 }
 // Windows SDK IDirectInputDevice8 has exactly32 methods. Each template
