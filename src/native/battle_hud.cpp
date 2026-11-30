@@ -13,6 +13,7 @@ struct Meter {unsigned actor=255,percent=0;};
 struct Panel {unsigned actor=255,mask=0;std::array<int,4> values{};}; // HP, max HP, MP, max MP.
 struct Frame {
     unsigned epoch=0,count=0,meters=0;
+    unsigned window=255,mode=255;
     std::array<Turn,32> turns{};std::array<Meter,3> gauges{};
     std::array<Panel,3> panels{};
 } pending,displayed;
@@ -74,6 +75,8 @@ void statusBefore(Event& e) {
     // empty rows. No roster/party scan is used to manufacture visible meters.
     for(unsigned i=0;i<3;++i) {const auto id=read<uint16_t>(address(0xf3f76c)+i*2,255);if(id!=255)statusActors[statusCount++]=id;}
     statusMode=read<uint8_t>(address(0xf3d742),255);
+    pending.window=read<uint8_t>(address(0x1fcc092),255);
+    pending.mode=statusMode;
 }
 void statusAfter(Event&) {status=meter=false;number={};}
 void panelName(Event& e) {
@@ -162,6 +165,17 @@ void allVitals(bool) {
 bool visibleOverdrive(unsigned id,unsigned& percent) {
     if(displayed.epoch!=generation() || !inBattle())return false;
     for(unsigned i=0;i<displayed.meters;++i)if(displayed.gauges[i].actor==id){percent=displayed.gauges[i].percent;return true;}
+    return false;
+}
+bool visibleBattleVitalPair(unsigned actor,bool mp,int current,int maximum) {
+    const unsigned field=mp?2:0,mode=mp?1:0;
+    if(displayed.epoch!=generation() || !inBattle() || displayed.mode!=mode || displayed.window>15 ||
+        displayed.window!=read<uint8_t>(address(0x1fcc092),255) ||
+        displayed.mode!=read<uint8_t>(address(0xf3d742),255)) return false;
+    for(const auto& panel:displayed.panels) {
+        if(panel.actor==actor && (panel.mask&(3u<<field))==(3u<<field) &&
+            panel.values[field]==current && panel.values[field+1]==maximum) return true;
+    }
     return false;
 }
 void resetBattleHud() {pending={};displayed={};drawing=status=row=icon=meter=false;number={};}

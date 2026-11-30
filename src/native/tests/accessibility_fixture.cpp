@@ -309,9 +309,9 @@ int main() {
     menuKeyForTest(VK_ESCAPE);
     setSetting(Setting::SpeakPunctuationNames,previousPunctuationOption);
     selectRow(L"Miscellaneous, submenu"); menuKeyForTest(VK_RIGHT);
-    check(said.back()==L"Miscellaneous. Autodetail: Off, 1 of 17","Miscellaneous groups other settings and omits trial controls outside a trial");
+    check(said.back()==L"Miscellaneous. Autodetail: Off, 1 of 15","Miscellaneous groups other settings and omits trial controls outside a trial");
     menuKeyForTest(VK_DOWN);
-    check(said.back()==L"Automatically read extra info: Off, 2 of 17" && !setting(Setting::AutoExtraInfo),"extra-info setting is default Off directly below Autodetail");
+    check(said.back()==L"Automatically read extra info: Off, 2 of 15" && !setting(Setting::AutoExtraInfo),"extra-info setting is default Off directly below Autodetail");
     menuKeyForTest(VK_RIGHT);drainSettingsForTest();loadSettings();
     check(setting(Setting::AutoExtraInfo)==1 && !setting(Setting::AutoDetail),"extra info persists independently of Autodetail");
     menuKeyForTest(VK_LEFT);drainSettingsForTest();
@@ -355,16 +355,6 @@ int main() {
     setSetting(Setting::LightningAutoDodge,0); menuKeyForTest(VK_RIGHT); drainSettingsForTest();loadSettings();
     check(setting(Setting::LightningAutoDodge)==1,"Miscellaneous exposes and saves lightning auto-dodge independently");
     menuKeyForTest(VK_LEFT); check(!setting(Setting::LightningAutoDodge),"lightning auto-dodge can be disabled");
-    selectRow(L"Show maximum HP:");
-    check(settingInfo(Setting::ShowMaximumHp).initial==0,"battle HP defaults to bar percentage");
-    setSetting(Setting::ShowMaximumHp,0); menuKeyForTest(VK_RIGHT); drainSettingsForTest();loadSettings();
-    check(setting(Setting::ShowMaximumHp)==1,"Miscellaneous saves the numeric maximum HP toggle");
-    menuKeyForTest(VK_LEFT); check(!setting(Setting::ShowMaximumHp),"bar percentage can be restored");
-    selectRow(L"Speak maximum MP:");
-    check(settingInfo(Setting::ShowMaximumMp).initial==0,"H defaults to displayed current MP");
-    setSetting(Setting::ShowMaximumMp,0); menuKeyForTest(VK_RIGHT); drainSettingsForTest();loadSettings();
-    check(setting(Setting::ShowMaximumMp)==1 && !setting(Setting::ShowMaximumHp),"Miscellaneous persists independent maximum MP");
-    menuKeyForTest(VK_LEFT); check(!setting(Setting::ShowMaximumMp),"current MP can be restored");
     selectRow(L"Overdrive cues:"); setSetting(Setting::OverdriveCues,1); menuKeyForTest(VK_LEFT); drainSettingsForTest();loadSettings();
     check(!setting(Setting::OverdriveCues),"Miscellaneous persists manual overdrive audio independently");
     menuKeyForTest(VK_RIGHT); check(setting(Setting::OverdriveCues)==1,"manual overdrive audio can be restored");
@@ -492,7 +482,7 @@ int main() {
     pressForTest(VK_F11,true); check(puzzleAction==L"expected","Shift F11 reads expected trial state without changing selection");
     ModMenuState noGagazetMenu{};noGagazetMenu.status=L"Fixture context";noGagazetMenu.epoch=epoch;
     openMenuForTest(noGagazetMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
-    check(said.back()==L"Back, 17 of 17","Gagazet cave puzzles are absent from Miscellaneous outside their context");
+    check(said.back()==L"Back, 15 of 15","Gagazet cave puzzles are absent from Miscellaneous outside their context");
     menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_ESCAPE);
     fixtureGagazet=true;
     check(puzzleGuidanceAvailable(),"controller guidance includes Gagazet's actual guide");
@@ -501,7 +491,7 @@ int main() {
     fixtureGagazet=false;
     ModMenuState noSinMenu{};noSinMenu.status=L"Fixture context";noSinMenu.epoch=epoch;
     openMenuForTest(noSinMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
-    check(said.back()==L"Back, 17 of 17","Sin collection submenu is absent outside its captured context");
+    check(said.back()==L"Back, 15 of 15","Sin collection submenu is absent outside its captured context");
     menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_ESCAPE);
     constexpr Setting minigameAssistSettings[]={Setting::ChocoboAssist,Setting::RemiemAssist,Setting::ButterflyAssist,Setting::BlitzAssist};
     const auto priorMenuIndex=setting(Setting::MenuIndex);
@@ -521,16 +511,16 @@ int main() {
     minigameAssistMask=0;
     ModMenuState minigameMenu{};minigameMenu.status=L"Fixture context";minigameMenu.epoch=epoch;
     openMenuForTest(minigameMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
-    check(availableMinigameRows(16)==0,"all four minigame assistance rows are individually hidden outside preparation contexts");
-    menuKeyForTest(VK_END);check(said.back()==L"Back, 17 of 17","Miscellaneous keeps its updated row count outside preparation contexts");
+    check(availableMinigameRows(14)==0,"all four minigame assistance rows are individually hidden outside preparation contexts");
+    menuKeyForTest(VK_END);check(said.back()==L"Back, 15 of 15","Miscellaneous keeps its updated row count outside preparation contexts");
     menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_ESCAPE);
     for(unsigned i=0;i<_countof(minigameAssistSettings);++i) {
         minigameAssistMask=1u<<i;
         check(minigameAssistAvailable(minigameAssistSettings[i]),"fixture exposes only the selected minigame preparation context");
         openMenuForTest(minigameMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
-        check(said.back()==L"Miscellaneous. Autodetail: Off, 1 of 18","one available minigame setting adds exactly one Miscellaneous row");
+        check(said.back()==L"Miscellaneous. Autodetail: Off, 1 of 16","one available minigame setting adds exactly one Miscellaneous row");
         const std::wstring label=settingInfo(minigameAssistSettings[i]).name;
-        check(availableMinigameRows(17)==(1u<<i),"each minigame preparation flag exposes only its matching setting row");
+        check(availableMinigameRows(15)==(1u<<i),"each minigame preparation flag exposes only its matching setting row");
         selectRow(label+L":");
         check(setting(minigameAssistSettings[i])==0 && settingInfo(minigameAssistSettings[i]).initial==0,
             "available minigame assistance is a visible default-off setting");

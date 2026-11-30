@@ -72,10 +72,17 @@ void battleHudFixtures() {
     };
     auto panelFrame=[&](unsigned mode){write<uint8_t>(address(0xf3d742),static_cast<uint8_t>(mode));enter(0x49b2d0,frame);enter(0x4963c0,status);};
     auto panelEnd=[&]{leave(0x4963c0,status);leave(0x49b2d0,frame);vitals();};
+    const auto windowIndex=read<uint8_t>(address(0x1fcc092),255);
+    set<uint8_t>(0x1fcc092,0);
     panelFrame(3);name(0);digits(275);digits(17);name(8);digits(400,390);digits(45,390);panelEnd();
     expect(L"Tidus HP 275 MP 17, Valefor HP 400 MP 45","Shift+H reads exact rendered rows/animated values, including aeon, excluding reserve/empty slots");
     panelFrame(0);name(0);digits(0);digits(500);panelEnd();expect(L"Tidus HP 0/500","HP-only HUD keeps displayed maximum and zero without inventing MP");
     panelFrame(1);name(0);digits(12);digits(30);panelEnd();expect(L"Tidus MP 12/30","MP-only HUD keeps displayed current and maximum without inventing HP");
+    check(visibleBattleVitalPair(0,true,12,30),"target preview can use the same window's accepted MP pair");
+    check(!visibleBattleVitalPair(0,true,12,31) && !visibleBattleVitalPair(8,true,12,30),"target preview cannot borrow another row or stale value");
+    set<uint8_t>(0x1fcc092,1);
+    check(!visibleBattleVitalPair(0,true,12,30),"target preview cannot borrow a retired window's values");
+    set<uint8_t>(0x1fcc092,windowIndex);
     panelFrame(3);name(0);digits(275);digits(17,500);panelEnd();expect(L"Tidus HP 275","unrendered MP digits stay excluded even when its value is available");
     panelFrame(0);name(0);digits(275,500);digits(500);panelEnd();expect(L"Tidus Maximum HP 500","a clipped current value is not reconstructed from hidden actor data");
     panelFrame(3);name(0);digits(275,330,false);digits(17,330,false);panelEnd();expect(L"No HP or MP panels displayed","nonforeground/shadow clip cannot qualify number preparation");

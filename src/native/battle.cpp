@@ -300,8 +300,7 @@ TextRef wheelMechanic(TextPlan& p,const SeymourWheels& s,unsigned id) {
     if(!s.key || id<20 || id>24)return 0;
     if(id!=20) return planConcat(p,planLiteral(p,L"Energizing "),
         planConcat(p,planEncoded(p,s.actors+0x540,40),planConcat(p,planLiteral(p,L" with "),
-        planConcat(p,planLiteral(p,elements[s.element[id-21]]),
-            planLiteral(p,L". Physical attacks turn left; magic turns right.")))));
+        planLiteral(p,elements[s.element[id-21]]))));
     std::array<unsigned,4> counts{};for(const auto element:s.element)++counts[element];
     TextRef mix=0;
     for(unsigned i=0;i<4;++i)if(counts[i])mix=planJoin(p,mix,
@@ -423,8 +422,11 @@ void targets(Event& e) {
         const auto chr=array+bit*0xf90;if(!read<uint8_t>(chr+0xdc8)) continue;
         const bool hudRow=partyStatus && std::find(hudActors.begin(),hudActors.end(),bit)!=hudActors.end();
         const auto ailments=ailmentText.plan(p,hudRow?targetAilments(chr,true):0,displayedDoomTurns(chr));
+        const int current=read<int>(chr+(previewMp?0x5d4:0x5d0));
+        const int maximum=read<int>(chr+(previewMp?0x598:0x594));
+        const bool drawn=visibleBattleVitalPair(bit,previewMp,current,maximum);
         names=planJoin(p,names,planBattleTarget(p,planBattleName(p,bit),
-            read<int>(chr+(previewMp?0x5d4:0x5d0)),read<int>(chr+(previewMp?0x598:0x594)),previewMp?2:1,ailments));
+            current,maximum,(previewMp?2u:1u)+(drawn?0u:2u),ailments));
     }
     p.headline=names;commitTextPlan(p); previousPlayers = players; previousMonsters = monsters;
     previousTargetWindow=win;previousTargetOwner=owner;previousTargetCommand=command;previousSelectedTarget=selected;
