@@ -109,6 +109,51 @@ The installer retains the explicit launch-repair preview/confirmation/backup
 workflow. No real registry repair or gameplay probe is part of a release.
 Implementation/offline verification and user gameplay confirmation remain distinct.
 
+## Release 1.0.3 — November 30, 2026
+
+The first reusable online setup is published as the latest stable release.
+Choose Install to check GitHub. A fresh installation or an older version
+downloads the verified payload, including the README and locked PRISM runtime.
+A current version checks release metadata only. Upgrades preserve accessibility
+settings and the mod safe list. Players can keep this setup for compatible
+updates. [GitHub release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.3).
+
+The annotated `v1.0.3` tag object `0e7b2049f35641d3e363bdf5f98d95d1ff650966`
+points to `80099daffe5dfb2ae7e4bf6c9907f057b857b470`. The release-only x86 build
+completed without compiler or linker warnings. Native code differs from the
+previously verified `cb4c88eaa1c00667da26adcd9bfcba6e3b374f08` only in build
+version metadata. Both retained reader profiles covered 177 hook sites. All
+six trial guides passed in development and release fixtures. The exact tagged
+commit passed the clean Windows build and public native and installer suites.
+[Windows check](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/46480489152).
+
+The full installer suite passed 952 assertions and the final-artifact dependency
+suite passed 134. Short- and long-path tests used the exact release files for
+fresh installs and upgrades. The package verifier matched all seven payload
+files and all 15 locked PRISM files. The production updater downloaded the
+published ZIP from GitHub, verified it, recognized the installed-version metadata
+and refused a downgrade in a fixture. The game was uninstalled during this
+session. The owner requested publication with local deployment held, and this
+build awaits gameplay confirmation.
+
+Microsoft Defender definitions `1.463.542.0` reported no detections on the
+exact setup, ZIP and six DLLs. The signing module was loaded explicitly in the
+x86 PowerShell host during packaging. The setup is unsigned and the historical
+Windows Security download report remains unresolved.
+
+GitHub release `463760974` was published November 30 at `18:15:41 UTC`. Both
+authenticated draft and anonymous public downloads matched the scanned local
+artifacts byte for byte. The public latest-release API returned these sizes,
+SHA-256 digests and download URLs.
+
+| Asset | GitHub asset ID | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `InstallFFXScreenReader.exe` | 813860283 | 332,800 | `e3b58f47d4ccf3db57e0f7f13e1929311f7073825bb0d8c6872248c478482d0b` |
+| `ffx-x2-screen-reader-1.0.3-payload.zip` | 813860287 | 2,648,936 | `d846af3a3328f46164fbdef49c9a04a805fc8c43b0e0969a65e34669bce478bd` |
+
+Local build, package, Defender and publication receipts are in
+`C:\Games\Dev\Custom\FFX\Analysis\FFX\Release-1.0.3-20261130`.
+
 ## Release1.0.2 — November4
 
 Local package/deployment, GitHub draft and anonymous public download verification

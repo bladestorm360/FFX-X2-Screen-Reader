@@ -167,9 +167,9 @@ and completion receipt are included in the install transaction and backups.
 Publish a higher version to deliver changed files to existing installations.
 
 One setup handles releases that use its payload and launcher contracts,
-supported Steam manifests and compatible PRISM policy. The first GitHub-only
-release needs both the standalone EXE and a payload ZIP. Routine releases can
-publish a new ZIP and link to that EXE.
+supported Steam manifests and compatible PRISM policy. Release 1.0.3 published
+the reusable setup and the first online payload ZIP. Routine releases can
+publish a new ZIP and link to that setup. [Release record](release.md#release-103--november-30-2026).
 
 Packaged fixtures verify that setup carries zero mod resources and rejects
 malformed archives. On short and long paths they cover a fresh installation
@@ -178,9 +178,10 @@ bytes and preservation of the safe list, settings and PRISM. A current
 installation checks release information once, makes zero ZIP requests and
 creates no extra backup. The public suite passed 200 assertions, the full
 suite 952, and dependency checks 134. The published 1.0.2 proxy fixture
-recognized its own version without a completion receipt. A read-only
-request identified GitHub's published legacy release. A live install
-requires the first online release.
+recognized its own version without a completion receipt. The production updater
+identified the stable 1.0.3 release, downloaded and verified the published ZIP,
+and recognized the current version in a fixture. Fresh and upgrade fixtures
+also passed with the exact published files.
 
 ## Missing executable investigation
 

@@ -27,7 +27,9 @@ the stable release payload ZIP and the selected folder's safe list. The
 reusable setup EXE carries stock inventories only. Fresh installs fetch the
 full payload and README. An installed version that matches GitHub checks
 metadata only. Synthetic install, upgrade and repeat checks passed.
-The first online setup and payload have yet to be published.
+[Release 1.0.3](Docs/release.md#release-103--november-30-2026) published the
+reusable setup and first online ZIP. GitHub Windows checks, exact-file scans,
+public download verification and the production updater probe passed.
 [PR #7](Docs/plan.md#november24-pull-request-review-hold) hand-merges Auto walk
 feedback, destination browsing and field cues. Control and route updates use
 native events, a one-update facing handoff and complete observations. Future PR
