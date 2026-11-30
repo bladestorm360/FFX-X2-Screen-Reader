@@ -65,7 +65,15 @@ void __cdecl initializeObserved(uintptr_t w,uintptr_t sig) {
     reinterpret_cast<void(__cdecl*)(uintptr_t,uintptr_t)>(functions.at(0x869040))(w,sig);
 }
 void __cdecl setupThread(uintptr_t w,uintptr_t,unsigned) {
-    const auto type=read<uint8_t>(read<uintptr_t>(w));check(type!=1,"finish endpoints do not load actor-owned thread stacks");
+    const auto type=read<uint8_t>(read<uintptr_t>(w));
+    if(type==1) {
+        // The original Catcher trainer endpoint uses an actor-owned stack.
+        // The render/actor side is controlled here; the scheduler and entry
+        // initializer below still have to select the real W20:10 script PC.
+        check(dispatchCount && read<uint16_t>(w+0x2e,0xffff)==20 &&
+            receipts[dispatchCount-1].local==20 && receipts[dispatchCount-1].entry==10,
+            "only Catcher's qualified trainer-lap endpoint uses an actor-owned stack");
+    }
 }
 void __cdecl unexpectedQueueCall() {check(false,"unmodeled original scheduler dependency");}
 
