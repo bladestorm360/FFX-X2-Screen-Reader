@@ -11,6 +11,7 @@ unsigned registrations=0;bool registered=false,padOwned=false,foreground=true;
 std::atomic<unsigned> capabilitiesCalls{0},stateCalls{0},dataCalls{0},releaseCalls{0};
 bool readerAccess=true;
 bool nativeGameThread() {return GetCurrentThreadId()==owner;}
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread() && readerAccess;}
 void releaseNativeReaderAccess() noexcept {}
 bool hook(unsigned rva,Handler before,Handler) {if(rva==0x22d770)keyboardUpdate=before;else if(rva==0x22db80)padUpdate=before;else std::abort();++registrations;return true;}

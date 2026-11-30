@@ -23,6 +23,7 @@ DWORD WINAPI rawPad(DWORD,XINPUT_STATE* state) {++rawReads;*state={};state->Game
 bool testForeground=true,fixtureMenu=false,fixtureGrid=false,fixtureGuidance=false;
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+bool nativeResourceLoading() noexcept {return false;}
 unsigned generation() {return 1;}
 unsigned actions=0,menuKeys=0,motors=0,lastVk=0,lastMenuVk=0; bool lastShift=false,lastControl=false,blitz=false;
 unsigned queuedControllerHotkeys=0,queuedVk=0; bool queuedShift=false,queuedControl=false;

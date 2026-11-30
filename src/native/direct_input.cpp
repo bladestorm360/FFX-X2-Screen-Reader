@@ -10,6 +10,7 @@
 #include "utilities.hpp"
 #include "auto_walk.hpp"
 #include "mod_state.hpp"
+#include "resource_reset.hpp"
 
 namespace ffx {
 namespace {

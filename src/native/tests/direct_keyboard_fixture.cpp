@@ -11,6 +11,7 @@ namespace ffx {
 std::map<unsigned,Handler> fixtureHooks;
 bool hook(unsigned rva,Handler enter,Handler) { fixtureHooks[rva]=enter; return rva==0x22d770 || rva==0x22db80; }
 bool nativeGameThread() { return true; }
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread();}
 void releaseNativeReaderAccess() noexcept {}
 bool registered=false;

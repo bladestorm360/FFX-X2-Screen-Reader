@@ -78,6 +78,7 @@ void refreshSphereScreen() {++grids;}
 void announceCurrentMap() {++maps;}
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+bool nativeResourceLoading() noexcept {return false;}
 uintptr_t address(unsigned rva) {return rva==0xd2ca90?reinterpret_cast<uintptr_t>(&room):0;}
 bool copy(uintptr_t source,void* target,size_t bytes) {if(!source)return false;std::memcpy(target,reinterpret_cast<void*>(source),bytes);return true;}
 bool onAtelPrepared(AtelPreparedHandler) {return true;}

@@ -1,6 +1,7 @@
 // Maps copied SDL state to context commands and consumes those inputs immediately; Grid commands queue to the keyboard phase. See Docs/features/index.md, Docs/features/runtime/index.md#input-and-settings and Docs/dylan_reports_20261018.md.
 #include "input_device.hpp"
 #include "mod_state.hpp"
+#include "resource_reset.hpp"
 #include "controller.hpp"
 #include "blitz_review.hpp"
 #include "field_controls.hpp"

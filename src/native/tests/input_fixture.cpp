@@ -57,6 +57,7 @@ bool menuShift=false;
 void modMenuKey(unsigned vk,bool shift) { menuKeys.push_back(vk);menuShift=shift; }
 void pumpUtilities() {}
 bool nativeGameThread() { return true; }
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread();}
 void releaseNativeReaderAccess() noexcept {}
 bool observeGameThread() { return true; }
