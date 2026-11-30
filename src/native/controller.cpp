@@ -71,8 +71,8 @@ void hideControls(XINPUT_GAMEPAD& game,unsigned mask) {
 unsigned keepCaptured(unsigned held,unsigned captured) {
     const auto epoch=generation();
     auto previous=fallbackControls.load(std::memory_order_acquire);
-    const auto owned=capturedControls(previous,epoch);
-    const unsigned next=(owned&held)|captured;
+    const auto previouslyCaptured=capturedControls(previous,epoch);
+    const unsigned next=(previouslyCaptured&held)|captured;
     const uint64_t token=(uint64_t{epoch}<<32)|next;
     // A raw reader may relinquish released controls. A newer owner
     // publication must survive if it arrived while that read was in flight.

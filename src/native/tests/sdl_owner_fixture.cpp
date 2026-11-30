@@ -27,6 +27,7 @@ std::atomic<unsigned> resourceEpoch{1};
 std::atomic<bool> resourcesReady{true};
 unsigned generation() {return resourceEpoch.load();}
 bool nativeReaderResourcesReady() noexcept {return resourcesReady.load();}
+bool nativeResourceLoading() noexcept {return !resourcesReady.load();}
 bool output(const std::wstring&,bool,const char*) {return true;}
 void log(const char*,...) {}
 bool hook(unsigned rva,Handler enter,Handler) {callbacks[rva]=enter;return true;}
