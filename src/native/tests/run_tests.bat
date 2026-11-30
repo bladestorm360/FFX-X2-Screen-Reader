@@ -52,6 +52,8 @@ if /I "%~1"=="--navigation-geometry" goto navigationgeometry
 if /I "%~1"=="--sin-routes" goto sinroutes
 if /I "%~1"=="--sin-later-maps" goto sinlatermaps
 if /I "%~1"=="--sin-collection" goto sincollection
+if /I "%~1"=="--mod-toggle" goto modtoggle
+if /I "%~1"=="--atel-resources" goto atelresources
 if /I "%~1"=="--settings-defaults" goto settingsdefaults
 if /I "%~1"=="--utilities" goto utilities
 if /I "%~1"=="--pedestal" goto pedestal
@@ -80,7 +82,7 @@ if not "%errorlevel%"=="0" goto failed
 if not exist PrismRuntime mkdir PrismRuntime
 cl /nologo /W4 /EHsc /std:c++17 /MT /LD /Fe:PrismRuntime\prism.dll "%TEST_SRC%fake_prism.cpp" /link /DEF:"%TEST_SRC%fake_prism.def"
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_SPEECH_WAKE_TEST /Fe:runtime_tests.exe "%TEST_SRC%runtime_tests.cpp" "%TEST_SRC%..\prism_backend.cpp" "%TEST_SRC%..\speech.cpp" "%TEST_SRC%..\log_capture.cpp" "%TEST_SRC%..\speech_capture.cpp" "%TEST_SRC%..\speech_queue.cpp" "%TEST_SRC%..\speech_domains.cpp" "%TEST_SRC%..\log_history.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\settings.cpp" /link user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_SPEECH_WAKE_TEST /Fe:runtime_tests.exe "%TEST_SRC%runtime_tests.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\prism_backend.cpp" "%TEST_SRC%..\speech.cpp" "%TEST_SRC%..\log_capture.cpp" "%TEST_SRC%..\speech_capture.cpp" "%TEST_SRC%..\speech_queue.cpp" "%TEST_SRC%..\speech_domains.cpp" "%TEST_SRC%..\log_history.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\settings.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\runtime_tests.exe
 if not "%errorlevel%"=="0" goto failed
@@ -95,6 +97,16 @@ if not "%errorlevel%"=="0" goto failed
 .\dialogue_voice_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--dialogue" goto success
+:modtoggle
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:mod_toggle_fixture.exe "%TEST_SRC%mod_toggle_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" /link user32.lib
+if not "%errorlevel%"=="0" goto failed
+mod_toggle_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHsc /Gy /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:mod_resume_fixture.exe "%TEST_SRC%mod_resume_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\navigation_observations.cpp" /link /OPT:REF user32.lib
+if not "%errorlevel%"=="0" goto failed
+mod_resume_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+if /I "%~1"=="--mod-toggle" goto success
 :movie
 cl /nologo /W4 /EHa /std:c++17 /MT /Fe:movie_dialogue_fixture.exe "%TEST_SRC%movie_dialogue_fixture.cpp" "%TEST_SRC%..\movie_dialogue.cpp" "%TEST_SRC%..\settings.cpp" /DFFX_READER_TEST /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -448,6 +460,11 @@ goto success
 :sdlowner
 call "%~dp0run_sdl_owner_tests.bat"
 exit /b %errorlevel%
+:atelresources
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:atel_resources_fixture.exe "%TEST_SRC%atel_resources_fixture.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\navigation_targets.cpp" /link user32.lib
+if not "%errorlevel%"=="0" goto failed
+atel_resources_fixture.exe
+if not "%errorlevel%"=="0" goto failed
 :success
 popd
 exit /b 0

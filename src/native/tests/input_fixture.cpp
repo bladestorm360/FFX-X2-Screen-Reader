@@ -1,6 +1,7 @@
 #include <atomic>
 #include "../input_device.hpp"
 #include "../events.hpp"
+#include "../mod_state.hpp"
 #include "../controller.hpp"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
@@ -558,6 +559,24 @@ int main() {
     bracket.dwData=0;bracketCount=1;fire(0xfffe0002,bracketData);
     check(!bracketCount,"mixed reads retain the menu's ownership through release");
 
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);
+    check(!keys[DIK_N],"mod owns held shortcut before disabling");
+    skipped.message=WM_KEYDOWN;fire(0xffff0000,pending);
+    check(skipped.message==WM_NULL,"message path also owns a shortcut before toggle");
+    modEnabled=false;
+    resetModInput();resetDirectInput();
+    const auto beforeOff=pressed;
+    check(!consumeKey('N',false) && !capturesKey('N'),"disabled mod keys pass through");
+    keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
+    check(keys[DIK_N]==0x80 && pressed==beforeOff,"disabled DirectInput releases capture and discards queued commands");
+    skipped.message=WM_KEYUP;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYUP,"disabled message key releases pass through");
+    modEnabled=true;
+    drain();check(pressed==beforeOff,"reenable never replays pre-toggle queued keys");
+    keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
+    check(pressed==beforeOff && keys[DIK_N]==0x80,"key held while off is not a fresh mod press on reenable");
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
+    check(pressed==beforeOff+1,"shortcut rearms after physical release");
     directKeyboard(false);
     skipped.wParam='W';skipped.message=WM_KEYDOWN;skipped.lParam=0;fire(0xffff0000,pending);
     check(skipped.message==WM_KEYDOWN,"game receives the original Windows W press");
@@ -566,5 +585,5 @@ int main() {
     skipped.message=WM_KEYUP;fire(0xffff0000,pending);
     check(skipped.message==WM_KEYUP,"open menu releases the game's original Windows W press");
     testModMenu=false;
-    std::puts("PASS: native keyboard, type-7 punctuation, skipped message returns, Escape PInput help, shortcut ownership, buffered Peek, focus, generation and SDL isolation.");
+    std::puts("PASS: native keyboard, type-7 punctuation, skipped message returns, Escape PInput help, shortcut ownership, mod toggle passthrough, buffered Peek, focus, generation and SDL isolation.");
 }
