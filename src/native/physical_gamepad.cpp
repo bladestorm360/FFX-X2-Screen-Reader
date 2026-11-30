@@ -4,6 +4,7 @@
 #include "nonblocking_snapshots.hpp"
 #include "runtime.hpp"
 #include "settings.hpp"
+#include "mod_state.hpp"
 #include <algorithm>
 #include <atomic>
 #include <stdexcept>
@@ -68,7 +69,8 @@ void transition(uint64_t stamp,bool focus) {
     frame.inputStamp=stamp;
     // Keep command/button transitions, never an axis-sample history. A
     // high-report-rate stick can produce many values in one native frame.
-    if(focus && raw.held!=last.held && !edges.tryPush({raw,stamp,frame.device,frame.focus,frame.overflow})) {
+    if(focus && modEnabled.load() && raw.held!=last.held &&
+        !edges.tryPush({raw,stamp,frame.device,frame.focus,frame.overflow,frame.toggle})) {
         ++frame.overflow;pressure=true;
     }
     last=raw;
@@ -130,6 +132,9 @@ void event(const SDL_Event& value,bool focus) {
 }
 void step() {
     if(!initialized) initializeOwner();
+    // An in-flight sample keeps its original toggle serial even if the game
+    // owner toggles while SDL is delivering this batch.
+    frame.toggle=modToggleSerial.load();
     const bool focus=focused();
     if(focus!=priorFocus) {++frame.focus;focusChangedAt=now();priorFocus=focus;leftGesture={};rightGesture={};}
     if(eventReady) sdl::SDL_PumpEvents();

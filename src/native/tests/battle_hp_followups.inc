@@ -148,6 +148,7 @@ void battleHpFixtures() {
     memcpy(reinterpret_cast<void*>(actor),saved.data(),saved.size());set<uint8_t>(0xf3c918,oldOwner);set<uint16_t>(0xf3c916,oldType);
     resetBattle();
     for(const auto& item:functions)VirtualFree(reinterpret_cast<void*>(item.second),0,MEM_RELEASE);
-    puts("PASS: original263/94-byte HP/MP playback,26-byte clamp,291-byte effective-capacity update,1071-byte Switch renderer and display getters; damage/healing/overheal, stale9236 forecast, native raised9236 maximum versus4618 base, current-only H and Switch speech and28 Switch states. Encounter/eligibility/graphics controlled.");
+    printf("PASS: original %u/94-byte HP/MP playback, 26-byte clamp, 291-byte effective-capacity update, 1071-byte Switch renderer and display getters; damage/healing/overheal, stale9236 forecast, native raised9236 maximum versus4618 base, current-only H and Switch speech and28 Switch states. Encounter/eligibility/graphics controlled.\n",
+        installedBuild?371u:263u);
 }
 }

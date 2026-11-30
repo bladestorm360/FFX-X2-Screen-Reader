@@ -35,7 +35,6 @@ physical::Frame latestFrame;
 physical::Edge pendingEdge;
 bool havePending=false,haveFrame=false,gameSelect=false;
 unsigned contextEpoch=0; // verified native input owner only
-uint64_t commandResumeAt=0;
 std::atomic<bool> importsReady{false};
 // Only the native input owner observes battle/grid state. Foreign XInput
 // callers consume this copied generation token, never native UI pointers.
@@ -362,14 +361,15 @@ void pumpController() {
         if(changed) {router={};consumed=0;havePending=false;cancelControllerBinding();}
     }
     const auto now=GetTickCount64();
-    if(!haveFrame || !latestFrame.connected || latestFrame.pressure || !physical::fresh(latestFrame.counter,latestFrame.frequency)) {
+    const auto toggle=modToggleSerial.load();
+    if(!haveFrame || latestFrame.toggle!=toggle || !latestFrame.connected || latestFrame.pressure || !physical::fresh(latestFrame.counter,latestFrame.frequency)) {
         owned.store(false,std::memory_order_release);router={};consumed=0;return;
     }
     physicalState=latestFrame.state;uint64_t inputStamp=latestFrame.inputStamp;
     for(unsigned i=0;i<8;++i) {
         physical::Edge edge;
         if(havePending) {edge=pendingEdge;havePending=false;}else if(!physical::nextEdge(edge)) break;
-        if(edge.stamp<=commandResumeAt || edge.device!=latestFrame.device || edge.focus!=latestFrame.focus || edge.overflow!=latestFrame.overflow ||
+        if(edge.toggle!=toggle || edge.device!=latestFrame.device || edge.focus!=latestFrame.focus || edge.overflow!=latestFrame.overflow ||
             now-edge.stamp>250 || !controllerEventCurrent(edge.stamp)) continue;
         if(edge.stamp>latestFrame.stamp) {pendingEdge=edge;havePending=true;break;}
         // Replay discrete quick presses for the command router, but always
@@ -447,7 +447,6 @@ void pumpController() {
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }
 void resetControllerInput(unsigned previousEpoch) {
-    commandResumeAt=GetTickCount64();
     owned=false;
     auto previous=fallbackControls.load(std::memory_order_acquire);
     const auto retained=(uint64_t{generation()}<<32)|capturedControls(previous,previousEpoch);

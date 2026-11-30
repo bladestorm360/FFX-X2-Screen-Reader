@@ -371,16 +371,19 @@ int main() {
     pumpController(); pumpController(); check(controllerOwned(),"SDL reconnect restores ownership in input loop");
     SDL_SetJoystickVirtualButton(second,pad::South,true); pumpController();
     check(readGame()&XINPUT_GAMEPAD_A,"reconnected controller supplies native game input");
-    fixtureMenu=true;modEnabled=false;
+    fixtureMenu=true;modEnabled=false;++modToggleSerial;
     const auto beforeReplay=lastVk;
     SDL_SetJoystickVirtualButton(second,pad::South,false);physical::manualOwnerStep();
     for(const auto control:{pad::View,pad::Menu}) {
         SDL_SetJoystickVirtualButton(second,control,true);physical::manualOwnerStep();
         SDL_SetJoystickVirtualButton(second,control,false);physical::manualOwnerStep();
     }
-    resetControllerInput(generation());fixtureMenu=false;modEnabled=true;
+    SDL_SetJoystickVirtualButton(second,pad::View,true);physical::manualOwnerStep();
+    resetControllerInput(generation());fixtureMenu=false;modEnabled=true;++modToggleSerial;
     for(unsigned i=0;i<8;++i) pumpController();
     check(lastVk==beforeReplay,"reenable discards controller command edges collected while off");
+    SDL_SetJoystickVirtualButton(second,pad::View,false);pumpController();
+    check(lastVk==beforeReplay,"releasing a controller button held while off never dispatches a mod command");
     SDL_DetachVirtualJoystick(replacement); pumpController(); SDL_CloseJoystick(second);
     puts("PASS: real x86 SDL virtual gamepad, native XInput import bridge, mod/menu ownership, Select, rumble, focus and disconnect.");
 }
