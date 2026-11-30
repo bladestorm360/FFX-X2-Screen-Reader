@@ -1,4 +1,4 @@
-# FFX current memory — November24
+# FFX current memory — November30
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on
@@ -71,7 +71,9 @@ chest labels and avoid announcing future socket uses in the destination list.
 [PR #19](Docs/plan.md#november24-pull-request-review-hold) rearms the Thunder
 Plains warning and Auto dodge at the next native tick-zero opening. A
 same-count miss replay passes in both retained maps.
-Enemy HP/MP rendering awaits individual review.
+[PRs #21 through #30](Docs/plan.md#november30-approved-hand-merges) were
+approved for hand-merge with the existing native-event and visible-information
+rules. The review record links the landing commits and each acceptance decision.
 
 [Airship Proceed? choices](Docs/plan.md#november24-airship-proceed-confirmation)
 are fixed in [PR #20](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/20).

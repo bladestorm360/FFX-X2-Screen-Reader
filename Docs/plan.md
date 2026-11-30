@@ -2,7 +2,8 @@
 
 **Documentation only until the user lifts the hold.** A specific PR change,
 hand-merge, build or deployment may proceed when the owner explicitly approves
-it. The earlier merge of PR #20 is recorded below.
+it. The merge of PR #20 and the approved hand-merges of PRs #21 through #30
+are recorded below.
 
 Review one PR at a time in conversation with the user. Explain the current mod
 behavior, the evidence for the reported gap, the proposed changes and their
@@ -313,21 +314,39 @@ for earlier selected integrations. The PR comments link each landing commit.
   advancing bolt counts, so it did not reproduce the same-count failure.
   [PR #19](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/19),
   [lightning controls and evidence](features/puzzles/index.md#minigames).
-- **Enemy HP/MP display evidence unresolved.** The user recalls obtaining
-  screenshots of an enemy HP bar. The retained Battle Mode screenshot shows
-  party HP and MP and the turn order. Earlier notes document numeric party
-  vitals and identify the Change-row gauge as Overdrive. Those records leave
-  enemy bar visibility unresolved in the situation the user remembers. The
-  current enemy percentage is derived from actor values. Before deciding what
-  to hand-merge, locate the original screenshots or equivalent render evidence
-  and record the battle context, Sensor/Scan state, and what was shown.
-  [PR #23](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/23),
-  [Battle Mode screenshot record](help_navigation_quit_20261015.md),
-  [earlier renderer record](console_thread_hardening_20261008.md#renderer-and-settings),
-  [battle HUD record](battle_panels_controls_20261016.md#native-producer-and-visible-information-proof).
+The Free Search location-list report remains separate from the completed
+Proceed? fix. PRs opened after the approved review queue await individual review.
 
-All other proposals await their individual review. The Free Search location-list
-report remains separate from the completed Proceed? fix.
+### November30 approved hand-merges
+
+The owner approved the ten reviewed contributions from blindndangerous. The
+adaptations below retain native event ownership, displayed information,
+installer cleanup, saved settings compatibility, spoiler-safe names and the
+existing deployment hold.
+
+| PR | Landing commit | Integrated behavior |
+| --- | --- | --- |
+| [#21](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/21) | 81dfbc8 | Isolated settings tests, restored battle fixture state and separated the qualified reference and Steam HP replay inputs. |
+| [#22](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/22) | 0d383f0 | Ctrl+Shift+F12 toggles the mod at the native input boundary where supported. Native resource lifetimes and previously captured press/release pairs remain valid while off. |
+| [#23](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/23) | f2fad6d | Battle readouts follow the rendered context. Sensor still speaks visible enemy vitals and conditions. Party target maxima require the accepted HUD draw for the same actor and window. |
+| [#24](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/24) | 99605f4 | Reader chords preserve Auto walk, the route command stops it, and native battle/field transitions can resume the same uniquely identified destination. |
+| [#25](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/25) | 67228e8 | Optional clock bearings include height. Route speech uses compass words and preserves accumulated bends. |
+| [#26](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/26) | 79fb48b | Short retry cues name relevant keys and distinguish queue pressure from unavailable navigation. |
+| [#27](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/27) | 40b18b7 | Catcher uses the original edge, trainer and opponent finish entries. A partial request can continue once at a qualified native input return, keeping earlier effects one-shot. |
+| [#28](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/28) | a67583e | Butterfly and Via speech omit hidden counts. Dive instructions retain the native control and destination guidance. |
+| [#29](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/29) | 947f96a | The native defeat presentation speaks a localized Game Over once. Battle teardown retires stale events. |
+| [#30](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/30) | 938716c | Djose guide paths settle inside the intended recesses. True socket arrivals can speak the pedestal side. The committed plunge remains native-owned after the push key is released. |
+
+The native owners use the existing events for toggle, battle return, retry,
+and plunge completion. The bounded x86 reader fixtures passed for the
+reference and installed profiles at 177 hook sites, including native battle
+outcomes, visible vitals and field navigation. Both profiles used the retained
+263-byte reference HP apply body. No qualified 371-byte Steam artifact was
+available for the alternate replay. The native race replay covered nine
+archived activity variants, all four training courses, partial request refusal
+and stale retirement. All six trial guides passed the development and release
+regression fixtures. Deployment and gameplay on the integrated build remain
+outside this review session.
 
 ## November24 airship Proceed confirmation
 
