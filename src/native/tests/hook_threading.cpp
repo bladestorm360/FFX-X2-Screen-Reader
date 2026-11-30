@@ -106,9 +106,11 @@ int main() {
     ffx::modEnabled=false;
     std::thread offLoader([] {check(resourceLoad(2)==11,"Off load preserves original result");});
     check(WaitForSingleObject(loading,5000)==WAIT_OBJECT_0,"Off loader reached native body");
-    check(ffx::nativeResourceLoading() && resets==0,"Off tracks native resource scope without reader callbacks");
+    check(ffx::nativeResourceLoading() && resets==1 && callbacks==0,
+        "Off tracks the scope and invalidates stale resources without ordinary readers");
     SetEvent(releaseLoad);offLoader.join();
-    check(!ffx::nativeResourceLoading() && resets==0,"Off load releases its scope without stale reset");
+    check(!ffx::nativeResourceLoading() && resets==1 && callbacks==0,"Off load releases its scope after one native invalidation");
+    resets=0;
     ResetEvent(loading);ResetEvent(releaseLoad);ffx::modEnabled=true;
     std::thread first(concurrent),second(concurrent);
     SetEvent(started); first.join(); second.join();

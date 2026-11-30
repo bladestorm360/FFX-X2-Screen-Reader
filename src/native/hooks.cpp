@@ -82,8 +82,8 @@ void clearCallOverflow(uintptr_t stack,uintptr_t returnAddress,bool returning) {
     if(overflowLogs.fetch_add(1,std::memory_order_relaxed)<OverflowLogLimit)
         recordLog("native call overflow recovered owner=%lu",GetCurrentThreadId());
 }
-// These four reviewed POD/copy observers track physical allocation lifetimes,
-// including loads/frees while Off. Ordinary readers and other snapshots stop.
+// Keep physical load/free observations and already-owned releases active while
+// Off. The ordinary readers and their deferred work stay disabled.
 bool allocationLifetimeCall(unsigned rva) {return rva==0x48d230 || rva==0x2871c0 || rva==0x48d490 || rva==0x46ca90;}
 bool windowInputCall(unsigned rva) {return rva>=0xffff0000 && rva<=0xffff0003;}
 bool retainedWhileOff(unsigned rva) {return allocationLifetimeCall(rva) || resourceCall(rva) || windowInputCall(rva);}
@@ -93,7 +93,7 @@ void dispatch(Handler fn, Event& event) {
     if (!fn || !dispatchEnabled.load(std::memory_order_acquire) ||
         (nativeResourceLoading() && !resourceCall(event.rva) && !event.captureOnly)) return;
     if(!resourceCall(event.rva) && !event.captureOnly && !nativeGameThread()) return;
-    if(!resourceCall(event.rva) && !event.captureOnly && !ownerResetReady() && !serviceOwnerReset()) return;
+    if(modEnabled.load() && !resourceCall(event.rva) && !event.captureOnly && !ownerResetReady() && !serviceOwnerReset()) return;
     const DWORD started=GetTickCount();
     try { fn(event); }
     catch (...) { recordLog("reader exception rva=%x gen=%u", event.rva, generation()); }
@@ -206,7 +206,7 @@ extern "C" void __cdecl enterBridge(uintptr_t* r) {
             recordLog("native reader resource scope begin rva=%x depth=%u owner=%lu",h->rva,resourceDepth.load(),GetCurrentThreadId());
         }
         const bool readerReady=call.loading || snapshot || (!nativeResourceLoading() &&
-            (ownerResetReady() || serviceOwnerReset(h->rva==InputBoundary)));
+            (!modEnabled.load() || ownerResetReady() || serviceOwnerReset(h->rva==InputBoundary)));
         for (unsigned i=0;i<listenerCount;++i) {
             const auto listener=h->listeners[i];
             auto& event=call.events[call.count++];
@@ -286,7 +286,7 @@ extern "C" void __cdecl leaveBridge(uintptr_t* r) {
         // no old resource-dependent snapshot is revived for ordinary readers.
         if(h->rva==map_transition::Initialize && !resourceDepth) e.epoch=generation();
         // Teardown invalidates resource-dependent snapshots from older calls.
-        if (e.epoch == generation() || allocationLifetimeCall(h->rva)) {
+        if (e.epoch == generation() || allocationLifetimeCall(h->rva) || (!modEnabled.load() && windowInputCall(h->rva))) {
             dispatch(h->listeners[i].leave, e);
             if(e.overrideResult) r[7]=e.result;
         }
