@@ -1,4 +1,4 @@
-# FFX Screen Reader — 1.0.2
+# FFX Screen Reader — 1.0.3
 
 The FFX Screen Reader makes Final Fantasy X HD Remaster on Steam accessible with spoken menus, dialogue, battles, field navigation, puzzle guidance and optional assistance.
 
@@ -36,7 +36,7 @@ Four independent preparation options assist Calm Lands Chocobo training, the Rem
 
 ## Installation
 
-1. Download the standalone **InstallFFXScreenReader.exe** from [GitHub Releases](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases) when the online setup is published. Keep that file for future updates.
+1. Download [InstallFFXScreenReader.exe](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/download/v1.0.3/InstallFFXScreenReader.exe). Keep this online setup for future updates. If you use version 1.0.2 or earlier, download this new setup once.
 2. Close the game and launcher, run setup, and check the selected game folder. Use **Browse** if needed.
 3. If setup detects an old launch redirect, choose **Repair launch redirection**, review and confirm its listed changes, and save the backup.
 4. Choose **Install** to check the latest stable GitHub release. Setup downloads the payload for a fresh install or when a newer version is available. A current installation only checks release information. An internet connection is required.
@@ -68,11 +68,7 @@ The launcher now speaks arrow-selected choices in all eight native launcher lang
 
 ## Known issues and coverage
 
-Release 1.0.2 adds the Blitzball setup/possession fixes, equipment-capacity speech, separate shop extra information, L1/LB puzzle guidance in mod mode and faster shared route smoothing. These changes pass offline checks; fresh gameplay, controller and audible-response confirmation remain pending.
-
-Release 1.0.1 verifies each temple’s Baaj prerequisite flag after its destruction-sphere chest completes, and restores spoken launcher choices in all eight native languages. Besaid sphere collection is gameplay-confirmed. Remote confirmation of Baaj Ruins unlock through normal gameplay without warps, and real launcher/audio confirmation, remain pending.
-
-- The airship **Proceed?** prompt remains unresolved or deferred.
+Release 1.0.3 adds reusable online setup, changes to battle and menu speech, and updates to navigation and Cloister guidance. See the [changelog](https://github.com/bladestorm360/FFX-X2-Screen-Reader/blob/master/CHANGELOG.md) for the full list. Gameplay confirmation for the integrated release remains pending.
 - The Free Search Y coordinate remains unresolved or deferred.
 - Free Search audio restoration still needs confirmation through both menu paths.
 - Stone Gaze and related debuff speech, Cid tracking, the four new minigame assists, October 21 battle prompts and HP/MP repairs are implemented and offline verified. Fresh gameplay confirmation for these changes is pending.
@@ -125,7 +121,7 @@ See [dependency notices](https://github.com/bladestorm360/FFX-X2-Screen-Reader/b
 
 Source: [GitHub](https://github.com/bladestorm360/FFX-X2-Screen-Reader).
 
-Download the latest release: [FFX Screen Reader 1.0.2](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/latest).
+Download the [latest FFX Screen Reader release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/latest).
 
 For a problem report, include:
 

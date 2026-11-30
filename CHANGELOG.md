@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 — 2026-11-30
+
+- The new reusable Windows setup checks GitHub on Install. It downloads the verified payload and README for fresh installs and upgrades. Current installations check release information only. Your accessibility settings and mod safe list carry over.
+- **Ctrl+Shift+F12** toggles the screen reader mod during play. Turning it back on reads the current supported game state.
+- The Escape menu speaks Resume on opening, including when reopened on that row. Airship destination confirmation reads the **Proceed?** prompt and both choices.
+- Battle HP and MP speech follows what each screen draws. Sensor and Scan still speak visible enemy details. The native defeat screen announces **Game Over**.
+- Backslash or the controller route command stops an active Auto walk. A walk interrupted by battle can resume when native field control returns and the same destination is found. Supported screen-reader chords keep Auto walk active.
+- Route speech combines near-straight legs and names real bends. **F8 > Navigation > Clock directions** adds optional camera-relative clock bearings and elevation to destination announcements. The two Via Purifico passage exits have native area names.
+- Djose guidance reaches the intended recess and observes the native gap plunge after the push is released. Chocobo Catcher assistance uses the original finish sequence. Butterfly, Via Purifico and underwater announcements omit hidden counts or percentages and keep actionable cues.
 
 - Windows hotkeys recover after a skipped message callback. DirectInput punctuation shortcuts work when Windows reports a Japanese-106 keyboard.
 - Keyboard releases and controller input keep the right owner when a mod menu opens or closes. Resource tracking recovers when a crowded hook unwinds, and a failed reader reset retries when the game or worker is ready.

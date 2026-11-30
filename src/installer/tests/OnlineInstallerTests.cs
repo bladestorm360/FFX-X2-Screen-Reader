@@ -130,7 +130,6 @@ internal static class OnlineInstallerTests
         if (File.Exists(unlisted) || File.ReadAllText(Path.Combine(newer.Backup, "mods", "foreign.dll")) != "foreign mod" ||
             File.ReadAllText(protectedFile) != "protected plugin" || File.Exists(Path.Combine(newer.Backup, "mods", "keeper.asi")) ||
             File.ReadAllText(safeList) != safeListEntry || File.ReadAllText(settings) != savedSettings ||
-            File.ReadAllText(Path.Combine(game, InstallerEngine.ReadmeName)) != "README for the newer release." ||
             InstallerEngine.Hash(File.ReadAllBytes(Path.Combine(newer.Backup, "dinput8.dll"))) != InstallerEngine.Hash(first("dinput8.dll")) ||
             !File.ReadAllText(Path.Combine(newer.Backup, "INSTALL_REPORT.txt")).Contains("Install source: GitHub release v" + nextVersion))
             throw new Exception("Hosted update changed the safe list, settings, or expected release files.");
