@@ -225,6 +225,11 @@ Source: src/native/utility_*.cpp, utilities.cpp, navigation_targets.cpp,
 nav_exits.cpp; generators src/puzzles/build_utilities.py and
 src/navigation/build_targets.mjs / finish_targets.py. Generated catalogs are
 included with source; regenerating requires the preserved offline extraction.
+The puzzle completion, controls and utility generators stage candidate native
+headers under the evidence directory's generated-native folder. Use
+--output-dir to stage elsewhere. Each generator checks its complete header
+set before writing. Writing into src/native requires --overwrite-maintained.
+Compare staged output with the reviewed source before applying any changes.
 The exact-hash native profile now has 179 individually verified addresses,
 including the request initializer and utility APIs. The canonical x86 cl/link
 build stages with `src/proxy/build_dinput8.bat --no-deploy`; install only after
