@@ -119,6 +119,8 @@ int main(int argc,char** argv) {
         check(!setting(Setting::UnavailableCue) && settingInfo(Setting::UnavailableCue).initial==0,"fresh rejection cue defaults Off");
         check(setting(Setting::SphereNodeNumbers)==1 && settingInfo(Setting::SphereNodeNumbers).initial==1 &&
             static_cast<unsigned>(Setting::SphereNodeNumbers)==37,"node numbers default On with a new appended ID");
+        check(!setting(Setting::ClockDirections) && settingInfo(Setting::ClockDirections).initial==0 &&
+            static_cast<unsigned>(Setting::ClockDirections)==38,"clock directions default Off with the next appended ID");
         check(static_cast<unsigned>(Setting::AutoDetail)==2 && static_cast<unsigned>(Setting::BlitzAssist)==34 &&
             static_cast<unsigned>(Setting::AutoExtraInfo)==35 && static_cast<unsigned>(Setting::UnavailableCue)==36,
             "setting IDs match the enum after the maximum HP and MP settings were removed");
@@ -135,6 +137,7 @@ int main(int argc,char** argv) {
             check(!setting(Setting::AutoExtraInfo),"legacy INI with no extra-info key inherits Off without rewriting");
             check(!setting(Setting::UnavailableCue),"legacy INI with no rejection cue key inherits Off without rewriting");
             check(setting(Setting::SphereNodeNumbers)==1,"legacy INI with no node-numbers key inherits On without rewriting");
+            check(!setting(Setting::ClockDirections),"legacy INI with no clock-directions key inherits Off without rewriting");
             check(contents(path)==ini,"missing-key loading must preserve exact file bytes");
         }
         for(unsigned mask=0;mask<1024;++mask) {
