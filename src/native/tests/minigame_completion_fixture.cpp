@@ -28,7 +28,7 @@ std::array<unsigned,static_cast<unsigned>(Setting::Count)> revisions{};
 NativeActionQueue pending;
 std::vector<std::array<uint8_t,32>> signals;
 std::array<uint8_t,0x10000> saved{};
-unsigned room=290,nativeFailure=0,mutations=0,requestCount=0,dispatchCount=0;
+unsigned room=290,nativeFailure=0,mutations=0,requestCount=0,dispatchCount=0,refuseRequest=0;
 struct Receipt {unsigned local=0,entry=0;};
 std::array<Receipt,8> receipts{};
 std::map<unsigned,uintptr_t> functions;
@@ -46,6 +46,7 @@ int __cdecl nativeRequest(int source,int target,int resultSlot,int level,int ent
     check(resultSlot==0 && level==7 && requestCount<receipts.size(),"native request ABI and work bound");
     check(target>=0 && static_cast<unsigned>(target)<workers.size(),"native request global target bound");
     receipts[requestCount++]={read<uint16_t>(workerGetter(target)+0x2e,0xffff),static_cast<unsigned>(entry)};
+    if(requestCount==refuseRequest) return 0;
     return realQueue?reinterpret_cast<int(__cdecl*)(int,int,int,int,int)>(functions.at(0x86e920))(source,target,resultSlot,level,entry):1;
 }
 void __cdecl nativeDispatch(int target,int level) {
@@ -164,7 +165,7 @@ void load(const Case& c,bool drain=true,bool changed=false) {
     listeners.at(0x2871c0).before(allocation);listeners.at(0x2871c0).after(allocation);loadEvent.result=parent;listeners.at(0x48d230).after(loadEvent);
     if(drain) {nativeOwner=false;drainAtelResourcesForTest();nativeOwner=true;}
     initializePools(false);
-    preferences={};revisions={};focused=true;menu=battle=console=queueFull=false;mutations=requestCount=dispatchCount=0;
+    preferences={};revisions={};focused=true;menu=battle=console=queueFull=false;mutations=requestCount=dispatchCount=refuseRequest=0;
 }
 UtilityScript script(const Case& c) {UtilityScript s;check(captureUtilityScript(s),"actual captured original script");s.worker=workerGetter(c.local);s.header=read<uintptr_t>(s.worker);return s;}
 void set(const Case& c,unsigned low,int v) {
@@ -198,11 +199,17 @@ void enable(const Case& c) {setSetting(c.setting,1);}
 void success(const Case& c,unsigned course=4,int chosen=1,unsigned foreground=0xffffffffu) {
     if(foreground!=0xffffffffu) put(controller.data()+0xa,static_cast<uint16_t>(foreground));
     const auto writesBefore=mutations;emit(c,0,0,true,true,chosen);check(pending.size()==1 && mutations==writesBefore,"native observation queues without mutation");
-    releasePending();check(mutations>writesBefore && mutations-writesBefore<=8,"bounded original typed writes enter only during invocation");
+    releasePending();check(mutations>writesBefore && mutations-writesBefore<=12,"bounded original typed writes enter only during invocation");
     put(controller.data()+0xa,static_cast<uint16_t>(c.local));
     if(c.setting==Setting::ChocoboAssist) {
-        check(requestCount==(course==4?2u:1u) && receipts[0].local==109 && receipts[0].entry==2,"all courses enter original player finish");
-        if(course==4) check(receipts[1].local==108 && get(c,0x0c0000d3)==1,"Catcher enters original opponent finish with strictly negative raw-time inputs");
+        if(course!=4) check(requestCount==1 && receipts[0].local==109 && receipts[0].entry==2,"courses 1-3 enter original player finish");
+        // Catcher's W109:2 stalls on W0:104's run-on walk; its finish state is
+        // written instead, its edge retired, the trainer's lap ended with W20:10
+        // (W72's results wait for it), and W108:2 ends the race.
+        else check(requestCount==3 && receipts[0].local==109 && receipts[0].entry==4 && receipts[1].local==20 &&
+            receipts[1].entry==10 && receipts[2].local==108 && receipts[2].entry==2 && get(c,0x0c0000d3)==1 && get(c,0x0c0000c4)==1 && (get(c,0x0d0000c9)&6)==2 &&
+            get(c,0x0c0000b9)==0 && get(c,0x0c0000ba)==0 && get(c,0x0c0000bb)==0,
+            "Catcher leaves player-finish state, retires W109's edge, ends the trainer's lap and enters original opponent finish with strictly negative raw-time inputs");
         check(get(c,0x0c0000b0)==0 && get(c,0x0c0000b1)==0 && get(c,0x0c0000b2)==0,"actual timer result operands");
     } else if(c.setting==Setting::RemiemAssist) {
         const auto flags=get(c,0x01000a9b);unsigned expected=5;
@@ -284,6 +291,24 @@ int main() {try {
         load(test,true,true);setup(test);enable(test);emit(test);releasePending();check(!mutations,"changed code rejects old completion facts");
         load(test);setup(test);enable(test);emit(test);++epoch;releasePending();check(!mutations,"generation change retires queued work");
         if(test.setting==Setting::ChocoboAssist) for(unsigned course=1;course<=4;++course) {load(test);setup(test,course);enable(test);success(test,course);}
+        if(test.setting==Setting::ChocoboAssist) for(bool sameAttempt:{true,false}) {
+            load(test);setup(test);enable(test);refuseRequest=2;
+            emit(test);releasePending();
+            const auto writes=mutations;
+            check(writes && requestCount==2 && dispatchCount==1,"Catcher retains only the refused suffix of a partially accepted finish");
+            check(pending.empty(),"a refusal does not loop through the same deferred-action drain");
+            put(controller.data()+0xa,uint16_t{0xffff});
+            if(!sameAttempt) ++epoch;
+            Event input;input.epoch=epoch;listeners.at(0x225930).after(input);releasePending();
+            check(mutations==writes,"native return never reapplies the original finish writes");
+            if(sameAttempt) {
+                check(requestCount==4 && dispatchCount==3 && receipts[2].local==20 && receipts[3].local==108,
+                    "native input return dispatches only the missing trainer and opponent finish entries");
+            }else check(requestCount==2 && dispatchCount==1,"a new generation retires the partial finish");
+            const auto done=requestCount;
+            listeners.at(0x225930).after(input);releasePending();
+            check(requestCount==done,"a partial finish gets only one qualified continuation");
+        }
         if(test.setting==Setting::RemiemAssist) for(unsigned mask=0;mask<64;++mask) {
             load(test);setup(test);set(test,0x01000a9b,static_cast<int>(mask*2));mutations=0;enable(test);success(test);
             check(get(test,0x01000a9b)==static_cast<int>(mask*2),"assist never grants native first-win/prize flags");

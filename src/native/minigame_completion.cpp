@@ -15,13 +15,13 @@ namespace ffx {
 namespace {
 struct Rule {
     Setting setting; const char* name; unsigned hash,length,workers;
-    unsigned local,entry,pc,index,low,initial1,initial2,targetPc=0,secondPc=0;
+    unsigned local,entry,pc,index,low,initial1,initial2,targetPc=0,secondPc=0,thirdPc=0,fourthPc=0;
 };
 // Source locators/typed declarations, not executable game bytes. The companion
 // offline check matches every row against the retained original ATEL variants.
 constexpr Rule rules[]={
-    {Setting::ChocoboAssist,"nagi0000",0x6722a493,225132,150,82,7,164090,104,0x0c0000b0,163914,0,215637,215288},
-    {Setting::ChocoboAssist,"nagi0000",0x42b3fc26,225368,150,82,7,164366,104,0x0c0000b0,164190,0,215873,215524},
+    {Setting::ChocoboAssist,"nagi0000",0x6722a493,225132,150,82,7,164090,104,0x0c0000b0,163914,0,215637,215288,216847,46368},
+    {Setting::ChocoboAssist,"nagi0000",0x42b3fc26,225368,150,82,7,164366,104,0x0c0000b0,164190,0,215873,215524,217083,46368},
     {Setting::RemiemAssist,"lmyt0000",0xef16e26d,37071,105,35,7,23068,17,0x56000000,22898,0,36147,0},
     {Setting::ButterflyAssist,"mcfr0100",0x908ca3c3,78486,55,37,8,31126,50,0x56000000,30841,30956,30448,0},
     {Setting::ButterflyAssist,"mcfr0200",0xc248925f,14255,40,26,8,12339,35,0x56000000,12054,12169,11661,0},
@@ -37,14 +37,16 @@ struct Attempt {
 };
 std::array<Attempt,4> attempts{};
 struct Write {unsigned low=0,index=0;int value=0;};
-struct Request {unsigned local=0,entry=0,global=0;uintptr_t worker=0;};
+struct Request {unsigned local=0,entry=0,global=0,pc=0;uintptr_t worker=0;};
 // Four fixed owner-local slots. No worker receives game pointers; prepare
 // revalidates all identities, and invoke immediately runs on the PInput owner.
 struct Job {
     bool used=false;unsigned ticket=0,context=0,revision=0,attempt=0;
     const Rule* rule=nullptr;uintptr_t controller=0,chunk=0,worker=0,signal=0;
     unsigned epoch=0,allocation=0,writes=0,requests=0,source=0;
-    std::array<Write,8> values{};std::array<Request,2> calls{};
+    unsigned nextRequest=0;
+    bool waitingForInput=false,retrying=false;
+    std::array<Write,12> values{};std::array<Request,3> calls{};
 };
 std::array<Job,4> jobs{};
 unsigned ticketSerial=0,contextSerial=1;
@@ -96,15 +98,19 @@ bool add(Job& j,const UtilityScript& s,unsigned low,int value) {
     unsigned index=0;if(!binding(s,low,index)) return false;
     j.values[j.writes++]={low,index,value};return true;
 }
-bool request(Job& j,const UtilityScript& s,unsigned local,unsigned entry,unsigned expectedPc) {
-    if(j.requests==j.calls.size()) return false;
+bool checkedRequest(const UtilityScript& s,unsigned local,unsigned entry,unsigned expectedPc,Request& request) {
     uintptr_t w=0;NativeWorkerIdentity id;AtelSpan span;
     if(!captureUtilityWorker(s,local,w) || !nativeWorkerIdentity(s.controller,s.chunk,local,id) ||
         !nativeAtelSpan(s.chunk,span) || !(read<uint16_t>(w+0x34)&2) || !read<uintptr_t>(w+0x88)) return false;
     const auto header=read<uintptr_t>(w);const auto entries=read<unsigned>(header+0x20);
     if(entry>=read<uint16_t>(header+8) || entries>span.size || (entry+1ull)*4>span.size-entries ||
         expectedPc>=s.length || read<unsigned>(s.chunk+entries+entry*4)!=expectedPc) return false;
-    j.calls[j.requests++]={local,entry,id.global,w};return true;
+    request={local,entry,id.global,expectedPc,w};return true;
+}
+bool request(Job& j,const UtilityScript& s,unsigned local,unsigned entry,unsigned expectedPc) {
+    if(j.requests==j.calls.size() || !checkedRequest(s,local,entry,expectedPc,j.calls[j.requests])) return false;
+    ++j.requests;
+    return true;
 }
 bool value(const UtilityScript& s,unsigned low,int& v) {return captureUtilityValue(s,low,1,0,v);}
 bool plan(Job& j,UtilityScript& s) {
@@ -121,7 +127,19 @@ bool plan(Job& j,UtilityScript& s) {
         // One balloon makes Catcher's raw time strictly negative. Exact zero
         // alone would display0:00 without setting the native perfect-time bit.
         if(!add(j,s,0x0c0000d3,course==4?1:0)) return false;
-        return request(j,s,109,2,j.rule->targetPc) && (course!=4 || request(j,s,108,2,j.rule->secondPc));
+        if(course!=4) return request(j,s,109,2,j.rule->targetPc);
+        // Catcher's W109:2 waits on W0:104, a scripted run-on from the far
+        // finish edge that never arrives from mid-course, so it never sets the
+        // player-finished bit and the clock runs out. Leave the state W109:2
+        // would leave (time copy0, finish line1, c9 bit2), retire W109's edge
+        // with W109:4, and let W108:2 run the native second-finisher ending.
+        // W72's results then wait for the trainer's W20:20 lap, which only
+        // advances on the player's checkpoints; W20:10 ends it, as W109:2
+        // does for courses1..3.
+        for(unsigned low:{0x0c0000b9u,0x0c0000bau,0x0c0000bbu}) if(!add(j,s,low,0)) return false;
+        return add(j,s,0x0c0000c4,1) && add(j,s,0x0d0000c9,flags|2) &&
+            request(j,s,109,4,j.rule->thirdPc) && request(j,s,20,10,j.rule->fourthPc) &&
+            request(j,s,108,2,j.rule->secondPc);
     }
     if(kind==Setting::RemiemAssist) {
         // The running timer can only follow W70's real race start. W102:2 is
@@ -162,6 +180,23 @@ bool prepare(Job& j) {
     auto& a=attempts[slot(j.rule->setting)];
     if(a.serial!=j.attempt || a.pending!=j.ticket || a.handled) return false;
     UtilityScript s;unsigned entry=0,pc=0;
+    if(j.retrying) {
+        // The native input boundary may have no current interpreter. Reuse the
+        // previously qualified script member only while the same finish is live.
+        if(!captureUtilityScriptAt(s,j.source) || !matches(s,*j.rule) || s.chunk!=j.chunk ||
+            s.controller!=j.controller || s.allocationSerial!=j.allocation ||
+            !owner(s,j.worker,j.rule->local) || read<uintptr_t>(j.worker+0x90)!=j.signal ||
+            !signal(j.worker,entry,pc,s) || entry!=j.rule->entry) return false;
+        int course=0,flags=0,line=0,running=0;
+        if(!value(s,0x0c0000bc,course) || course!=4 || !value(s,0x0d0000c9,flags) || (flags&6)!=2 ||
+            !value(s,0x0c0000c4,line) || line!=1 || !value(s,0x0c0000e1,running) || running!=1) return false;
+        for(unsigned i=j.nextRequest;i<j.requests;++i) {
+            const auto& expected=j.calls[i];Request current;
+            if(!checkedRequest(s,expected.local,expected.entry,expected.pc,current) ||
+                current.worker!=expected.worker || current.global!=expected.global) return false;
+        }
+        return true;
+    }
     if(!identity(s,*j.rule,j.worker) || s.chunk!=j.chunk || s.controller!=j.controller || s.allocationSerial!=j.allocation ||
         !owner(s,j.worker,j.rule->local) || read<uintptr_t>(j.worker+0x90)!=j.signal ||
         !signal(j.worker,entry,pc,s) || entry!=j.rule->entry) return false;
@@ -176,17 +211,53 @@ void invoke(Job& j) {
     using Setter=void(__cdecl*)(uintptr_t,int,int,int,int);
     using Req=int(__cdecl*)(int,int,int,int,int);
     using Dispatch=void(__cdecl*)(int,int);
-    // A partially refused native dispatch must never replay the earlier writes
-    // or finish requests. A fresh native attempt is needed after such a refusal.
-    attempts[slot(j.rule->setting)].handled=true;
-    const auto set=reinterpret_cast<Setter>(address(0x4713a0));
-    for(unsigned i=0;i<j.writes;++i) set(j.worker,j.values[i].index,0,j.values[i].value,0);
-    for(unsigned i=0;i<j.requests;++i) {
-        const auto& r=j.calls[i];
+    if(!j.retrying) {
+        const auto set=reinterpret_cast<Setter>(address(0x4713a0));
+        for(unsigned i=0;i<j.writes;++i) set(j.worker,j.values[i].index,0,j.values[i].value,0);
+    }
+    while(j.nextRequest<j.requests) {
+        const auto& r=j.calls[j.nextRequest];
         if(reinterpret_cast<Req>(address(0x46e920))(j.source,r.global,0,7,r.entry)!=1) {
-            recordLog("minigame completion: native request refused kind=%u worker=%u entry=%u",slot(j.rule->setting),r.local,r.entry);return;
+            recordLog("minigame completion: native request refused kind=%u worker=%u entry=%u",slot(j.rule->setting),r.local,r.entry);
+            // Only Catcher has a multi-request finish. Continue the unaccepted
+            // suffix once at a native input return, with no repeat of prior effects.
+            j.waitingForInput=j.requests==3 && !j.retrying;
+            break;
         }
+        ++j.nextRequest;
         reinterpret_cast<Dispatch>(address(0x465390))(r.global,read<uintptr_t>(r.worker+0x90)?-1:10);
+    }
+    if(!j.waitingForInput) {
+        auto& a=attempts[slot(j.rule->setting)];
+        if(a.pending==j.ticket) a.handled=true;
+    }
+}
+void retireJob(Job& j) {
+    auto& a=attempts[slot(j.rule->setting)];
+    if(a.pending==j.ticket) {
+        if(j.retrying) a.handled=true; // Writes already landed on this attempt.
+        a.pending=0;
+    }
+    j.used=false;
+}
+bool submitJob(unsigned index) {
+    auto& j=jobs[index];
+    const auto ticket=j.ticket;
+    NativeAction action;action.epoch=j.epoch;
+    action.prepare=[index,ticket] {return jobs[index].ticket==ticket && prepare(jobs[index]);};
+    action.invoke=[index,ticket] {if(jobs[index].ticket==ticket) invoke(jobs[index]);};
+    action.retire=[index,ticket] {
+        auto& job=jobs[index];
+        if(job.used && job.ticket==ticket && !job.waitingForInput) retireJob(job);
+    };
+    return deferNativeAction(action);
+}
+void resumeFinish(Event&) {
+    for(unsigned i=0;i<jobs.size();++i) {
+        auto& j=jobs[i];
+        if(!j.used || !j.waitingForInput) continue;
+        j.waitingForInput=false;j.retrying=true;
+        if(!submitJob(i)) retireJob(j);
     }
 }
 void queue(const Rule& rule,UtilityScript& s) {
@@ -199,16 +270,7 @@ void queue(const Rule& rule,UtilityScript& s) {
     j.context=contextSerial;j.rule=&rule;j.revision=settingRevision(rule.setting);j.attempt=a.serial;
     j.controller=s.controller;j.chunk=s.chunk;j.worker=s.worker;j.signal=read<uintptr_t>(s.worker+0x90);
     j.epoch=generation();j.allocation=s.allocationSerial;a.pending=j.ticket;
-    const auto ticket=j.ticket;
-    NativeAction action;action.epoch=j.epoch;
-    action.prepare=[index,ticket] {return jobs[index].ticket==ticket && prepare(jobs[index]);};
-    action.invoke=[index,ticket] {if(jobs[index].ticket==ticket) invoke(jobs[index]);};
-    action.retire=[index,ticket] {
-        auto& job=jobs[index];if(job.ticket!=ticket || !job.used) return;
-        auto& attempt=attempts[slot(job.rule->setting)];if(attempt.pending==ticket) attempt.pending=0;
-        job.used=false;
-    };
-    if(!deferNativeAction(action)) {a.pending=0;j.used=false;}
+    if(!submitJob(index)) retireJob(j);
 }
 void cancelContext(Event&) {cancelMinigameCompletion();}
 void entered(Event& e) {e.before[24]=interpreter;e.before[25]=interpreterEpoch;interpreter=e.args[0];interpreterEpoch=generation();}
@@ -262,10 +324,15 @@ bool minigameAssistAvailable(Setting id) {
     for(const auto& r:rules) if(id==r.setting && s.name==r.name && s.length==r.length && s.workers==r.workers) return true;
     return false;
 }
-void cancelMinigameCompletion() {++contextSerial;for(auto& a:attempts) a.pending=0;}
+void cancelMinigameCompletion() {
+    ++contextSerial;
+    for(auto& j:jobs) if(j.used && j.waitingForInput) {j.retrying=true;retireJob(j);}
+    for(auto& a:attempts) a.pending=0;
+}
 void resetMinigameCompletion() {cancelMinigameCompletion();attempts={};interpreter=0;interpreterEpoch=0;}
 void installMinigameCompletion() {
     hook(0x464180,entered,left);hook(0x4713a0,nullptr,changed);
+    hook(0x225930,nullptr,resumeFinish); // Native input return; only pending Catcher finishes can run.
     hook(0x4aa0b0,cancelContext,nullptr); // Existing native window-open producer.
     hook(0x4a0d70,cancelContext,nullptr); // Existing battle-entry producer.
 }
