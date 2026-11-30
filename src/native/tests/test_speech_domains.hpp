@@ -16,7 +16,7 @@ inline std::map<unsigned,Registration> registrations;
 inline std::map<unsigned,DomainMaintenance> maintenance;
 inline std::map<unsigned,std::pair<DomainProtection,DomainMaintenance>> protection;
 inline std::deque<Pending> pending;
-inline unsigned cancellation=0;
+inline unsigned cancellation=0,refusedDomain=0;
 inline bool modal=false;
 }
 void registerDomainProtection(unsigned id,DomainProtection fn,DomainMaintenance reset) {fixture::protection[id]={fn,reset};}
@@ -30,7 +30,7 @@ void registerDomain(unsigned id,DomainHandler handler,DomainReset reset) {
     fixture::registrations[id]={handler,reset};
 }
 bool captureDomain(unsigned id,const void* data,unsigned bytes,const wchar_t* text,unsigned length,unsigned) {
-    if(bytes%sizeof(wchar_t)) return false;
+    if(bytes%sizeof(wchar_t) || (fixture::refusedDomain && id==fixture::refusedDomain)) return false;
     Header header{};
     header.generation=generation();header.cancellation=fixture::cancellation;
     header.context=(setting(Setting::Speech)?SpeechEnabled:0u)|(fixture::modal?ModalOpen:0u);

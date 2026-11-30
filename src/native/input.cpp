@@ -17,6 +17,7 @@
 #include "pedestal.hpp"
 #include "lightning.hpp"
 #include "esc_details.hpp"
+#include "esc_opening_input.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "mod_state.hpp"
 #include <atomic>
@@ -55,6 +56,7 @@ void received(Event& e) {
     if(!down && !up) return;
     const unsigned vk = static_cast<unsigned>(message.wParam);
     if(vk>=swallowedMessages.size()) return;
+    if(up && vk==VK_ESCAPE) escOpeningInput.released();
     if(!modEnabled.load() || !gameFocused() || utilityConsoleActive()) {
         // Opening the console changes focus before F1 is necessarily released.
         // Retain each captured key's owner through repeat/release; do not queue
@@ -153,6 +155,7 @@ void hotkeyChordWhen(unsigned vk,bool shift,void(*handler)(bool),bool(*available
 void directKeyboard(bool active) {
     keyboard.store(active,std::memory_order_release);
     inputRevision.fetch_add(1,std::memory_order_acq_rel);
+    escOpeningInput.released();
 }
 void queueKey(unsigned vk, bool shift) {
     consumeKey(vk,shift);
@@ -174,9 +177,10 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     }
     const bool activity=minigameCapturesKey(vk);
     const bool captured=activity || capturesKey(vk,shift,control);
+    const bool openingPress=vk==VK_ESCAPE && escOpeningInput.pressed() && !captured && escMenuActive();
     // Unbound function keys belong to the game/screen reader, including NVDA
     // history on F12. Do not cancel the addon speech they can initiate.
-    if(captured || vk<VK_F1 || vk>VK_F24) interruptSpeechForInput();
+    if(!openingPress && (captured || vk<VK_F1 || vk>VK_F24)) interruptSpeechForInput();
     if(!captured) return false;
     const bool menu=modMenuActive();
     const auto registeredChord=chord(vk,shift);
@@ -217,6 +221,7 @@ void installInput() {
 }
 void resetModInput() {
     inputRevision.fetch_add(1);
+    escOpeningInput.released();
     Key ignored;for(unsigned i=0;i<64 && queue.tryPop(ignored);++i) {}
 }
 }

@@ -11,6 +11,7 @@
 #include "auto_walk.hpp"
 #include "mod_state.hpp"
 #include "resource_reset.hpp"
+#include "esc_opening_input.hpp"
 
 namespace ffx {
 namespace {
@@ -21,7 +22,7 @@ std::array<KeyOwner,256> owners{};
 bool seedState=false,seedData=false;
 uintptr_t activeKeyboard=0;
 bool japaneseScanCodes=false;
-void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);autoWalkReaderModifier(false);}
+void clearKeyboardHistory() {held.fill(0);owners.fill(KeyOwner::Game);autoWalkReaderModifier(false);escOpeningInput.released();}
 bool readerModifierHeld(const std::array<uint8_t,256>& keys) {
     return ((keys[DIK_INSERT] | keys[DIK_NUMPAD0] | keys[DIK_CAPITAL]) & 0x80)!=0;
 }
@@ -56,6 +57,7 @@ void deviceState(Event& e) {
     if(FAILED(static_cast<HRESULT>(e.result))) {clearKeyboardHistory();return;}
     std::array<uint8_t, 256> keys{};
     if (!copy(e.args[2], keys.data(), keys.size())) return;
+    if(!(keys[DIK_ESCAPE]&0x80)) escOpeningInput.released();
     const bool shift = (keys[DIK_LSHIFT] | keys[DIK_RSHIFT]) & 0x80;
     const bool control = (keys[DIK_LCONTROL] | keys[DIK_RCONTROL]) & 0x80;
     const bool systemModifier=(keys[DIK_LMENU] | keys[DIK_RMENU] | keys[DIK_LWIN] | keys[DIK_RWIN]) & 0x80;
@@ -96,6 +98,7 @@ void deviceData(Event& e) {
         const unsigned scan = read<unsigned>(entry), data = read<unsigned>(entry + 4);
         if (scan >= held.size()) continue;
         const bool down = (data & 0x80) != 0, wasDown = (nextHeld[scan] & 0x80) != 0;
+        if(!peek && !down && scan==DIK_ESCAPE) escOpeningInput.released();
         nextHeld[scan] = down ? 0x80 : 0;
         const bool shift=((nextHeld[DIK_LSHIFT] | nextHeld[DIK_RSHIFT]) & 0x80) != 0;
         const bool control=((nextHeld[DIK_LCONTROL] | nextHeld[DIK_RCONTROL]) & 0x80) != 0;

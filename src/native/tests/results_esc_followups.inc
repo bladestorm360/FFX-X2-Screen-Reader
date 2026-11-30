@@ -8,10 +8,40 @@ void escFocusFixtures() {
     stub(0x5af0,bindingLabel);
     const int automatic=setting(Setting::AutoDetail);exactEscLabels=true;setSetting(Setting::AutoDetail,0);
     set<uintptr_t>(0x1efb504,address(config));
-    set<uintptr_t>(0x8cc868,address(config)+0x1000);set<uint8_t>(config+0x1070,1);
+    set<uintptr_t>(0x8cc868,address(config)+0x1000);
+    set<uintptr_t>(config+0x106c,address(config)+0x2000);set<uint8_t>(config+0x1070,1);
     set<unsigned>(entry,0x218);set<int16_t>(entry+4,1);set<int16_t>(entry+6,0);
     event(0x28e6e0,address(entry));expect(L"Resume","Escape highlights speak the actual option name");
     keys['I'](false);expect(L"Resume game","Escape manual detail is the displayed help");
+    {
+        auto visible=[&](bool on,bool accepted=true,bool drain=true) {
+            Event changed;changed.ecx=address(config)+0x1000;changed.epoch=generation();changed.args[0]=on;
+            for(auto handler:listeners[0x628ef0]) if(handler.enter) handler.enter(changed);
+            if(accepted) set<uint8_t>(config+0x1070,on);
+            for(auto handler:listeners[0x628ef0]) if(handler.leave) handler.leave(changed);
+            if(drain) drainSpeechDomainsForTest();
+        };
+        visible(false);
+        auto at=said.size();visible(true,false);
+        check(said.size()==at,"a visibility request that never commits cannot speak Resume");
+        visible(true);
+        check(said.size()==at+1 && said.back().first==L"Resume","confirmed reopening speaks Resume even without a focus change");
+        event(0x28e6e0,address(entry));
+        check(said.size()==at+1,"the native focus callback cannot repeat the successfully queued opening");
+        event(0x28e6e0,address(entry));
+        check(said.size()==at+2,"a later native focus event still speaks");
+        visible(false);at=said.size();
+        speechq::fixture::refusedDomain=speechq::EscMenuDomain;
+        visible(true);speechq::fixture::refusedDomain=0;
+        check(said.size()==at,"reopening cannot speak when its first capture is refused");
+        event(0x28e6e0,address(entry));
+        check(said.size()==at+1 && said.back().first==L"Resume","native focus can recover from a refused opening capture");
+        visible(false);at=said.size();visible(true,true,false);visible(false);
+        check(said.size()==at,"closing retires a queued opening before it can speak");
+        set<uintptr_t>(config+0x106c,address(config)+0x2100);at=said.size();visible(true);
+        check(said.size()==at,"another movie on the same menu address cannot replay old focus");
+        event(0x28e6e0,address(entry));expect(L"Resume","replacement movie reads its fresh native focus");
+    }
     set<uint8_t>(0x1685f70,1); // Underlying Sphere Grid description must not win.
     set<unsigned>(entry,0x222);set<int16_t>(entry+4,11);set<int16_t>(entry+6,0);
     event(0x28e6e0,address(entry));expect(L"Audio","System submenu speaks its label");

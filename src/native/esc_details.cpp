@@ -2,6 +2,7 @@
 #include "settings.hpp"
 #include "game_bindings.hpp"
 #include "esc_capture.hpp"
+#include "esc_opening_input.hpp"
 #include <cstring>
 
 namespace ffx {
@@ -11,6 +12,24 @@ thread_local int page=-1,row=-1;
 bool bindingHelp=false;
 uintptr_t popupOwner=0;unsigned popupEpoch=0;bool popupYes=false;
 ReadyBytes<512> popupText,popupYesText,popupNoText;
+struct ResumeFocus {
+    uintptr_t menu=0,movie=0;
+    unsigned epoch=0;
+    int page=-1,row=-1;
+};
+ResumeFocus resumeFocus;
+bool replayedResume=false;
+constexpr unsigned ResumeLabel=0x217,ResumeHelp=0x218;
+void retireResume() {
+    replayedResume=false;
+    retireEscResumeOpening();
+}
+bool queueResume(EscCaptureKind kind) {
+    EscPacket packet;prepareEscPacket(packet,kind);
+    copyEscLocalized(ResumeLabel,packet.text[0]);copyEscLocalized(ResumeHelp,packet.text[2]);
+    packet.detail=beginSelectionDetail();packet.automatic=setting(Setting::AutoDetail)!=0;
+    return commitEscPacket(packet);
+}
 void endPopup() {if(popupOwner) {popupOwner=0;resetEscCapture();(void)beginSelectionDetail();}}
 
 void popupFocus(bool opening) {
@@ -69,10 +88,49 @@ void quitSound(Event& e) {
     if(!std::memcmp(sound,"change",7)) {popupYes=!popupYes;popupFocus(false);}
     else if(!std::memcmp(sound,"click",6) || !std::memcmp(sound,"cancel",7)) endPopup();
 }
-void escVisibility(Event& e) {
+void escVisibilityBefore(Event& e) {
     // +70 is unchanged in both pinned layouts. This covers Esc closure even
     // when no popup-confirmed callback is delivered.
     if(e.ecx==popupOwner && !e.args[0]) endPopup();
+    const auto menu=read<uintptr_t>(address(0x8cc868));
+    if(!menu || e.ecx!=menu) return;
+    const bool showing=static_cast<uint8_t>(e.args[0])!=0;
+    if(showing!=(read<uint8_t>(menu+0x70)!=0)) e.before[0]=showing?1:2;
+}
+void escVisibilityAfter(Event& e) {
+    if(!e.before[0] || e.epoch!=generation() || e.ecx!=read<uintptr_t>(address(0x8cc868))) return;
+    // The original setter must have committed the requested visibility.
+    const bool showing=e.before[0]==1;
+    if(showing!=(read<uint8_t>(e.ecx+0x70)!=0)) return;
+    retireResume();
+    if(!showing) {escOpeningInput.closed();return;}
+    // Qualify an already-held physical key once, at the native open event.
+    // Input adapters retire the claim on release. New Escape presses still
+    // interrupt normally and pass through to the game.
+    escOpeningInput.opened(gameFocused() && (GetAsyncKeyState(VK_ESCAPE)&0x8000)!=0);
+    if(resumeFocus.menu==e.ecx && resumeFocus.epoch==e.epoch && resumeFocus.movie &&
+        resumeFocus.movie==read<uintptr_t>(e.ecx+0x6c) && !bindingHelp && !popupOwner)
+        replayedResume=queueResume(EscCaptureKind::ResumeOpening);
+}
+bool observeResumeFocus(uintptr_t entry) {
+    if(bindingHelp || read<unsigned>(entry)!=ResumeHelp) {
+        if(resumeFocus.menu) {resumeFocus={};retireResume();}
+        return false;
+    }
+    const auto menu=read<uintptr_t>(address(0x8cc868));
+    if(!menu || !read<uint8_t>(menu+0x70)) return false;
+    const auto movie=read<uintptr_t>(menu+0x6c);
+    const auto epoch=generation();
+    const int focusPage=read<int16_t>(entry+4,-1),focusRow=read<int16_t>(entry+6,-1);
+    if(!movie) {
+        resumeFocus={};retireResume();return false;
+    }
+    const bool duplicate=replayedResume && menu==resumeFocus.menu && movie==resumeFocus.movie &&
+        epoch==resumeFocus.epoch && focusPage==resumeFocus.page && focusRow==resumeFocus.row;
+    if(duplicate) replayedResume=false;
+    else if(replayedResume) retireResume();
+    resumeFocus={menu,movie,epoch,focusPage,focusRow};
+    return duplicate;
 }
 void focusBefore(Event&) { focusing=true; page=row=-1; bindingHelp=false; }
 void specialControls(uintptr_t entry,EscPacket& packet) {
@@ -109,6 +167,7 @@ void focusValue(Event& e) {
 void focusAfter(Event&) {
     focusing=false;
     if(row<0) return;
+    if(resumeFocus.menu && (page!=resumeFocus.page || row!=resumeFocus.row)) {resumeFocus={};retireResume();}
     // Native68E730 sends page12 through702650's Special Features table.
     // It is not a controller binding page; its queued help callback owns focus.
     // Extracted EscPage.as identifies1120=Keyboard and1121=Controller.
@@ -150,6 +209,7 @@ void bindingAfter(Event& e) {
 }
 }
 bool announceEscSetting(uintptr_t entry) {
+    if(observeResumeFocus(entry)) return true;
     if(bindingHelp) {
         bindingHelp=false;
         EscPacket packet;prepareEscPacket(packet,EscCaptureKind::DetailOnly);
@@ -183,7 +243,8 @@ bool announceEscSetting(uintptr_t entry) {
         // identifies the semantic option even when context hides other rows.
         const auto help=read<unsigned>(entry);unsigned label=0;
         switch(help) {
-        case 0x218:label=0x217;break;case 0x21a:label=0x219;break;
+        case ResumeHelp:queueResume(EscCaptureKind::LabelFocus);return true;
+        case 0x21a:label=0x219;break;
         case 0x21c:label=0x21b;break;case 0x21e:label=0x21d;break;case 0x220:label=0x21f;break;
         case 0x222:label=0x221;break;case 0x224:label=0x223;break;case 0x226:label=0x225;break;
         case 0x26f:label=0x26e;break;case 0x271:label=0x270;break;
@@ -214,12 +275,15 @@ void installEscDetails() {
     installEscCapture();
     hook(0x28df70,parameterBefore,parameterAfter);
     hook(0x28fca0,nullptr,quitOpened);
-    hook(0x28fb60,quitSound,nullptr);hook(0x628ef0,escVisibility,nullptr);
+    hook(0x28fb60,quitSound,nullptr);hook(0x628ef0,escVisibilityBefore,escVisibilityAfter);
     hook(0x28e730,focusBefore,focusAfter);hook(0x628b20,nullptr,focusValue);
     hook(0x301760,bindingBefore,bindingAfter);hook(0x301f40,bindingBefore,bindingAfter);
     hook(0x2e88b0,featureBefore,featureAfter);
 }
-void resetEscDetails() { focusing=false;page=row=-1;bindingHelp=false;popupOwner=0;popupEpoch=0;popupYes=false;popupText={};popupYesText={};popupNoText={};resetEscCapture(); }
+void resetEscDetails() {
+    focusing=false;page=row=-1;bindingHelp=false;popupOwner=0;popupEpoch=0;popupYes=false;popupText={};popupYesText={};popupNoText={};
+    resumeFocus={};escOpeningInput.released();retireResume();resetEscCapture();
+}
 int escVideoFieldIndex(unsigned field) {
     if(page!=111) return -1;
     for(unsigned i=0;i<_countof(escVideoFields);++i) if(escVideoFields[i]==field) return static_cast<int>(i);

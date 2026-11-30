@@ -1,5 +1,6 @@
 #include <atomic>
 #include "../input_device.hpp"
+#include "../esc_opening_input.hpp"
 #include "../events.hpp"
 #include "../mod_state.hpp"
 #include "../controller.hpp"
@@ -416,6 +417,22 @@ int main() {
     consumeKey('I',false);testEsc=false;drain();check(pressed==beforeEsc+3,"closed Escape retires its pending help key");
     consumeKey('I',false);testEsc=true;fire(0x225930,{});
     check(pressed==beforeEsc+3,"opening Escape does not replay an underlying field command");testEsc=false;
+    keys.fill(0);fire(0xfffe0001,state);
+    auto escInterrupts=speechInputs;
+    keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts+1,"Escape before the menu opens keeps normal input and speech cancellation");
+    testEsc=true;escOpeningInput.opened(true);
+    check(!escOpeningInput.pending,"an opening cannot claim an already handled physical Escape");
+    keys.fill(0);fire(0xfffe0001,state);
+    escOpeningInput.opened(true);escInterrupts=speechInputs;
+    keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts,"late opening Escape passes through and preserves Resume speech");
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts+1,"a distinct Escape in the open menu still interrupts to close it");
+    keys.fill(0);fire(0xfffe0001,state);
+    escOpeningInput.opened(true);fire(0xfffe0001,state);
+    check(!escOpeningInput.pending,"an observed physical release retires even an unconsumed opening press");
+    testEsc=false;
     check(consumeKey('I',false),"native Help captures manual help");fire(0x225930,{});
     check(pressed==beforeEsc+4,"native Help also dispatches I without field-input events");
     // Original 76F580 always calls 776220 after reading menu input. Help can

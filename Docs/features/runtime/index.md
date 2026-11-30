@@ -74,6 +74,14 @@ timing requires user-side confirmation.
 
 ## Native text and localization
 
+The Escape menu can open before DirectInput reports the opening Escape press.
+The native visibility setter confirms the opening and qualifies that physical
+press once. A key release or native close retires that qualification. A new
+Escape press closes the menu with normal speech interruption. When the same
+menu and movie reopen on Resume, the existing localized row and help can be
+queued without waiting for another focus event. The normal focus callback
+remains available if the opening speech queue refuses that request.
+
 The shared memory reader checks every region spanned by a bounded copy before
 accessing bytes. Guarded and uncommitted pages fail with the destination
 untouched. Checks use Windows page metadata and leave protections alone.

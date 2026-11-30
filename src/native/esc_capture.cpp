@@ -4,6 +4,7 @@
 namespace ffx {
 namespace {
 std::atomic<unsigned> serial{1};
+std::atomic<unsigned> openingRevision{1};
 std::wstring localized(const ReadyBytes<512>& text) {return clean(decodeReadyAscii(text));}
 std::wstring specialActivation(const EscPacket& p) {
     auto text=decodeReadyAscii(p.text[1]);
@@ -30,7 +31,11 @@ std::wstring binding(const EscBindingText& p,bool pad,bool single=false) {
 void process(const speechq::Header& header,const std::wstring& owned) {
     if(owned.size()*sizeof(wchar_t)<sizeof(EscPacket)) return;
     EscPacket p;std::memcpy(&p,owned.data(),sizeof(p));
-    if(p.epoch!=generation() || p.serial!=serial.load()) return;
+    const auto current=[&] {
+        return p.epoch==generation() && p.serial==serial.load() &&
+            (p.kind!=EscCaptureKind::ResumeOpening || p.index==openingRevision.load());
+    };
+    if(!current()) return;
     std::wstring line,detail;const char* producer="esc-setting-focus";bool interrupt=true;
     switch(p.kind) {
     case EscCaptureKind::Popup:
@@ -46,7 +51,8 @@ void process(const speechq::Header& header,const std::wstring& owned) {
         std::vector<std::wstring> changes;for(unsigned i=0;i<p.count;++i) changes.push_back(binding(p.bindings[i],p.pad));
         line=join(changes);producer="esc-bindings-change";break; }
     case EscCaptureKind::DetailOnly:detail=localized(p.text[2]);break;
-    case EscCaptureKind::LabelFocus:line=localized(p.text[0]);detail=localized(p.text[2]);break;
+    case EscCaptureKind::LabelFocus:
+    case EscCaptureKind::ResumeOpening:line=localized(p.text[0]);detail=localized(p.text[2]);break;
     case EscCaptureKind::SpecialFocus: {
         line=localized(p.text[0]);const auto activation=specialActivation(p);
         if(!activation.empty()) {if(!line.empty()) line+=L". ";line+=activation;}
@@ -63,12 +69,15 @@ void process(const speechq::Header& header,const std::wstring& owned) {
         producer="esc-audio-value";break; }
     case EscCaptureKind::VideoChanged:line=localized(p.text[0])+L": "+videoValue(p.index,p.value,p.text[1]);producer="esc-video-value";interrupt=false;break;
     }
-    if(p.epoch!=generation() || p.serial!=serial.load()) return;
+    if(!current()) return;
     speechq::emitOwned(std::move(line),header,producer,false,interrupt);
     if(p.detail.serial) emitSelectionDetailOwned(std::move(detail),p.detail,p.automatic,header);
 }
 }
-void prepareEscPacket(EscPacket& p,EscCaptureKind kind) {p.kind=kind;p.epoch=generation();p.serial=serial.load();}
+void prepareEscPacket(EscPacket& p,EscCaptureKind kind) {
+    p.kind=kind;p.epoch=generation();p.serial=serial.load();
+    if(kind==EscCaptureKind::ResumeOpening) p.index=openingRevision.load();
+}
 void copyEscLocalized(unsigned id,ReadyBytes<512>& text,unsigned limit) {
     char buffer[512]{};using Resolve=void(__cdecl*)(unsigned,char*,unsigned);
     limit=std::min<unsigned>(limit,512);reinterpret_cast<Resolve>(address(0x2414a0))(id,buffer,limit);
@@ -105,4 +114,5 @@ void copyEscVideo(unsigned index,unsigned value,ReadyBytes<512>& text) {
 bool commitEscPacket(const EscPacket& p) {return speechq::captureDomain(speechq::EscMenuDomain,p,p.epoch);}
 void installEscCapture() {speechq::registerDomain(speechq::EscMenuDomain,process,nullptr);}
 void resetEscCapture() {serial.fetch_add(1);}
+void retireEscResumeOpening() {openingRevision.fetch_add(1);}
 }
