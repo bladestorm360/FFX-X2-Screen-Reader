@@ -12,6 +12,7 @@
 #include "nonblocking_snapshots.hpp"
 #include "jecht_caption.hpp"
 #include "airship_destinations.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <deque>
@@ -19,7 +20,7 @@ namespace ffx {
 namespace {
 constexpr unsigned Receiver=4;
 constexpr unsigned AtelShowMessage=0x4589f0;
-enum Command : unsigned {Page=1,Selector,Npc,Subtitle,Repeat};
+enum Command : unsigned {Page=1,Selector,Npc,Subtitle,Repeat,Number};
 struct TkState {uintptr_t window=0,cursor=0,text=0;int visible=0,row=0,count=0;};
 struct Review {unsigned epoch=0,revision=0;uintptr_t window=0,source=0;int slot=-1;bool event=false;};
 struct Context {TkState tk;Review review;FieldControlsSnapshot field;BlitzSnapshot blitz;JechtCaption jecht;unsigned slot=8,lifetime=0;bool opening=false,changed=false,moved=false,title=false,tutorial=false,eventActive=false;};
@@ -34,6 +35,19 @@ std::atomic<unsigned> stateRevision{1},reviewRevision{1};
 Review nativeReview;async::AtomicSnapshot<Review> currentReview;
 BlitzSnapshot nativeReviewBlitz;
 thread_local unsigned installing=0;
+struct NumberFocus {
+    uintptr_t window=0,cursor=0;
+    unsigned epoch=0,revision=0;
+    int row=0,width=0,value=0;
+};
+std::array<NumberFocus,8> numberFocus;
+std::array<std::atomic<unsigned>,8> numberLifetime{};
+void retireNumber(unsigned slot) {
+    if(slot<numberFocus.size() && numberFocus[slot].window) {
+        numberFocus[slot]={};
+        numberLifetime[slot].fetch_add(1,std::memory_order_release);
+    }
+}
 // Native owner. Each capture carries its lifetime even if several boxes open before the worker runs.
 std::array<unsigned,8> boxLifetime{};
 unsigned eventLifetime=0;
@@ -74,6 +88,18 @@ void remember(const std::wstring& text,const Review& review,bool tutorial) {
     if(tutorial) protectTutorialSpeech(true);
 }
 void emit(const std::wstring& text,const speechq::Header& header,const char* producer,bool interrupt=false) {speechq::emitOwned(text,header,producer,false,interrupt);}
+void speakNumber(const speechq::Header& header,const TextPlan& p) {
+    if(p.ordinal>=numberLifetime.size() || numberLifetime[p.ordinal].load(std::memory_order_acquire)!=p.serial) return;
+    const auto width=static_cast<unsigned>(p.context[0]),row=static_cast<unsigned>(p.context[1]);
+    if(!width || width>8 || row>=width) return;
+    auto digits=std::to_wstring(p.context[2]);
+    if(digits.size()>width) return;
+    digits.insert(0,width-digits.size(),L'0');
+    std::wstring line(1,digits[row]);
+    line+=L", digit "+std::to_wstring(row+1)+L" of "+std::to_wstring(width)+L".";
+    for(const wchar_t digit:digits) {line+=L' ';line+=digit;}
+    emit(line,header,"field-number",p.interrupt);
+}
 void jechtSubtitle(const std::wstring& text,const speechq::Header& header,const JechtCaption& token) {
     auto& state=storage.get();const auto& last=state.lastJecht;
     if(last.epoch==token.epoch && last.sequence==token.sequence && last.baseline==token.baseline &&
@@ -131,6 +157,7 @@ void processPage(const PendingPage& item) {
 }
 void receive(const speechq::Header& header,const TextPlan& p,std::wstring line,std::wstring) {
     if(p.batch!=stateRevision.load(std::memory_order_acquire)) return;
+    if(p.command==Number) {speakNumber(header,p);return;}
     maintain();auto& state=storage.get();Context c;static_assert(sizeof(c)<=sizeof(p.context));std::memcpy(&c,p.context.data(),sizeof(c));
     if(p.command==Repeat) {if(sameReview(c.review,state.review)) emit(state.reviewText,header,"dialogue-repeat",true);return;}
     if(p.command==Subtitle) {
@@ -178,8 +205,8 @@ void repeatDialogue(bool) {
 void tkBefore(Event& e) {
     const auto s=tk(static_cast<unsigned>(e.args[0]));e.before[0]=s.visible;e.before[1]=s.row;e.before[2]=s.text;e.before[3]=s.window;
 }
-void capturePage(unsigned slot,Command command,const Event* e=nullptr) {
-    const auto s=tk(slot);if(slot>=8 || !s.window) return;
+void capturePage(unsigned slot,Command command,const Event* e=nullptr,const TkState* observed=nullptr) {
+    const auto s=observed?*observed:tk(slot);if(slot>=8 || !s.window) return;
     Context c;c.slot=slot;c.tk=s;c.lifetime=boxLifetime[slot];c.tutorial=sphereGridOpen();
     c.jecht=captureJechtCaption(slot);
     c.opening=e && (e->before[0]!=1 || (command==Npc && e->parentRva==AtelShowMessage));
@@ -206,15 +233,42 @@ void capturePage(unsigned slot,Command command,const Event* e=nullptr) {
 }
 void closed(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
+    retireNumber(slot);
     // Common 006A calls this reset just after installing the text it is about to show.
     if(slot>=boxLifetime.size() || e.parentRva==AtelShowMessage) return;
     ++boxLifetime[slot];
     if(nativeReview.slot==static_cast<int>(slot)) resetDialogueReview();
 }
 void eventEnded(Event&) {++eventLifetime;if(nativeReview.event) resetDialogueReview();}
-void tkAfter(Event& e) {capturePage(static_cast<unsigned>(e.args[0]),Selector,&e);}
+// The native TK draw formats +0x0c to +5 digits and highlights +2, left to right.
+// Publish only a visible render. The input hook can run before submission closes it.
+void numberDrawn(unsigned slot,const TkState& s) {
+    static constexpr int maximum[]={9,99,999,9999,99999,999999,9999999,99999999};
+    int value=0;
+    if(s.count<1 || s.count>8 || s.row>=s.count || !copy(s.cursor+0x0c,&value,sizeof(value))) {retireNumber(slot);return;}
+    value=std::clamp(value,0,maximum[s.count-1]);
+    const auto epoch=generation(),revision=stateRevision.load();
+    auto& last=numberFocus[slot];
+    const bool same=last.window==s.window && last.cursor==s.cursor && last.epoch==epoch && last.revision==revision;
+    if(same && last.row==s.row && last.width==s.count && last.value==value) return;
+    if(!same) retireNumber(slot);
+    TextPlan p;prepareTextPlan(p,"field-number",same);
+    p.receiver=Receiver;p.command=Number;p.ordinal=slot;p.batch=revision;p.serial=numberLifetime[slot].load();
+    p.context[0]=s.count;p.context[1]=s.row;p.context[2]=value;
+    if(commitTextPlan(p)) last={s.window,s.cursor,epoch,revision,s.row,s.count,value};
+}
+void tkAfter(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);const auto s=tk(slot);
+    if(s.window && read<uint16_t>(s.window+0x1c)==2) {
+        if(s.visible!=1) retireNumber(slot);
+        else if(e.rva==0x4b5f60) numberDrawn(slot,s);
+        return;
+    }
+    retireNumber(slot);capturePage(slot,Selector,&e,&s);
+}
 void npcBefore(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
+    retireNumber(slot);
     if(slot<boxLifetime.size() && e.parentRva==AtelShowMessage) ++boxLifetime[slot];
     tkBefore(e);++installing;
 }

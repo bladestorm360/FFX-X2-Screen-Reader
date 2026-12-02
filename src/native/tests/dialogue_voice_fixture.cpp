@@ -78,8 +78,10 @@ uintptr_t caption(const wchar_t* text) {
     check(!encoded.empty() && encoded.size()<=bytes.size(),"native encoded fixture caption fits");
     std::memcpy(bytes.data(),encoded.data(),encoded.size());return reinterpret_cast<uintptr_t>(bytes.data());
 }
+#include "field_number_followups.inc"
 int main() {
     installTextPlans();installMessages();
+    fieldNumberFixture();
     alignas(4) uint8_t object[0x90]{};
     auto owner=reinterpret_cast<uintptr_t>(object);
     write<uintptr_t>(owner+0x14,0x123456); write<float>(owner+0x50,127); write<float>(owner+0x88,1);
