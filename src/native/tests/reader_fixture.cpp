@@ -754,6 +754,10 @@ int main(int argc, char** argv) {
     event(0x49c870,address(0xf3c910)); expect(L"Potion (3)","battle command");
     count=said.size(); event(0x49c870,address(0xf3c910)); check(said.size()==count,"unchanged battle cursor");
     event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","battle command move");
+    setSetting(Setting::MenuIndex,1);
+    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion (3), 1 of 2","battle Item list speaks native row of list length");
+    set<uint16_t>(0xf3c916,0); event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","main battle command bar is not indexed");
+    set<uint16_t>(0xf3c916,1); setSetting(Setting::MenuIndex,0);
     const int previousScene=scene;scene=0;
     const auto previousLocale=fixtureLocale;fixtureLocale=1;
     setSetting(Setting::UnavailableCue,0);
