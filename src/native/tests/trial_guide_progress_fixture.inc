@@ -132,8 +132,7 @@ void trialGuideProgressFixtures() {
         // The shared loader defaults to Zanarkand's return visit; test first-visit activation.
         if(trial==5) fact(0x20000a00,2768);
         check(read(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"manual guide still starts at its first step");
-        if(trial==5) uncertain("Zanarkand activation still uses manual selection");
-        else step(1,"the new tracker starts from its first checked step");
+        step(1,trial==5?"Zanarkand activation names its start step":"the new tracker starts from its first checked step");
         check(read(OwnedGuideAction::Previous).find(L"Step 1 of")!=std::wstring::npos,"previous still clamps at the first step");
     }
     guideRefreshFixtures();resetOwnedPuzzleGuide();

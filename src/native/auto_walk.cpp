@@ -14,6 +14,7 @@
 #include "text_plan.hpp"
 #include "swimming_navigation.hpp"
 #include "game_bindings.hpp"
+#include "floor_panels.hpp"
 #include "controller.hpp"
 #include <atomic>
 #include <cstring>
@@ -31,8 +32,17 @@ std::atomic<unsigned> manualRevision{1};
 std::atomic<unsigned> mask{0},maskEpoch{0};
 std::atomic<unsigned> maskCollisionSerial{0};
 std::atomic<unsigned> maskObservationRevision{0};
-std::atomic<uint64_t> stamp{0};
-unsigned epoch=0;
+std::atomic<unsigned> maskPanelRevision{0};
+std::atomic<uint64_t> maskPanelAt{0},stamp{0};
+uint64_t panelPendingSince=0;
+unsigned epoch=0,panelDrain=0,panelPulse=0,panelBits=0;
+// Floor panel legs step in bounded pulses; the stride is the longest
+// observed per-update movement on this walk.
+double panelStride=0;
+Point panelSeen;
+// The panel leg this walk started on; a later leg must keep the same target.
+int panelWorker=-1;unsigned panelLocal=0,panelId=0;
+constexpr unsigned PanelDrainFrames=10;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
 bool unstickRight=false,approachPressed=false;
@@ -130,6 +140,8 @@ unsigned command() {
     if(!messageAllowsAssist() || !engaged || cancel || navRouteObservationPending.load(std::memory_order_acquire) ||
         maskEpoch!=generation() || maskCollisionSerial!=navCollisionSerial() ||
         maskObservationRevision!=navRouteObservationRevision.load(std::memory_order_acquire) || !safe() || nowMs()-stamp.load()>250) return 0;
+    const auto panelRevision=maskPanelRevision.load();
+    if(panelRevision && !panelMovementFresh(panelRevision,maskPanelAt.load(),GetTickCount64())) return 0;
     return mask.load();
 }
 void textOpened(Event& e) {
@@ -193,14 +205,24 @@ void startAutoWalk() {
     if(leg.target.swimDepth && ((nativeInputUsesController() && diveButton<0) || (!nativeInputUsesController() && !diveScan))) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
+    if(leg.panelRevision && !panelMovementFresh(leg.panelRevision,leg.panelCapturedAt,GetTickCount64())) {output(noSafePanelRoute,false,"auto-walk");return;}
     walking=leg.target;resumeRoom=currentRoom();
+    maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
+    panelDrain=PanelDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
+    panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
     epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
     last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walking to "),planLiteral(announcement,leg.target.name.data()));
-    commitTextPlan(announcement);
+    const bool queued=commitTextPlan(announcement);
+    // A panel walk starts only after its announcement is queued, and on the
+    // next native input update rather than inside this call.
+    if(leg.panelRevision) {
+        if(!queued) {engaged=false;maskPanelRevision=0;output(noSafePanelRoute,false,"auto-walk");}
+        return;
+    }
     updateAutoWalk();
 }
 void serviceResume() {
@@ -237,7 +259,23 @@ void updateAutoWalk() {
     const auto observationRevision=navRouteObservationRevision.load(std::memory_order_acquire);
     if(navRouteObservationPending.load(std::memory_order_acquire)) {mask=0;arrivalReleased=false;return;}
     NavLeg leg;
-    if(!navLeg(leg)) { stop("route lost",L"route lost",true); return; }
+    if(!navLeg(leg)) { stop("route lost",maskPanelRevision.load()?L"floor panel route unavailable. Walk manually.":L"route lost",true); return; }
+    if(bool(leg.panelRevision)!=bool(maskPanelRevision.load()) || (leg.panelRevision &&
+        (leg.target.worker!=panelWorker || leg.target.panelLocal!=panelLocal || leg.target.id!=panelId ||
+         GetTickCount64()-leg.panelCapturedAt>250))) {
+        stop("floor panel facts expired",L"floor panel state changed or unavailable. Walk manually.",true);return;
+    }
+    if(leg.panelRevision && floorPanelScriptActive.load()) {mask=0;panelPulse=0;panelDrain=PanelDrainFrames;return;}
+    if(leg.panelRevision && leg.arrived) {stop("arrived");return;}
+    if(leg.panelRevision && leg.panelRevision!=floorPanelRevision.load()) {
+        if(mask.exchange(0)) {panelPulse=0;panelDrain=PanelDrainFrames;}
+        else if(panelDrain) --panelDrain;
+        if(!panelPendingSince) {panelPendingSince=now;refreshNavCollision();}
+        else if(now-panelPendingSince>=250) stop("floor panel update pending",L"floor panel state unavailable. Walk manually.",true);
+        return;
+    }
+    panelPendingSince=0;
+    maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
     if(leg.pendingObservation) {mask=0;arrivalReleased=false;return;}
     // Withhold only synthetic input while the worker rebuilds a changed gate.
     // No wait occurs on this owner. An unavailable result stops immediately;
@@ -256,6 +294,17 @@ void updateAutoWalk() {
     if(!std::isfinite(player.x) || !std::isfinite(player.y) || !std::isfinite(player.z)) { stop("unreadable player",L"player position unavailable"); return; }
     const double delta=distanceXZ(player,last);
     if(delta>55.65) { stop("player relocated",L"player relocated"); return; }
+    panelStride=std::max(panelStride,distanceXZ(player,panelSeen));panelSeen=player;
+    double panelSlack=0;
+    if(leg.panelRevision) {
+        // The worker has already subtracted the copied collision body radius.
+        // Native input uses only the certified tube around this one segment.
+        const double dx=leg.goal.x-leg.start.x,dz=leg.goal.z-leg.start.z,len=dx*dx+dz*dz;
+        const double t=len?std::clamp(((player.x-leg.start.x)*dx+(player.z-leg.start.z)*dz)/len,0.0,1.0):0;
+        const Point nearest{leg.start.x+t*dx,player.y,leg.start.z+t*dz};
+        panelSlack=leg.panelCorridor-distanceXZ(nearest,player);
+        if(panelSlack<=0) {stop("floor panel clearance",L"floor panel too close. Walk manually.",true);return;}
+    }
     if(leg.arrived) {
         const auto& target=leg.target;
         if(target.butterfly || target.swimDepth || !target.zone.valid || target.zone.crossing) {
@@ -284,6 +333,7 @@ void updateAutoWalk() {
         else if(now-improved>=15000) { stop("no progress",L"no progress"); return; }
     }
     if(!leg.target.swimDepth && now-movingSince>1800 && now>=unstickUntil) {
+        if(leg.panelRevision) {stop("floor panel route stalled",L"safe floor panel route blocked. Walk manually.",true);return;}
         if(leg.target.butterfly) { stop("butterfly route stalled",L"butterfly route stalled"); return; }
         refreshNavCollision();
         if(!navLeg(leg) || leg.arrived) { stop("replan unavailable",L"route blocked",true); return; }
@@ -309,7 +359,7 @@ void updateAutoWalk() {
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
     int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
-    if(!finalStand && octant>=0 && desired!=octant) {
+    if(!finalStand && !leg.panelRevision && octant>=0 && desired!=octant) {
         auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
         const int gap=std::abs(desired-octant);
         if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
@@ -328,6 +378,27 @@ void updateAutoWalk() {
     } else {approachPressed=true;approachFrom=approachPrevious=player;}
     // Keep movement through input polls until the copied endpoint requests a
     // release. Its subsequent stationary pose owns the socket handoff.
+    if(leg.panelRevision) {
+        // Native 82D180 ramps by 32/256 per field frame. Start from rest,
+        // bound the whole pulse including coast, then drain before turning.
+        const auto bits=octMasks[desired];
+        if(panelPulse && panelBits!=bits) panelPulse=0;
+        if(!panelPulse && panelDrain) {--panelDrain;mask=0;stamp=now;maskObservationRevision=observationRevision;return;}
+        if(!panelPulse) {
+            unsigned frames=2;
+            const auto stride=4*panelStride; // A cold two-frame pulse reaches 64/256.
+            const auto travel=[&](unsigned n) {return std::sqrt(2.0)*stride*(n*n-2)/8;};
+            // Two frames from rest peak at 64/256. Adjacent 32/256 frames
+            // stay below deadzone 48 even diagonally. 1.65 units is the
+            // digital walking stride per field frame.
+            const auto bound=stride>0?travel(frames):std::sqrt(2.0)*1.65*64/256;
+            if(bound>=panelSlack) {stop("floor panel pulse clearance",L"floor panel too close. Walk manually.",true);return;}
+            const auto room=std::min(panelSlack,distanceXZ(player,leg.goal));
+            while(stride>0 && frames<8 && travel(frames+1)<room) ++frames;
+            panelBits=bits;panelPulse=frames;panelDrain=PanelDrainFrames;
+        }
+        --panelPulse;mask=panelBits;stamp=now;maskObservationRevision=observationRevision;return;
+    }
     mask=octMasks[desired] | (leg.target.swimDepth?16u:0u); stamp=now;
     maskObservationRevision=observationRevision;
 }

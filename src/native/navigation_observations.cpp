@@ -1,4 +1,5 @@
 #include "navigation_observations.hpp"
+#include "floor_panels.hpp"
 #include "process_storage.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "auto_walk.hpp"
@@ -75,7 +76,10 @@ bool captureRequestedNavigationScene(bool geometry,bool changed) {
     for(unsigned i=0;i<Slots;++i) {unsigned empty=0;if(tickets[i].compare_exchange_strong(empty,token|Writing,std::memory_order_acquire,std::memory_order_relaxed)) {slot=i;break;}}
     if(slot==Slots) {if(!pressure) output(L"Navigation updates delayed.",false,"navigation-pressure");pressure=true;return false;}
     auto& frame=frames.get()[slot];frame.requested=want;frame.revision=currentRevision;frame.capturedAt=GetTickCount64();
-    if(!captureNavigationScene(frame.scene,currentRevision,geometry) || frame.scene.epoch!=generation() || currentRevision!=revision.load(std::memory_order_acquire)) {
+    const bool captured=captureNavigationScene(frame.scene,currentRevision,geometry);
+    // A refused Dome capture retires any route made from older panel facts.
+    if(!captured && floorPanelChunk.load()) floorPanelRevision.fetch_add(1);
+    if(!captured || frame.scene.epoch!=generation() || currentRevision!=revision.load(std::memory_order_acquire)) {
         release(slot,token|Writing);
         // A refused observation is retried only on a new request or a real
         // owner event/resource completion, never by scanning every frame.

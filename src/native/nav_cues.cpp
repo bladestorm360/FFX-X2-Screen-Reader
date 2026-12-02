@@ -1,4 +1,5 @@
 #include "nav_audio.hpp"
+#include "floor_panels.hpp"
 #include "auto_walk.hpp"
 #include "field_controls.hpp"
 #include "utilities.hpp"
@@ -63,6 +64,8 @@ struct State {
     unsigned observationSerial=0,settleObservation=0,heldDirection=0;
     int heldPushWorker=-1;
     bool arrived=false,arrivalReported=false,awaitingRest=false,allowed=false,ready=false;
+    // The game took player control during this route, such as a floor control scene.
+    bool controlLost=false;
     // Consecutive complete, controllable field observations without the target.
     unsigned missing=0;
     speechq::Header header{};
@@ -72,7 +75,7 @@ ProcessStorage<State> state;
 State& owned() {return state.get();}
 void release(unsigned slot,unsigned ticket) {if(slot<Slots) tickets[slot].compare_exchange_strong(ticket,0,std::memory_order_release,std::memory_order_relaxed);}
 void clearOwned() {
-    auto& s=owned();s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=false;
+    auto& s=owned();s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=s.controlLost=false;
     s.revision=clearRevision.load(std::memory_order_acquire);known=false;publishEmpty();navRouteObservationPending=false;
 }
 bool current() {return state.ready() && owned().epoch==generation() && owned().revision==clearRevision.load(std::memory_order_acquire);}
@@ -82,6 +85,12 @@ void publishLeg() {
     if(s.legs.size()>1 && s.nextLeg<s.legs.size() && !s.destination.empty() && (s.routeEpoch==s.epoch || s.arrived)) {
         p.valid=1;p.leg.start=s.legs[s.nextLeg-1];p.leg.goal=s.legs[s.nextLeg];p.leg.final=s.legs.back();p.leg.epoch=s.epoch;p.leg.arrived=s.arrived;p.leg.collisionSerial=s.routeCollisionSerial;
         p.leg.pendingObservation=!s.allowed || s.missing!=0 || s.awaitingRest;
+        if(s.collision.panels.required) {
+            const auto& panels=s.collision.panels;
+            if(!panels.ready || !panelFactsFresh(panels.revision,panels.capturedAt,GetTickCount64())) {publishEmpty();return;}
+            p.leg.panelRevision=panels.revision;p.leg.panelCapturedAt=panels.capturedAt;
+            p.leg.panelCorridor=panelLegCorridor(panels,s.target.panelLocal,p.leg.start,p.leg.goal)-panels.radius;
+        }
         OwnedNavTarget copied;if(!captureOwnedNavTarget(s.target,copied)) {publishEmpty();return;}p.leg.target=copied.native;
     }
     publishSnapshot(p);
@@ -110,7 +119,12 @@ bool sameHeldStand(const State& s,const Entity& target) {
 }
 void setRoute(const std::vector<Point>& points,const Entity& target,bool newRoute=false) {
     reconcile();auto& s=owned();if(!sameHeldStand(s,target)) s.arrivalReported=false;
-    s.epoch=generation();s.legs=points;s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.missing=0;
+    if(s.collision.panels.required || target.panelLocal) {
+        auto safe=panelSafeRoute(s.collision,target,points);
+        if(safe.empty()) {loseNavRoute(L"no safe route around active panels");return;}
+        s.legs=std::move(safe);
+    } else s.legs=points;
+    s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.controlLost=false;s.missing=0;
     s.awaitingRest=false;
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
     s.destination=target.name.empty()?target.category:target.name;s.target=target;known=!s.destination.empty();publishLeg();
@@ -176,7 +190,9 @@ void advance() {
         const bool closeEnough=!autoWalk || horizontal || !s.target.zone.valid || s.target.zone.crossing ||
             s.target.pushControl || s.target.butterfly || distanceXZ(s.player,goal)<=pointRange ||
             (steps<=1 && passedLegEndpoint(s.legs[s.nextLeg-1],goal,s.player));
-        if(s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):closeEnough &&
+        // A floor panel is reached once the player stands inside its trigger.
+        if(s.target.panelLocal?insidePanel(s.collision.panels.rows[s.target.panelLocal-57],s.player):
+            s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):closeEnough &&
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8))) {
             s.arrived=interactionSettled(s);if(s.arrived && !s.arrivalReported) {const auto detail=arrivalDetail(s);emit(s.destination+L": route destination reached"+(detail.empty()?L"":L". "+detail),"navigation-arrival");}
         } else if(s.awaitingRest) {
@@ -292,11 +308,11 @@ void routeNavAudio(const std::vector<Point>& points,const Entity& target) {
 }
 void updateNavTarget(const Entity& target) {
     if(!onOwner()) {if(!captureRoute(TargetPacket,{},target)) output(L"Navigation updates delayed.",false,"navigation-pressure");return;}
-    reconcile();auto& s=owned();if(!s.allowed || s.routeEpoch!=s.epoch || target.actor!=s.target.actor || target.worker!=s.target.worker || target.id!=s.target.id || target.pushControl!=s.target.pushControl || target.pushLocal!=s.target.pushLocal || sameTarget(s.target,target)) return;
+    reconcile();auto& s=owned();if(!s.allowed || s.target.panelLocal || s.routeEpoch!=s.epoch || target.actor!=s.target.actor || target.worker!=s.target.worker || target.id!=s.target.id || target.pushControl!=s.target.pushControl || target.pushLocal!=s.target.pushLocal || sameTarget(s.target,target)) return;
     if(!sameHeldStand(s,target)) s.arrivalReported=false;
     s.awaitingRest=false;s.target=target;if(target.inactive) {loseNavRoute(L"destination inactive");return;}
     auto route=navigationRouteOwned(s.collision,s.player,target,s.live);
-    if(setting(Setting::AutoWalk)) extendInteractionApproach(s.collision,target,route);
+    if(setting(Setting::AutoWalk) && !s.collision.panels.required) extendInteractionApproach(s.collision,target,route);
     if(route.empty()) {loseNavRoute(L"destination outside the connected floor");}
     else {s.legs=route;s.nextLeg=1;s.arrived=false;s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;publishLeg();}
 }
@@ -307,12 +323,34 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
     const bool resuming=!s.allowed;
     s.epoch=observation.epoch;s.revision=clearRevision.load(std::memory_order_acquire);s.observationSerial=observation.observationSerial;s.player=observation.player;s.audioContext=observation.audioContext;
     s.allowed=observation.allowed && observation.control && observation.controlled && !observation.message;s.ready=true;s.header=header;s.pedestal=pedestal;
+    if(s.routeEpoch==s.epoch && !observation.control) s.controlLost=true;
     const auto& push=observation.pedestal;
     const int held=push.armed && push.held && push.epoch==s.epoch && push.control==3?push.worker:-1;
     const unsigned direction=held>=0 && !push.plan.moves.empty()?push.plan.moves.front().held:0;
     if(s.heldPushWorker>=0 && (held!=s.heldPushWorker || direction!=s.heldDirection)) s.arrivalReported=false;
     s.heldPushWorker=held;s.heldDirection=direction;
     s.collisionSerial=observation.collisionSerial;s.copiedCollision=observation.geometry.collision;
+    // A dispatched panel script can leave the floor unchanged. Keep input
+    // fenced until the worker checks a current observation, then renew the leg.
+    if(s.routeEpoch==s.epoch && mesh.panels.ready && mesh.panels.revision!=floorPanelRevision.load() &&
+        GetTickCount64()-mesh.panels.capturedAt<=250) {nav::requestNavigationScene();return;}
+    if(s.routeEpoch==s.epoch && (s.collision.panels.required || mesh.panels.required)) {
+        const auto& previous=s.collision.panels;
+        const auto& next=mesh.panels;
+        if(!panelFactsFresh(next.revision,next.capturedAt,GetTickCount64()))
+            loseNavRoute(L"floor panel state changed or unavailable. Walk manually.");
+        else if(!sameFloorPanels(previous,next)) {
+            // Stepping onto the target panel clears only its own active bit.
+            const unsigned bit=s.target.panelLocal?1u<<(s.target.panelLocal-57):0;
+            auto afterTouch=previous;
+            afterTouch.active&=~bit;afterTouch.pattern=next.pattern;
+            if((previous.active&bit) && !(next.active&bit) && sameFloorPanels(afterTouch,next) &&
+                touchesPanel(previous.rows[s.target.panelLocal-57],s.player,s.player,previous.radius)) s.arrived=true;
+            // A floor control target takes player control, then changes the panels.
+            else if(!s.target.panelLocal && s.controlLost) s.arrived=true;
+            else loseNavRoute(L"floor panel state changed or unavailable. Walk manually.");
+        }
+    }
     s.collision=mesh;s.live=targets;s.camera={observation.forward,observation.right,observation.cameraValid};nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);
     if(!s.allowed) {
         if(s.routeEpoch==s.epoch) {
@@ -321,7 +359,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         }
         pauseNavRouteAudio();return;
     }
-    if(s.routeEpoch==s.epoch) {
+    if(s.routeEpoch==s.epoch && !(s.target.panelLocal && s.arrived)) {
         // Once the original destination is on this bank, the native crossing
         // consumed its takeoff. A new explicit path starts the remaining walk.
         if(s.target.viaForWorker>=0 && std::any_of(targets.begin(),targets.end(),[&](const Entity& e) {return e.worker==s.target.viaForWorker;})) {
@@ -331,8 +369,9 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         // Guide point routes have no entity owner; they retain their copied goal.
         // One complete field observation can miss a rebuilding entity. Block
         // synthetic input and let the next native observation confirm the loss.
-        const bool hasEntity=s.target.worker>=0 || s.target.actor>=0;
+        const bool hasEntity=!s.target.panelLocal && (s.target.worker>=0 || s.target.actor>=0);
         if(hasEntity && target==targets.end()) {
+            if(mesh.panels.required) {loseNavRoute(L"floor panel route target unavailable");return;}
             navRouteObservationPending.store(true,std::memory_order_release);
             if(!s.missing) navRouteObservationRevision.fetch_add(1,std::memory_order_acq_rel);
             if(++s.missing>=MissingObservations) loseNavRoute(L"destination gone");
@@ -353,7 +392,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         if(s.collision.events.count) for(size_t i=s.nextLeg;valid && i<s.legs.size();++i) {nav::checkComputation();valid=routeSegmentAllowed(s.collision,previous,s.legs[i]);previous=s.legs[i];}
         if(!valid) {
             auto route=navigationRouteOwned(s.collision,s.player,s.target,s.live);
-            if(setting(Setting::AutoWalk)) extendInteractionApproach(s.collision,s.target,route);
+            if(setting(Setting::AutoWalk) && !s.collision.panels.required) extendInteractionApproach(s.collision,s.target,route);
             if(route.empty()) {loseNavRoute(L"no connected route");return;}
             setRoute(route,s.target);
         }
