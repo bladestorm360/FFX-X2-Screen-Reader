@@ -118,6 +118,46 @@ int main() {
     write<uintptr_t>(address(0x14676b0),w); write<uintptr_t>(address(0x1468a50),c);
     Event npc; npc.rva=0x4b8980; npc.args[0]=0;
     Event subtitle; subtitle.rva=0x376a50;
+    // Omega W36:2 and W38:2 both use Common 006A, slot 0, text row 26.
+    const auto glyph=caption(L"A glyph appears.");
+    write<uintptr_t>(w+0x94,glyph);write<uint16_t>(w+0x2c,2);
+    Event close;close.rva=0x4b8510;
+    auto showGlyph=[&] {
+        npc.parentRva=close.parentRva=0x4589f0;
+        enter(npc);leave(npc);leave(close); // The show itself calls the TK reset after installation.
+    };
+    auto count=said.size();
+    showGlyph();
+    check(said.size()==count+1 && said.back()==L"A glyph appears.","first glyph box speaks once");
+    Event redraw;redraw.rva=0x4b5f60;enter(redraw);leave(redraw);
+    Event page;page.rva=0x4de350;page.args[0]=w;enter(page);leave(page);
+    npc.parentRva=0;enter(npc);leave(npc);
+    check(said.size()==count+1,"redraw and reinstall of the displayed glyph box stay silent");
+    showGlyph();
+    check(said.size()==count+2 && said.back()==L"A glyph appears.","second script opening of the same slot and text speaks once");
+    npc.parentRva=close.parentRva=0;leave(close);
+    enter(npc);leave(npc);
+    check(said.size()==count+3 && said.back()==L"A glyph appears.","ordinary box reopened after close speaks the same text");
+    write<uintptr_t>(address(0x14676b0)+4,w);write<uintptr_t>(address(0x1468a50)+4,c);
+    npc.args[0]=1;enter(npc);leave(npc);
+    check(said.size()==count+4 && said.back()==L"A glyph appears.","another slot owns its own identical message");
+    npc.args[0]=0;enter(npc);leave(npc);
+    check(said.size()==count+4,"interleaved slot does not rearm a still-open box");
+    close.args[0]=1;leave(close);enter(npc);leave(npc);close.args[0]=0;
+    check(said.size()==count+4,"closing another slot leaves this open box quiet");
+    write<uintptr_t>(address(0x14676b0)+4,0);write<uintptr_t>(address(0x1468a50)+4,0);
+    // Both openings finish on the native owner before any queued plans are decoded.
+    for(int i=0;i<2;++i) {
+        listeners[close.rva].leave(close);
+        listeners[npc.rva].enter(npc);listeners[npc.rva].leave(npc);
+    }
+    drainSpeechDomainsForTest();
+    check(said.size()==count+6 && said[count+4]==said[count+5],"rapid reopen keeps both copied box lifetimes");
+    subtitle.args[0]=caption(L"Event caption");leave(subtitle);leave(subtitle);
+    check(said.size()==count+7 && said.back()==L"Event caption","same event subtitle redraw speaks once");
+    Event endEvent;endEvent.rva=0x471a50;leave(endEvent);leave(subtitle);
+    check(said.size()==count+8,"same subtitle in the next event speaks again");
+    resetMessages();
     // Actual copied-message producer/central policy, with a controlled copied
     // SFX result. Native source/ticket/audio integration is in jecht_fixture.
     for(int mode=0;mode<3;++mode) {
@@ -128,6 +168,10 @@ int main() {
         check(said.size()==before,"pending Jecht SFX subtitle does not queue ordinary speech ahead of cues");
         testJechtCaptionState={true,true};drainSpeechDomainsForTest();
         check(said.size()==before+1 && modes.back()==mode,"matching Jecht subtitle uses all three voiced output modes");
+        subtitle.args[0]=read<uintptr_t>(w+0x94);leave(subtitle);
+        check(said.size()==before+1,"TK and event decoder present one Jecht request only once");
+        ++testJechtCaption.baseline;leave(subtitle);enter(npc);leave(npc);
+        check(said.size()==before+2 && modes.back()==mode,"next identical Jecht request speaks once in reverse producer order");
         resetMessages();testJechtCaptionState={true,true};
         subtitle.args[0]=caption(L"JECHT ENCODED SUBTITLE");leave(subtitle);
         check(modes.back()==mode,"encoded Jecht subtitle shares the exact SFX classification");

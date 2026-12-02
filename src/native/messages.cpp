@@ -18,21 +18,25 @@
 namespace ffx {
 namespace {
 constexpr unsigned Receiver=4;
+constexpr unsigned AtelShowMessage=0x4589f0;
 enum Command : unsigned {Page=1,Selector,Npc,Subtitle,Repeat};
 struct TkState {uintptr_t window=0,cursor=0,text=0;int visible=0,row=0,count=0;};
 struct Review {unsigned epoch=0,revision=0;uintptr_t window=0,source=0;int slot=-1;bool event=false;};
-struct Context {TkState tk;Review review;FieldControlsSnapshot field;BlitzSnapshot blitz;JechtCaption jecht;unsigned slot=8;bool opening=false,changed=false,moved=false,title=false,tutorial=false,eventActive=false;};
-struct Announced {uintptr_t window=0,text=0;};
+struct Context {TkState tk;Review review;FieldControlsSnapshot field;BlitzSnapshot blitz;JechtCaption jecht;unsigned slot=8,lifetime=0;bool opening=false,changed=false,moved=false,title=false,tutorial=false,eventActive=false;};
+struct Announced {uintptr_t window=0,text=0;unsigned lifetime=0;std::wstring prompt;};
 struct PendingPage {speechq::Header header;Context context;MessagePage page;SelectionDetailToken detail;
     unsigned command=0;bool automatic=false;};
 struct PendingCaption {speechq::Header header;JechtCaption token;std::wstring text;};
-struct State {unsigned revision=0;std::wstring lastDialogue,reviewText;Review review;std::array<Announced,8> announced{};
+struct State {unsigned revision=0,subtitleLifetime=0;std::wstring lastSubtitle,jechtText,reviewText;JechtCaption lastJecht{};Review review;std::array<Announced,8> announced{};
     std::deque<PendingPage> pending;std::deque<PendingCaption> captions;unsigned captionCharacters=0;};
 ProcessStorage<State> storage;
 std::atomic<unsigned> stateRevision{1},reviewRevision{1};
 Review nativeReview;async::AtomicSnapshot<Review> currentReview;
 BlitzSnapshot nativeReviewBlitz;
 thread_local unsigned installing=0;
+// Native owner. Each capture carries its lifetime even if several boxes open before the worker runs.
+std::array<unsigned,8> boxLifetime{};
+unsigned eventLifetime=0;
 TkState tk(unsigned slot) {
     if(slot>=8) return {};
     TkState s;s.window=read<uintptr_t>(address(0x14676b0)+slot*4);s.cursor=read<uintptr_t>(address(0x1468a50)+slot*4);
@@ -71,27 +75,37 @@ void remember(const std::wstring& text,const Review& review,bool tutorial) {
 }
 void emit(const std::wstring& text,const speechq::Header& header,const char* producer,bool interrupt=false) {speechq::emitOwned(text,header,producer,false,interrupt);}
 void jechtSubtitle(const std::wstring& text,const speechq::Header& header,const JechtCaption& token) {
-    auto& state=storage.get();const auto voice=jechtCaptionState(token);
+    auto& state=storage.get();const auto& last=state.lastJecht;
+    if(last.epoch==token.epoch && last.sequence==token.sequence && last.baseline==token.baseline &&
+       last.requestedAt==token.requestedAt && state.jechtText==text) return;
+    state.lastJecht=token;state.jechtText=text;
+    const auto voice=jechtCaptionState(token);
     if(!voice.ready && state.captions.size()<16 && text.size()<=speechq::CharacterLimit-state.captionCharacters) {
         state.captions.push_back({header,token,text});state.captionCharacters+=static_cast<unsigned>(text.size());
     } else speechq::emitOwned(text,header,"jecht-subtitle",voice.voiced,false);
 }
+bool newWindowPrompt(const Context& c,const std::wstring& prompt) {
+    auto& last=storage.get().announced[c.slot];
+    if(last.lifetime==c.lifetime && last.window==c.tk.window && last.text==c.tk.text && last.prompt==prompt) return false;
+    last={c.tk.window,c.tk.text,c.lifetime,prompt};
+    return true;
+}
 void selector(const speechq::Header& header,SelectionDetailToken detail,bool automatic,const Context& c,const MessagePage& page) {
-    if(c.tk.visible!=1 || !c.tk.window || (!c.opening && !c.changed && !c.moved)) return;
+    if(c.tk.visible!=1 || !c.tk.window) return;
     auto& state=storage.get();
+    const bool opening=c.opening || state.announced[c.slot].lifetime!=c.lifetime;
+    if(!opening && !c.changed && !c.moved) return;
     if(page.selector && state.review.window==c.tk.window) clearDialogueReviewOwned();
     std::wstring focus;
     if(c.title) {static const wchar_t* labels[]={L"New Game",L"Load"};focus=c.tk.row<2?labels[c.tk.row]:L"?";}
     else if(c.tk.row>=0 && c.tk.row<static_cast<int>(page.choices.size())) focus=page.choices[c.tk.row];
-    if(c.opening && c.title) {
+    if(opening && c.title) {
+        newWindowPrompt(c,page.prompt);
         emit(L"Title Screen",header,"title",true);emit(focus,header,"title");
         if(detail.serial) emitSelectionDetailOwned({},detail,false,header);return;
     }
-    auto& announced=state.announced[c.slot];
-    if(c.opening || c.changed) {
-        if(announced.window!=c.tk.window || announced.text!=c.tk.text) {emit(page.prompt,header,"window-prompt",true);announced={c.tk.window,c.tk.text};}
-    }
-    const bool moving=!c.opening && !c.changed;
+    if((opening || c.changed) && newWindowPrompt(c,page.prompt)) emit(page.prompt,header,"window-prompt",true);
+    const bool moving=!opening && !c.changed;
     emit(focus,header,"window-focus",moving);
     if(detail.serial) emitSelectionDetailOwned(page.prompt,detail,moving && automatic,header);
 }
@@ -105,33 +119,29 @@ void processPage(const PendingPage& item) {
     if(c.jecht.epoch && !page.selector) {
         if(page.prompt.empty())return;
         remember(page.prompt,c.review,false);
-        if(page.prompt!=state.lastDialogue) {
-            state.lastDialogue=page.prompt;jechtSubtitle(page.prompt,header,c.jecht);
-        }
-        state.announced[c.slot]={c.tk.window,c.tk.text};return;
+        newWindowPrompt(c,page.prompt);jechtSubtitle(page.prompt,header,c.jecht);return;
     }
     if(item.command==Selector || (item.command==Npc && c.tk.visible==1)) {selector(header,item.detail,item.automatic,c,page);return;}
     if(page.selector && state.review.window==c.tk.window) clearDialogueReviewOwned();
     if(page.prompt.empty()) return;
     if(!page.selector) remember(page.prompt,c.review,c.tutorial);
+    if(!newWindowPrompt(c,page.prompt)) return;
     if(page.selector) emit(page.prompt,header,"window-prompt");
-    else if(page.prompt!=state.lastDialogue) {
-        state.lastDialogue=page.prompt;
-        submitDialogueOwned(page.prompt,header,"npc-dialogue");
-    }
-    state.announced[c.slot]={c.tk.window,c.tk.text};
+    else submitDialogueOwned(page.prompt,header,"npc-dialogue");
 }
 void receive(const speechq::Header& header,const TextPlan& p,std::wstring line,std::wstring) {
     if(p.batch!=stateRevision.load(std::memory_order_acquire)) return;
     maintain();auto& state=storage.get();Context c;static_assert(sizeof(c)<=sizeof(p.context));std::memcpy(&c,p.context.data(),sizeof(c));
     if(p.command==Repeat) {if(sameReview(c.review,state.review)) emit(state.reviewText,header,"dialogue-repeat",true);return;}
     if(p.command==Subtitle) {
-        if(!line.empty() && line!=state.lastDialogue) {
-            if(c.eventActive) remember(line,c.review,false);
-            state.lastDialogue=line;
-            if(c.jecht.epoch) jechtSubtitle(line,header,c.jecht);
-            else submitDialogueOwned(std::move(line),header,"event-dialogue");
-        }return;
+        if(line.empty()) return;
+        if(c.eventActive) remember(line,c.review,false);
+        if(c.jecht.epoch) jechtSubtitle(line,header,c.jecht);
+        else if(c.lifetime!=state.subtitleLifetime || line!=state.lastSubtitle) {
+            state.subtitleLifetime=c.lifetime;state.lastSubtitle=line;
+            submitDialogueOwned(std::move(line),header,"event-dialogue");
+        }
+        return;
     }
     if(c.slot>=8 || !p.ordinal || p.ordinal>p.count) return;
     const auto& n=p.nodes[p.ordinal-1];if(n.offset>p.used || n.length>p.used-n.offset) return;
@@ -170,9 +180,10 @@ void tkBefore(Event& e) {
 }
 void capturePage(unsigned slot,Command command,const Event* e=nullptr) {
     const auto s=tk(slot);if(slot>=8 || !s.window) return;
-    Context c;c.slot=slot;c.tk=s;c.tutorial=sphereGridOpen();
+    Context c;c.slot=slot;c.tk=s;c.lifetime=boxLifetime[slot];c.tutorial=sphereGridOpen();
     c.jecht=captureJechtCaption(slot);
-    c.opening=e && e->before[0]!=1;c.changed=e && (s.text!=static_cast<uintptr_t>(e->before[2]) || s.window!=static_cast<uintptr_t>(e->before[3]));c.moved=e && e->before[1]!=s.row;
+    c.opening=e && (e->before[0]!=1 || (command==Npc && e->parentRva==AtelShowMessage));
+    c.changed=e && (s.text!=static_cast<uintptr_t>(e->before[2]) || s.window!=static_cast<uintptr_t>(e->before[3]));c.moved=e && e->before[1]!=s.row;
     if(command==Selector && s.visible!=1) return;
     if(command==Selector && !c.opening && !c.changed && !c.moved) return;
     c.title=read<int>(address(0xefbbf8))==0x17 && slot==2;
@@ -193,10 +204,20 @@ void capturePage(unsigned slot,Command command,const Event* e=nullptr) {
     if(!commitTextPlan(p)) {if(c.field.candidate) rejectFieldControlsCapture(c.field);releaseBlitzSnapshot(c.blitz);}
     else if(p.ordinal && !selectorPage) airshipDestinationPromptAccepted(slot);
 }
-void closed(Event& e) {if(nativeReview.slot==static_cast<int>(e.args[0])) resetDialogueReview();}
-void eventEnded(Event&) {if(nativeReview.event) resetDialogueReview();}
+void closed(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    // Common 006A calls this reset just after installing the text it is about to show.
+    if(slot>=boxLifetime.size() || e.parentRva==AtelShowMessage) return;
+    ++boxLifetime[slot];
+    if(nativeReview.slot==static_cast<int>(slot)) resetDialogueReview();
+}
+void eventEnded(Event&) {++eventLifetime;if(nativeReview.event) resetDialogueReview();}
 void tkAfter(Event& e) {capturePage(static_cast<unsigned>(e.args[0]),Selector,&e);}
-void npcBefore(Event& e) {tkBefore(e);++installing;}
+void npcBefore(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    if(slot<boxLifetime.size() && e.parentRva==AtelShowMessage) ++boxLifetime[slot];
+    tkBefore(e);++installing;
+}
 void npcAfter(Event& e) {if(installing) --installing;capturePage(static_cast<unsigned>(e.args[0]),Npc,&e);}
 void pageBefore(Event& e) {e.before[0]=read<uintptr_t>(e.args[0]+0x94);}
 void pageAfter(Event& e) {
@@ -207,7 +228,7 @@ void subtitleAfter(Event& e) {
     if(scene==0xb || read<int>(address(0x8416b0))==0xb) return;
     TextPlan p;prepareTextPlan(p,"event-dialogue",false);p.receiver=Receiver;p.command=Subtitle;p.batch=stateRevision.load();
     p.headline=planEncoded(p,e.args[0],256,TextPlanOp::Lines,OwnedTextMode::Records);
-    Context c;c.eventActive=eventActive();if(c.eventActive) candidate(c.review,-1,0,0,true);
+    Context c;c.lifetime=eventLifetime;c.eventActive=eventActive();if(c.eventActive) candidate(c.review,-1,0,0,true);
     c.jecht=captureJechtCaption(0);if(!c.jecht.epoch)c.jecht=captureJechtCaption(1);
     std::memcpy(p.context.data(),&c,sizeof(c));commitTextPlan(p);
 }
