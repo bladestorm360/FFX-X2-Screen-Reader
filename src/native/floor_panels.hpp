@@ -8,6 +8,7 @@ inline constexpr const wchar_t* noSafePanelRoute=L"No safe auto walk route. Walk
 inline std::atomic<unsigned> floorPanelRevision{1};
 inline std::atomic<uintptr_t> floorPanelChunk{0};
 inline std::atomic<bool> floorPanelScriptActive{false};
+inline std::atomic<bool> floorPanelScriptDirty{false}; // A finished call is not yet compared with the facts.
 inline constexpr unsigned floorPatternBindings[]={0x20000a00,0x5c000004,0x0c000020,0x0c000022,0x0c000024,
     0x0c000025,0x0c000026,0x0c000027,0x0c000028,0x0c000029};
 
@@ -16,7 +17,8 @@ inline bool panelFactsFresh(unsigned revision,ULONGLONG capturedAt,ULONGLONG now
         capturedAt && now>=capturedAt && now-capturedAt<=250; // Same bound as navigation intent dispatch.
 }
 inline bool panelMovementFresh(unsigned revision,ULONGLONG capturedAt,ULONGLONG now) {
-    return !floorPanelScriptActive.load(std::memory_order_acquire) && panelFactsFresh(revision,capturedAt,now);
+    return !floorPanelScriptActive.load(std::memory_order_acquire) && nav::settlePanelScripts() &&
+        panelFactsFresh(revision,capturedAt,now);
 }
 
 inline bool panelFactsUsable(const FloorPanels& panels,ULONGLONG now) {

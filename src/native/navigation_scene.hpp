@@ -59,7 +59,9 @@ static_assert(std::is_trivially_copyable_v<Scene> && std::is_trivially_destructi
 // W63 supplies the catalog label, but its back-door position is a camera hint.
 bool djoseLiftTarget(const Scene& observation,unsigned part,Entity& lift);
 bool captureNavigationScene(Scene&,unsigned revision,bool geometry);
-bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner); // Native owner, inside a panel interpreter call.
+bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner); // Native owner, full comparison with the captured facts.
+void panelScriptFinished(bool knownOwner); // Native owner, after a panel interpreter call.
+bool settlePanelScripts(); // False off the native owner while a finished call is unchecked.
 void prepareNavigationSceneStorage(); // Bootstrap, fixed Native title-cache storage.
 void captureNavigationAreaNames(Scene&,const AreaNameDemand&);
 // Native title/name getters are supplied separately as copied encoded facts.

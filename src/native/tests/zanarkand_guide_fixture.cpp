@@ -56,7 +56,7 @@ std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point start,const Entit
 namespace nav {
 bool scenePedestalPlan(const Scene&,const Entity&,PedestalPlan&) {if(routeFixture) ++pushAdviceQueries;return false;}
 InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) {unexpectedFixtureCall();}
-bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned) {if(routeFixture) {++starts;return true;}unexpectedFixtureCall();}
+bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool*) {if(routeFixture) {++starts;return true;}unexpectedFixtureCall();}
 }
 }
 

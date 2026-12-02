@@ -111,6 +111,22 @@ bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner) {
     return panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64()) &&
         (!knownOwner || !panelWatch.matches(chunk));
 }
+void panelScriptFinished(bool knownOwner) {
+    // The Dome interpreter runs many times per frame. Comparing all panel
+    // workers after each call held the frame at 265 ms, so the comparison
+    // waits for the next movement check or scene capture.
+    if(!panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64())) return;
+    if(knownOwner) floorPanelScriptDirty.store(true,std::memory_order_release);
+    else floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+}
+bool settlePanelScripts() {
+    if(!floorPanelScriptDirty.load(std::memory_order_acquire)) return true;
+    if(!nativeGameThread()) return false;
+    floorPanelScriptDirty.store(false,std::memory_order_release);
+    if(const auto chunk=floorPanelChunk.load(std::memory_order_acquire); chunk && panelScriptInvalidatesCapture(chunk,true))
+        floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+    return true;
+}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
     s.observationSerial=0;
@@ -188,6 +204,7 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
         if(!panelWatch.capture(s,panelPart,player)) {
             panelWatch.revision=0;s.panelRevision=0;floorPanelRevision.fetch_add(1);
         }
+        floorPanelScriptDirty.store(false,std::memory_order_release); // Compared above or retired.
     }
     if(s.epoch!=generation()) return false;
     static unsigned observationSerial=0;s.observationSerial=++observationSerial;

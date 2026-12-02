@@ -492,8 +492,7 @@ void panelScriptBefore(Event& e) {
 }
 void panelScriptAfter(Event& e) {
     if(!e.before[0]) return;
-    const auto chunk=static_cast<uintptr_t>(e.before[2]);
-    if(chunk && nav::panelScriptInvalidatesCapture(chunk,e.before[3]!=0)) invalidatePanelScript();
+    if(e.before[2]) nav::panelScriptFinished(e.before[3]!=0);
     floorPanelScriptActive.store(e.before[1]!=0,std::memory_order_release);
 }
 void interactionBefore(Event& e) {e.before[0]=read<uint8_t>(e.args[0]+0xab);}
@@ -509,7 +508,7 @@ void refreshNavigation() {enqueue(nav::Query::Refresh);}
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
