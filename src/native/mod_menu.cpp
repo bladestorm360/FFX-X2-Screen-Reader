@@ -389,6 +389,16 @@ bool readKeyAvailable() {
     // unused field F11 back to native input (F6-F8 remain reserved globally).
     return namingReadbackAvailable() || guideKeysAvailable() || scene || inBattle() || escMenuActive();
 }
+// Shift+F11 on the ordinary field: say there is no guide, but only while the
+// native game does not use F11 and no menu, battle, guide or naming owns it.
+bool ordinaryFieldGuideFallbackAvailable() {
+    if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
+       inputDialogActive() || learningControllerBinding()) return false;
+    if(scene || inBattle() || escMenuActive() || sphereGridOpen() || guideKeysAvailable()) return false;
+    const auto scan=MapVirtualKeyW(VK_F11,MAPVK_VK_TO_VSC_EX);
+    return scan<0x80 && configuredKeyboardScanIsFree(scan);
+}
+void noGuideKey(bool) {emitReady(L"No puzzle guide for this area.");}
 void readPuzzleKey(bool shift) {
     if(readEnteredName()) return;
     if(gagazetActive()) { guideKey(shift?L"expected":L"step"); return; }
@@ -474,6 +484,7 @@ void installModMenu() {
     hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeysAvailable); hotkeyWhen(VK_F10,pathKey,guideKeysAvailable);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
+    hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);
     hotkeyChordWhen(VK_OEM_2,true,contextHelpKey,helpShortcutAvailable,true);
 }
 }

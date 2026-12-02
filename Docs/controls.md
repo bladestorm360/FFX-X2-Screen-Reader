@@ -128,7 +128,8 @@ Ordinary field F1–F5 and F9–F12 pass to the game; F6–F8 remain mod control
 
 F11 reads puzzle guidance in supported Cloister, Via, and Gagazet guide contexts.
 In native menus, battle, or the Escape menu, it repeats the current speech.
-Ordinary field F11 is passed through to the game. **F9/F10** select the
+Ordinary field F11 is passed through to the game. Shift+F11 there says
+"No puzzle guide for this area." unless the game uses F11. **F9/F10** select the
 previous/next step only while a supported guide is active; Shift+F11 reads the
 step inferred from game state when identifiable.
 
