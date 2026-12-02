@@ -212,6 +212,8 @@ uintptr_t encoded(unsigned off, const char* text) {
         else if(*text=='\n') *dst=3;
         else if(*text=='-') *dst=0x47;
         else if(*text=='.') *dst=0x48;
+        else if(*text==':') *dst=0x4a;
+        else if(*text=='?') *dst=0x4f;
         else if(*text=='!') *dst=0x3b;
         else if(*text=='+') *dst=0x45;
         else if(*text=='%') *dst=0x3f;
