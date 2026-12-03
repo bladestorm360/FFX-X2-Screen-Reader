@@ -90,10 +90,11 @@ void process() {
         f.search && f.controlled && f.focused && GetTickCount64()-f.stamp<=250 && std::isfinite(f.x) && std::isfinite(f.y) && std::isfinite(f.z);
     unsigned readEpoch=0;
     while(readRequests.tryPop(readEpoch)) if(have && readEpoch==f.epoch) {
-        // The script renders absolute X/Z, absolute Y plus minus only for Y>0,
-        // and truncates four fraction digits. Match those displayed digits.
-        auto shown=[](float number) { return std::floor(std::abs(double(number))*10000)/10000; };
-        wchar_t text[160]{};swprintf_s(text,L"X %.4f, Y %ls%.4f, Z %.4f",shown(f.x),f.y>0?L"minus ":L"",shown(f.y),shown(f.z));
+        // Free Search displays absolute world X/Z as screen X/Y. Its signed
+        // world Y is screen Z, with positive world Y spoken as minus. The UI
+        // truncates to three fraction digits, so match it rather than round.
+        auto shown=[](float number) { return std::floor(std::abs(double(number))*1000)/1000; };
+        wchar_t text[160]{};swprintf_s(text,L"X %.3f, Y %.3f, Z %ls%.3f",shown(f.x),shown(f.z),f.y>0?L"minus ":L"",shown(f.y));
         outputAt(text,true,"mod-airship-coordinates",f.epoch);
     }
     static unsigned previousRequest=0;static double best=0;static uint64_t improved=0;
