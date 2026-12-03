@@ -110,6 +110,7 @@ struct Owned {
     std::map<int,std::wstring> areas;nav::AreaNameDemand names;
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
+    int activeHuntStarter=-1;
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
@@ -249,10 +250,15 @@ void pathfind(const Pending& event,bool assist=false) {
     if(points.empty()) {resetNavAudio();emit(event,label(target)+(target.zone.valid?L": no reachable interaction zone on the connected floor":L": no connected collision route"),"navigation-path");if(assist) intent(event,target,nav::Intent::AssistFailed);return;}
     if(!assist && setting(Setting::AutoWalk)) extendInteractionApproach(s.mesh,target,points);
     routeNavAudio(points,target);
-    if(!assist && (target.butterfly || !setting(Setting::AutoWalk) || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);
-        emit(event,target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
-    if(setting(Setting::AutoWalk)) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
+    // Butterfly routes guide manual movement. Their touch zones can move
+    // between the route observation and a native movement request.
+    const bool walk=setting(Setting::AutoWalk) && !target.butterfly;
+    if(!assist && (!walk || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        if(walk) directions=nav::capRouteText(directions);
+        auto text=target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?std::wstring(L"Inside the trigger zone"):directions;
+        if(target.butterfly && setting(Setting::AutoWalk)) text+=L". Follow the butterfly route manually";
+        emit(event,std::move(text),"navigation-path");}
+    if(walk) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
 }
 void execute(const Pending& event) {
     auto& s=owned();const auto query=event.query.query;
@@ -351,6 +357,7 @@ void processPending() {
 void resetOwned(unsigned) {
     releaseOwnedGuideRefresh();
     if(!storage.ready()) return;auto& s=owned();s.entities.clear();s.pending.erase(std::remove_if(s.pending.begin(),s.pending.end(),[&](const Pending& event) {return event.query.epoch!=generation() || event.query.revision!=nav::navigationObservationRevision();}),s.pending.end());s.areas.clear();s.names={};s.selection={};s.list={};s.epoch=0;s.revision=0;s.ready=s.haveMesh=false;s.selected=0;s.mesh={};interested=false;retireOwnedReachability();
+    s.activeHuntStarter=-1;
 }
 void receiveQuery(const speechq::Header& header,const nav::QueryObservation& query) {
     auto& s=owned();if(s.pending.size()>=128) {if(query.query==nav::Query::GuideTarget) {QueuedPuzzleTarget retired;takePuzzleGuideTarget(query.local,query.resourceSerial,retired);}speechq::emitOwned(L"Navigation busy. Press again.",header,"navigation-pressure",false,false);return;}
@@ -371,12 +378,12 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);const auto controls=copiedControlContext(observation.controls);
     for(unsigned i=0;i<observation.areaNameCount;++i) {const auto& name=observation.areaNames[i];const auto text=decodeOwnedBytes(name.bytes.data(),name.length,OwnedTextMode::Terminated,controls);s.areas[name.index]=text.empty()?std::wstring{}:text.front();}
     bool missing=false,overflow=false;auto names=s.names;names.epoch=s.epoch;names.revision=s.revision;
-    std::vector<Entity> found;
+    std::vector<Entity> found;int activeHuntStarter=-1;
     const bool ready=nav::scanNavigationScene(observation,found,[&](int index) {
         if(index<0) return std::wstring{};const auto present=s.areas.find(index);if(present!=s.areas.end()) return present->second;
         missing=true;for(unsigned i=0;i<names.count;++i) if(names.indices[i]==index) return std::wstring{};
         if(names.count<names.indices.size()) names.indices[names.count++]=index;else overflow=true;return std::wstring{};
-    },[&](int index) {return nav::scenePersonName(observation,index,controls);});
+    },[&](int index) {return nav::scenePersonName(observation,index,controls);},&activeHuntStarter);
     if(!ready) {nav::navigationWaitingForData(true);return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
@@ -388,6 +395,8 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     if(!sameMesh) {s.mesh=nav::decodeNavigationSceneMesh(observation);s.haveMesh=true;}
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
     nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    if(activeHuntStarter!=s.activeHuntStarter && activeHuntStarter>=0 && s.selection.workerKind && s.selection.index==activeHuntStarter) s.selection={};
+    s.activeHuntStarter=activeHuntStarter;
     nav::orderEntities(found,s.entities,key,s.selection.valid);
     const bool sameRows=found.size()==s.entities.size() && std::equal(found.begin(),found.end(),s.entities.begin(),
         [](const Entity& a,const Entity& b) {return key(a)==key(b);});
@@ -410,7 +419,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     const bool absent=lostSelection && std::none_of(s.entities.begin(),s.entities.end(),[&](const Entity& e) {return key(e)==s.selection;});
     s.ready=true;
     const std::wstring pedestal=s.selected<rows.size() && rows[s.selected]->pushControl?instruction(*rows[s.selected]):std::wstring{};
-    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal);
+    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal,activeHuntStarter);
     if(lostSelection && !(hadRoute && absent && navRouteKnown())) {
         s.selection={};
         if(hadRoute && navRouteKnown()) loseNavRoute(L"destination unavailable");

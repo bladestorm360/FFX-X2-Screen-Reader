@@ -46,7 +46,7 @@ unsigned repeatCalls=0;
 bool repeatShortcutAvailable() {return repeatAvailable && !testInputDialog;}
 void repeatSpeech(bool) {++repeatCalls;}
 bool activity=false; unsigned activityInputs=0;
-bool minigameCapturesKey(unsigned vk) { return activity && vk==VK_F6; }
+bool minigameCapturesKey(unsigned vk) { return activity && (vk==VK_F6 || vk==VK_F1); }
 bool dispatchMinigameKey(unsigned vk,bool) { if(!minigameCapturesKey(vk)) return false; ++activityInputs; return true; }
 void installController() {}
 unsigned controllerPumps=0;
@@ -301,7 +301,18 @@ int main() {
     const auto beforeActivity=pressed; consumeKey(VK_F6,false); activity=false; drain();
     check(pressed==beforeActivity && activityInputs==0,"queued race key cannot fall through to field beacon after finish");
     activity=true; consumeKey(VK_F6,false); drain();
-    check(activityInputs==1 && pressed==beforeActivity,"active minigame key owns its contextual action"); activity=false;
+    check(activityInputs==1 && pressed==beforeActivity,"active minigame key owns its contextual action");
+    for(unsigned i=0;i<48;++i) {
+        keys[DIK_F1]=0x80;fire(0xfffe0001,state);drain();
+    }
+    check(activityInputs==2,"holding hunt F1 queues one direction request across repeated device reads");
+    keys.fill(0);fire(0xfffe0001,state);drain();
+    directKeyboard(false);
+    msg={};msg.message=WM_KEYDOWN;msg.wParam=VK_F1;fire(0xffff0000,message);drain();
+    msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);drain();
+    msg.message=WM_KEYUP;fire(0xffff0000,message);drain();
+    check(activityInputs==3,"fresh Windows hunt F1 queues one request through repeat and release");
+    directKeyboard(true);activity=false;
     hotkeyChordWhen(VK_F1,true,consoleKey,consoleContext,true);
     check(!capturesKey(VK_F1,false) && capturesKey(VK_F1,true),"field console requires Shift without capturing plain F1");
     check(!capturesKey(VK_F12,false) && !capturesKey(VK_F12,true),"F12 remains available to NVDA");

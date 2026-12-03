@@ -180,10 +180,7 @@ void startAutoWalk() {
     stop("new route");
     NavLeg leg;
     if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive) return;
-    // Ordinary octant/hysteresis steering can leave a narrow butterfly detour.
-    // This timed activity retains manual movement and the verified route cues.
-    if(leg.target.butterfly) { output(L"Follow the butterfly route manually",false,"auto-walk"); return; }
+        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);

@@ -54,5 +54,5 @@ void publishPositionalCue(float pan,float proximity,bool active,unsigned epoch);
 void publishButterflyCue(const ButterflyCue&);
 void updateNavTarget(const Entity&);
 // Sole preparation owner supplies copied state; no Native getter is entered.
-void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal);
+void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal,int activeHuntStarter=-1);
 }
