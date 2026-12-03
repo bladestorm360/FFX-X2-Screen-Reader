@@ -106,6 +106,27 @@ int main() {
     nativeOwner=true;check(!keyboard()[0xc8],"a recovered worker route does not re-enable the pre-gap mask");
     updateAutoWalk();check(keyboard()[0xc8],"fresh native steering resumes after the target returns");
     socketArrivalFixtures();
+    // Feed the two recorded poses through the ordinary (height-sensitive)
+    // waypoint owner. The log does not contain the intervening movement.
+    {
+        const Point start{-1187.811,-4.279,-227.520},bend{-1335.261,39.736,-174.242},next{-1392.980,37.340,-138.947};
+        Entity feather;feather.name=L"Chocobo feather";feather.position=next;
+        Mesh terrain;speechq::Header header{};header.generation=epoch;
+        stopAutoWalk();nativeOwner=false;clearNavRoute();
+        observation.epoch=epoch;observation.allowed=true;observation.collisionSerial=navCollisionSerial();
+        const auto observe=[&](Point pose) {
+            observation.player=pose;updateOwnedNavAudio(observation,terrain,{feather},header,L"");
+        };
+        observe(start);routeNavAudio({start,bend,next},feather);
+        const auto expectGoal=[&](Point pose,Point expected,const char* why) {
+            observe(pose);NavLeg current;check(navLeg(current) && !current.arrived && distanceXZ(current.goal,expected)<.001,why);
+        };
+        expectGoal({-1334.749,39.773,-176.283},bend,"mounted no-progress sample remains short of the first bend");
+        expectGoal({-1336.229,39.413,-171.397},bend,"reroute origin lies past the bend but outside its lateral tolerance");
+        expectGoal({bend.x,bend.y+8.01,bend.z},bend,"a matching X/Z on another level cannot advance the bend");
+        expectGoal(bend,next,"an observation at the bend advances to the next waypoint");
+        clearNavRoute();nativeOwner=true;
+    }
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
     std::puts("PASS: production route-clear/Auto walk interleaving stays silent for native and worker cancellation.");
 }

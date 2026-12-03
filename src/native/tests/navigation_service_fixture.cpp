@@ -6,6 +6,7 @@
 #include "navigation_scene_fixture.cpp"
 #undef main
 #include "../navigation_intents.hpp"
+#include "../butterfly_navigation.hpp"
 #include "../puzzle_guide_owned.hpp"
 #include "../puzzle_guide_targets.hpp"
 #include "../nav_audio.hpp"
@@ -13,6 +14,7 @@
 #include "../auto_walk.hpp"
 #include "../reachability.hpp"
 #include "../text_plan.hpp"
+#include "../navigation_order.hpp"
 namespace {
 unsigned starts=0,faces=0,arms=0,actions=0,refusals=0;
 std::array<uint8_t,0x668> cameraBytes{};
@@ -61,9 +63,54 @@ void work() {nativeOwner=false;ffx::drainSpeechDomainsForTest();ffx::drainReacha
 void key(unsigned vk,bool shift=false) {nativeOwner=true;navigationKeys.at(vk)(shift);}
 void fresh(unsigned events=3) {for(unsigned i=0;i<events;++i) {ownerEvent();work();}}
 ffx::Entity selected() {ffx::Entity target;nativeOwner=false;check(ffx::navigationSelectedForTest(target),"owned command selection available");nativeOwner=true;return target;}
+void remiemPassageFixture() {
+    using namespace ffx;
+    prepare("nagi0000");setScene();put(savedData.data(),uint16_t{223});
+    put(actorBodies[27].bytes.data(),uint16_t{0x5057});
+    check(nav::captureNavigationScene(sceneCapture,1,false),"Calm Lands observation captured");
+    auto& feather=sceneCapture.workers[26];feather.interactions.channels=1;feather.interactions.entries[0]=2;
+    auto& exit=sceneCapture.workers[101];exit.interactions.channels=16;exit.interactions.entries[4]=4;
+    // The real W101 line lies on the landing floor. Here two separate triangles
+    // stand in for the takeoff and landing floors around the two native zones.
+    put(exit.geometry.data(),110.f);put(exit.geometry.data()+8,4.f);
+    put(exit.geometry.data()+0x30,110.f);put(exit.geometry.data()+0x34,0.f);put(exit.geometry.data()+0x38,20.f);
+    Mesh mesh;
+    for(double x:{0.,100.}) {
+        Triangle t;t.valid=true;t.points[0]={x,0,0};t.points[1]={x+80,0,0};t.points[2]={x,0,80};
+        t.center={x+80./3,0,80./3};mesh.triangles.push_back(t);
+    }
+    nativeOwner=false;
+    const auto staged=[&](bool mounted,Point player) {
+        sceneCapture.saved.bytes[0x80]=mounted?1:0;sceneCapture.player=player;
+        std::vector<Entity> rows;
+        check(nav::scanNavigationScene(sceneCapture,rows,[](int){return std::wstring(L"Remiem Temple");},[](int){return std::wstring{};}),
+            "Calm Lands catalog scanned");
+        nav::stageFieldPassages(sceneCapture,mesh,rows);
+        for(const auto& e:rows) if(e.category==L"Exit" && e.worker==26)
+            return e.id==0x5057 && e.zone.talk && e.name.find(L"Exit 4 to Remiem Temple via chocobo feather")==0 &&
+                !navigationRouteOwned(mesh,player,e,rows).empty() &&
+                std::none_of(rows.begin(),rows.end(),[](const Entity& row){return row.worker==101;});
+        check(std::any_of(rows.begin(),rows.end(),[](const Entity& e){return e.worker==101 && e.zone.crossing;}),
+            "the real Remiem exit remains available");
+        return false;
+    };
+    check(staged(true,{1,0,1}),"mounted Remiem exit uses the reachable feather's talk zone before the jump");
+    check(!staged(true,{104,0,10}),"after the jump the reachable Remiem exit keeps its native line");
+    check(!staged(false,{1,0,1}),"an unmounted player cannot be sent to the feather jump");
+    sceneCapture.saved.valid=false;
+    check(!staged(true,{1,0,1}),"unknown mount state cannot authorize the jump");
+    sceneCapture.saved.valid=true;
+    feather.interactions.channels=0;
+    check(!staged(true,{1,0,1}),"a disabled feather cannot replace the exit");
+    nativeOwner=true;
+    std::puts("PASS: mounted Remiem passage uses the live feather until the crossing is reachable.");
+}
+#include "mushroom_rock_passage_fixture.inc"
 }
 int main() {try {
     using namespace ffx;check(startAtelResources(),"pipeline resource bootstrap");installAtelResources();installNavigation();
+    remiemPassageFixture();
+    statuePassageFixture();
     // Native encoded title getter: all requested IDs share a controlled ready
     // game-format string; exact getter bounds, copying and decoder are real.
     areaBytes[0]=0x50;areaBytes[1]=0x82;areaBytes[2]=0x74;areaBytes[3]=0x70;areaBytes[4]=0;

@@ -36,7 +36,7 @@
 #include <optional>
 namespace ffx {
 namespace nav {
-void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
+void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
     if(nativeGameThread() || copiedScene.epoch!=generation() || copiedScene.count>SceneWorkers || copiedScene.partCount>SceneParts ||
         !copiedScene.allowed || !copiedScene.control || !copiedScene.controlled || (mesh.triangles.empty() && !mesh.openPlane)) return;
     struct Context {const Scene& scene;const Mesh& mesh;std::vector<Entity>& entities;unsigned part;};
@@ -44,24 +44,34 @@ void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<
         Context context{copiedScene,mesh,entities,part};
         visitReadyAtelScript(copiedScene.parts[part].span,[](const AtelScript& script,void* opaque) {
             auto& c=*static_cast<Context*>(opaque);if(!navigationCatalog(script)) return;
-            const unsigned deckLocal=script.name=="hiku0000"?25:script.name=="hiku2000"?13:~0u;
-            if(deckLocal==~0u) return;
-            int deck=-1,up=-1;
-            for(unsigned i=0;i<c.scene.count;++i) {const auto& worker=c.scene.workers[i];if(worker.valid && worker.global==i && worker.part==c.part) {
-                if(worker.local==deckLocal) deck=worker.global;
-                if(worker.local==deckLocal+4) up=worker.global;
-            }}
             auto& rows=c.entities;
-            const auto door=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==deck && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            const auto lift=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==up && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            if(door==rows.end() || lift==rows.end()) return;
-            // Stage only when the copied floor actually reaches the live lift
-            // but cannot reach the deck trigger. No inferred floor/height or
-            // synthetic cross-floor path; every consumer gets the same lift.
-            if(!navigationRouteOwned(c.mesh,c.scene.player,*door,rows).empty() ||
-                navigationRouteOwned(c.mesh,c.scene.player,*lift,rows).empty()) return;
-            lift->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
-            rows.erase(door);
+            const bool feather=script.name=="nagi0000";
+            const bool statue=script.name=="kino0000";
+            unsigned destinationLocal,viaLocal;
+            if(feather) {destinationLocal=101;viaLocal=26;}
+            else if(statue) {destinationLocal=46;viaLocal=44;}
+            else if(script.name=="hiku0000") {destinationLocal=25;viaLocal=29;}
+            else if(script.name=="hiku2000") {destinationLocal=13;viaLocal=17;}
+            else return;
+            const auto findRow=[&](unsigned local,const wchar_t* category) {
+                return std::find_if(rows.begin(),rows.end(),[&](const Entity& e) {
+                    if(e.worker<0 || static_cast<unsigned>(e.worker)>=c.scene.count || e.inactive || !e.zone.valid || e.category!=category) return false;
+                    const auto& w=c.scene.workers[e.worker];
+                    return w.valid && w.global==static_cast<unsigned>(e.worker) && w.part==c.part && w.local==local;
+                });
+            };
+            const auto destination=findRow(destinationLocal,statue?L"Object":L"Exit");
+            const auto via=findRow(viaLocal,statue?L"Event":feather?L"Object":L"Exit");
+            if(destination==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
+            // Keep the direct target whenever it is reachable. Otherwise
+            // route every consumer to the actual, reachable boarding action.
+            if(!navigationRouteOwned(c.mesh,c.scene.player,*destination,rows).empty() ||
+                navigationRouteOwned(c.mesh,c.scene.player,*via,rows).empty()) return;
+            via->category=destination->category;
+            if(statue) via->name=L"Statue via lift. Confirm to ride up, then select the Statue again";
+            else if(feather) via->name=destination->name+L" via chocobo feather. Confirm to jump, then select the temple exit again";
+            else via->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
+            rows.erase(destination);
         },&context);
     }
 }
@@ -377,7 +387,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
         s.meshContext.collision.remaps==geometry.collision.remaps && (!geometry.swimming || (s.meshContext.floor==geometry.floor && s.meshContext.player.y==geometry.player.y));
     if(!sameMesh) {s.mesh=nav::decodeNavigationSceneMesh(observation);s.haveMesh=true;}
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
-    nav::stageAirshipPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
     nav::orderEntities(found,s.entities,key,s.selection.valid);
     const bool sameRows=found.size()==s.entities.size() && std::equal(found.begin(),found.end(),s.entities.begin(),
         [](const Entity& a,const Entity& b) {return key(a)==key(b);});

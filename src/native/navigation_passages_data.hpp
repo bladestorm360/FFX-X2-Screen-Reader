@@ -7,6 +7,14 @@ struct NavigationPassageRecord {
     NavigationTarget target;
 };
 inline const NavigationPassageRecord navigationPassageTargets[] = {
+    // W44:5 and W45:5 check the ride button inside their rectangles. Entry 6
+    // displays the Up/Down prompt. W46:2 is the Statue's talk action.
+    {"kino0000",73393,0x91d50d89,44,{44,2,-1,-1,L"Lift up. Confirm to ride",EntryMask(0x20),2}},
+    {"kino0000",73393,0x91d50d89,45,{45,2,-1,-1,L"Lift down. Confirm to ride",EntryMask(0x20),2}},
+    {"kino0000",73393,0x91d50d89,46,{46,6,-1,-1,L"Statue",EntryMask(0x4),2}},
+    // W26 talk entry 2 requests the outbound chocobo jump, W72:10.
+    {"nagi0000",225132,0x6722a493,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
+    {"nagi0000",225368,0x42b3fc26,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
     // City platform boarding uses touch entry4 and requests native player/map
     // motion. The ordinary text/treasure catalog misses these non-actor stops.
     // Preserve actual shape/callback enablement while a platform is moving.

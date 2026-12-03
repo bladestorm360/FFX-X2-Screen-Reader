@@ -65,7 +65,7 @@ void captureNavigationAreaNames(Scene&,const AreaNameDemand&);
 // next bounded native observation. They must never enter engine getters.
 using SceneNameLookup=std::function<std::wstring(int)>;
 bool scanNavigationScene(const Scene&,std::vector<Entity>&,const SceneNameLookup& areas,const SceneNameLookup& people);
-void stageAirshipPassages(const Scene&,const Mesh&,std::vector<Entity>&);
+void stageFieldPassages(const Scene&,const Mesh&,std::vector<Entity>&);
 Mesh decodeNavigationSceneMesh(const Scene&);
 std::wstring sceneSwimmingInstruction(const Scene&);
 std::wstring scenePersonName(const Scene&,int,const OwnedTextContext&);

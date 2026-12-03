@@ -398,6 +398,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             }continue;
         }
         const auto target=navigationTarget(catalog,index);const bool bound=w.actor>=0;const auto model=bound?field<uint16_t>(s.actors[w.actor].bytes,0):0;
+        // W26:2 tests bit 0 of saved byte 0x80 before requesting the jump.
+        if(target && script.name=="nagi0000" && index==26 &&
+            (model!=0x5057 || !s.saved.valid || !(s.saved.bytes[0x80]&1))) continue;
         const bool presence=navigationActorPresence(catalog,model,bound);
         const bool saveSphere=bound && navigationSaveSphereModel(model),nativeObject=saveSphere || (bound && model==0x5002);
         const auto useful=saveSphere || presence?EntryMask{}:target?target->entries:EntryMask{};unsigned channels=0;
