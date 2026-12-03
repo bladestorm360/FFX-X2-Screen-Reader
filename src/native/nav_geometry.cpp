@@ -233,16 +233,24 @@ bool nearWalkable(const Mesh& mesh, Point p, double threshold) {
     return false;
 }
 bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
+    // Every graph traversal tests neighbouring edges. Most vertex pairs are
+    // identical or differ by a whole floor unit. Reserve hypot for seams
+    // close on both axes, where the radial tolerance decides the result.
+    const auto sameXZ=[](const Point& p,const Point& q) {
+        const double dx=p.x-q.x,dz=p.z-q.z;
+        return std::abs(dx)<.000001 && std::abs(dz)<.000001 &&
+            (dx==0 || dz==0 || std::hypot(dx,dz)<.000001);
+    };
     std::array<unsigned,3> shared{}; unsigned count=0;
     for(unsigned j=0;j<3;++j) for(unsigned k=0;k<3;++k) {
         const auto x=a.points[j],y=b.points[k];
         // The native neighbour table links physical edges. Distinct vertex
         // indices may hold identical coordinates at an exported seam.
-        if(distanceXZ(x,y)<.000001 && std::abs(x.y-y.y)<.000001) {
+        if(sameXZ(x,y) && std::abs(x.y-y.y)<.000001) {
             bool duplicate=false;
             for(unsigned i=0;i<count;++i) {
                 const auto previous=a.points[shared[i]];
-                if(distanceXZ(previous,x)<.000001 && std::abs(previous.y-x.y)<.000001) duplicate=true;
+                if(sameXZ(previous,x) && std::abs(previous.y-x.y)<.000001) duplicate=true;
             }
             if(!duplicate) shared[count++]=j;
             break;
@@ -252,7 +260,7 @@ bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
     // projected duplicate vertices still form one physical edge, not three.
     if(count!=2) return false;
     const auto x=a.points[shared[0]],y=a.points[shared[1]];
-    if(distanceXZ(x,y)<.000001) return false;
+    if(sameXZ(x,y)) return false;
     midpoint={(x.x+y.x)/2,(x.y+y.y)/2,(x.z+y.z)/2}; return true;
 }
 std::vector<int> path(const Mesh& mesh, int start, int end,bool requirePortal,const Point* origin) {
