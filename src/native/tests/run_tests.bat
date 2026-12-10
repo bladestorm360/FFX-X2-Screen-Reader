@@ -448,6 +448,10 @@ copy /Y "%REPO_ROOT%\install\native\MinHook.x86.dll" MinHook.x86.dll >nul
 if not "%errorlevel%"=="0" goto failed
 .\proxy_forwarding.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:utility_control_fixture.exe "%TEST_SRC%utility_control_fixture.cpp" "%TEST_SRC%..\utility_scripts.cpp" /link user32.lib
+if not "%errorlevel%"=="0" goto failed
+.\utility_control_fixture.exe
+if not "%errorlevel%"=="0" goto failed
 :utilities
 if not defined FFX_PUBLIC_TESTS goto utilities_have
 echo SKIP: utilities needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\maps_v3.json"
