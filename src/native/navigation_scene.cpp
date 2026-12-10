@@ -428,6 +428,25 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?1u:region?0x20u:0u,s.extraTalkRange);
         e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
             ((index>=48 && index<=55) || index==61 || index==62 || index==64);
+        // Macalania's reset tiles reference worker 0 (the player's worker), not -1.
+        if(w.type==6 && !e.zone.valid) {
+            int16_t reference=0;std::memcpy(&reference,w.geometry.data()+0x28,sizeof(reference));
+            for(unsigned j=0;reference>=0 && j<s.count;++j) {const auto& other=s.workers[j];
+                if(!other.valid || other.part!=w.part || other.local!=static_cast<unsigned>(reference)) continue;
+                // Live mcyt0500: worker 0 is type 1 with no bound actor; its
+                // current point (worker+0x558+0x10, read by native 867CE4)
+                // equals the player position at rest. While walking it trails
+                // the actor (live: 3.0 units apart), and while a message or
+                // script owns the player controlled is false. The native test
+                // reads this worker's point whatever it is, so only the
+                // tracking matters: allow 6 units, ignore control. On a ramp
+                // the trail also shows in height (live: 3.1 units).
+                const Point current{field<float>(other.geometry,0x10),field<float>(other.geometry,0x14),field<float>(other.geometry,0x18)};
+                const bool player=other.type>=1 && other.type<=3 && distanceXZ(current,s.player)<6 && std::abs(current.y-s.player.y)<6;
+                if(player) {e.zone=playerEntryRegion(w.geometry,0x20,true);e.zone.worker=w.global;}
+                break;
+            }
+        }
         if(w.type==6 && !e.zone.valid) e.inactive=true;
         if(!e.pushControl || e.pushControl>2) competitors(e,s,context.rows);pedestalZone(e,s,w,context.rows,script);butterflyStarter(e,s,w,row,course);
         if(e.category==L"Exit" && room!=-2) {if(room<0) room=scanWorker(script,index,&activeEntries).room;e.name=navigationExitName(script,index,room,e.name,context.areas);}
