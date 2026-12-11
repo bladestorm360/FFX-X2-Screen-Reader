@@ -83,6 +83,17 @@ int main() {try {
     key(VK_OEM_5);ownerEvent();work();
     NavLeg leg;check(navLeg(leg) && leg.target.swimDepth,"owned command publishes a complete Native steering snapshot");
     const auto oldStarts=starts;ownerEvent();check(starts==oldStarts+1 && actions>0,"copied route hands approved start back to Native");work();
+    // A fast solver must still refuse a route whose source aged in the queue.
+    check(nav::captureNavigationScene(sceneCapture,nav::navigationObservationRevision(),true),"capture the active route for freshness checks");
+    const auto tryStart=[&](ULONGLONG capturedAt) {
+        sceneCapture.capturedAt=capturedAt;nativeOwner=false;
+        check(nav::submitNavigationIntent(sceneCapture,target,nav::Intent::Start,manualInputRevision,nav::navigationIntentRevision()),
+            "submit the same route and target for native qualification");
+        nativeOwner=true;const auto before=starts;nav::dispatchNavigationIntents();return starts!=before;
+    };
+    check(tryStart(GetTickCount64()),"current observation starts the same walk");
+    check(!tryStart(GetTickCount64()-251),"a position older than 250 ms cannot start a walk");
+    check(!tryStart(GetTickCount64()+1000),"a future-dated position cannot start a walk");
     key(VK_OEM_5);ownerEvent();work();const auto canceledStarts=starts;++manualInputRevision;ownerEvent();work();
     check(starts==canceledStarts && refusals>0,"manual input cancels delayed start without reactivating movement");
     const auto copiedBefore=navigationSaid.size();key('P');ownerEvent();

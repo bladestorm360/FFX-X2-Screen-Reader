@@ -336,13 +336,17 @@ std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const Interact
     using Entry=std::pair<double,int>;
     std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> pending; pending.push({0,start});
     const auto anchors=interactionAnchors(zone,player);
+    // Skip endpoint tests on distant triangles, but still traverse their neighbours.
+    // Two extra units cover the 1.01-unit line tolerance and boundary rounding.
+    const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
+    const double radius=extent+std::max(0.0,zone.range)+2;
     struct Goal { double cost; Point position; int triangle; };
     std::vector<Goal> goals;
     while(!pending.empty()) {
         nav::checkComputation();
         const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
         const auto& triangle=mesh.triangles[at];
-        for(const auto anchor:anchors) {
+        if(zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius) for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
             const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));
@@ -353,10 +357,14 @@ std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const Interact
         for(int next:triangle.neighbours) {
             if(next<0 || static_cast<size_t>(next)>=mesh.triangles.size()) continue;
             const auto& t=mesh.triangles[next]; if(!t.valid || (t.collision!=0 && t.collision!=2)) continue;
+            // Edge costs are nonnegative. Only prove a portal and its event
+            // direction when this edge can improve the route to its neighbour.
+            if(cost[next]<=value) continue;
+            const double candidate=value+distanceXZ(triangle.center,t.center);
+            if(!(candidate<cost[next])) continue;
             Point portal; if(!floorPortal(triangle,t,portal)) continue;
             if(!routeEdgeAllowed(mesh,at,next,portal,at==start?&player:nullptr)) continue;
-            const double candidate=value+distanceXZ(triangle.center,t.center);
-            if(candidate<cost[next]) { cost[next]=candidate; pending.push({candidate,next}); }
+            cost[next]=candidate; pending.push({candidate,next});
         }
     }
     std::stable_sort(goals.begin(),goals.end(),[](const Goal& a,const Goal& b) { nav::checkComputation();return a.cost<b.cost; });
