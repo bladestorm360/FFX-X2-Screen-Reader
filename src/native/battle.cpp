@@ -28,6 +28,7 @@ struct CommandFocus {
     uintptr_t window=0;
     unsigned epoch=0,type=0;
     int row=0,id=0,actor=0;
+    unsigned count=0;
     bool operator==(const CommandFocus& other) const {
         return window==other.window && epoch==other.epoch && type==other.type &&
             row==other.row && id==other.id && actor==other.actor;
@@ -71,13 +72,20 @@ TextRef commandName(TextPlan& p,uintptr_t win,unsigned id,unsigned type) {
         planConcat(p,planInteger(p,quantity(id)),planLiteral(p,L")"))));
     return planPair(p,TextPlanOp::IfText,text,line);
 }
+// Submenu lists only; the main bar (0), Left/Right bars (0xC/0xD) and Gil amounts (0x15/0x16) are not rows.
+bool indexedList(unsigned type) {
+    switch(type) {
+    case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 0xa: case 0xe: case 0xf: case 0x11: case 0x14: return true;
+    default: return false;
+    }
+}
 CommandFocus commandFocus(uintptr_t win) {
     if(!win || read<uint8_t>(win+1)!=4 || !read<unsigned>(win+0x44)) return {};
     const auto row=read<int16_t>(win+0x42,-1);
     const auto list=read<uintptr_t>(win+0x20);
     const auto count=read<unsigned>(win+0x24);
     if(!list || count>0x1000 || static_cast<unsigned>(row)>=count) return {};
-    return {win,generation(),read<uint16_t>(win+6),row,read<uint16_t>(list+row*2,0xffff),read<int16_t>(win+8,-1)};
+    return {win,generation(),read<uint16_t>(win+6),row,read<uint16_t>(list+row*2,0xffff),read<int16_t>(win+8,-1),count};
 }
 void speakCommand(const CommandFocus& focus,RowAvailability availability) {
     if(focus==spokenCommand && availability==spokenAvailability) return;
@@ -97,10 +105,14 @@ void speakCommand(const CommandFocus& focus,RowAvailability availability) {
         const auto description=planRecordDescription(p,0x39a4c0,id);
         detail=planPair(p,TextPlanOp::Or,description,planEncoded(p,address(0xf3f4f8),128,TextPlanOp::Lines));
     }
-    const auto name=commandName(p,win,id,type);
+    const auto locale=nativeMenuLanguage();
+    const bool indexed=setting(Setting::MenuIndex)!=0 && indexedList(type);
+    auto name=commandName(p,win,id,type);
+    if(indexed && type==10) name=planMenuListIndex(p,name,focus.row,focus.count,locale);
     p.headline=type==10?planSuffix(p,name,detail,L", "):name;
     if(availability==RowAvailability::Unavailable)
-        p.headline=planSuffix(p,p.headline,planLiteral(p,menuAvailabilityText(nativeMenuLanguage()).unavailable),L", ");
+        p.headline=planSuffix(p,p.headline,planLiteral(p,menuAvailabilityText(locale).unavailable),L", ");
+    if(indexed && type!=10) p.headline=planMenuListIndex(p,p.headline,focus.row,focus.count,locale);
     planSelectionDetail(p,detail,type!=10 && (setting(Setting::CombatDetail)!=0 || setting(Setting::AutoDetail)!=0));
     if(commitTextPlan(p)) {spokenCommand=focus;spokenAvailability=availability;}
 }

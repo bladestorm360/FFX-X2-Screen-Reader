@@ -164,7 +164,9 @@ It uses dialogue text independently of other mod announcements and expires
 when dialogue closes. Native TK Al Bhed glyphs follow collected Primers.
 **Menu indexing** defaults Off in F8 > Miscellaneous. It also reads the
 position in field Items, Key Items, Abilities, equipment, Customize and
-Overdrive lists that expose a native count. An empty cell beyond the final
+Overdrive lists that expose a native count. In battle it also reads the position in Item, Use, Mix, Skill,
+Special, Black Magic, White Magic, Overdrive, Summon, Weapon, Armor and party
+Change lists. The main command bar and Gil amounts are not indexed. An empty cell beyond the final
 item says “Empty” without a position. Empty cells clear the previous item’s
 description on **I** and Autodetail.
 
