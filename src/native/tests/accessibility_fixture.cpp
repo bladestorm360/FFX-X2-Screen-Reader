@@ -4,6 +4,7 @@
 #include "../events.hpp"
 #include "test_copied_controls.hpp"
 #include "../controller.hpp"
+#include "../hotkey_names.hpp"
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
@@ -185,6 +186,20 @@ void contextHelpChecks() {
     const auto help=[&]() {pressForTest(chord,true);return said.back();};
     check(help().find(L"Field.")==0,"field help speaks");
     if(repeatShortcutAvailable()) check(said.back().find(L"L repeats the last game")!=std::wstring::npos,"field help advertises available repeat");
+    // A controller as the last used device switches mod key names to the saved bindings.
+    inputDeviceMark.store(1);
+    check(modKeyName(ModKey::Route)==L"Right trigger" && modKeyName(ModKey::PuzzleStep)==L"View, then South face" &&
+        modKeyName(ModKey::PuzzlePath)==L"View, then East face","controller mod key names");
+    check(deviceKeyText(L"Then press F10. Shift F10 and F100 stay. Backslash walks; F9 goes back.")==
+        L"Then press View, then East face. Shift F10 and F100 stay. Right trigger walks; View, then South face goes back.","controller key text swaps whole-word keys only");
+    check(help().find(L"Backslash")==std::wstring::npos && help().find(L"Right trigger")!=std::wstring::npos,"controller field help names the route binding");
+    {
+        std::array<int,pad::CountCommands> unbound{};std::copy(std::begin(pad::defaults),std::end(pad::defaults),unbound.begin());unbound[pad::Route]=-1;publishSpokenControllerBindings(unbound);
+        check(modKeyName(ModKey::Route)==L"backslash on the keyboard","unassigned controller command falls back to the keyboard key");
+        publishSpokenControllerBindings(pad::defaults);
+    }
+    inputDeviceMark.store(0);
+    check(modKeyName(ModKey::Route)==L"backslash" && deviceKeyText(L"Then press F10.")==L"Then press F10." && help().find(L"Backslash")!=std::wstring::npos,"keyboard key names stay unchanged");
     configScans[0]=static_cast<uint8_t>(scan);
     for(const unsigned slot:{0u,49u,74u}) {
         keyboardConfig.ids[slot]=28;
@@ -457,6 +472,7 @@ int main() {
     check(!repeatShortcutAvailable(),"controller binding capture keeps exclusive focus from repeat");
     captureControllerBinding(pad::bit(pad::West));
     check(controllerBinding(pad::PreviousTarget)==pad::West && controllerBinding(pad::Gil)==pad::Left,"binding collision swaps assignments");
+    check(spokenControllerBinding(pad::PreviousTarget)==pad::West && spokenControllerBinding(pad::Gil)==pad::Left,"rebinding updates spoken controller names");
     drainSettingsForTest();
     check(GetPrivateProfileIntW(L"Controller",L"command_1",999,settingsPath().c_str())==pad::West,"rebinding persists");
     menuKeyForTest(VK_RETURN); captureControllerBinding(pad::bit(pad::View));

@@ -28,6 +28,7 @@
 #include "context_help_text.hpp"
 #include "battle_sensor.hpp"
 #include "game_bindings.hpp"
+#include "hotkey_names.hpp"
 #include "shops.hpp"
 #include "status_review.hpp"
 #include <atomic>
@@ -212,7 +213,7 @@ void description() {
             else if(item==option(Setting::SphereNodeNumbers)) emitReady(sphereUiText(nativeMenuLanguage()).numberHelp);
             else if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
                 const auto controls=planPair(p,TextPlanOp::Or,named,planLiteral(p,L"Press the game's configured dodge action once when the beep begins."));p.headline=planConcat(p,planConcat(p,planLiteral(p,description),planLiteral(p,L" ")),controls);commitTextPlan(p); }
-            else emitReady(description);
+            else emitReady(deviceKeyText(description).c_str());
         }
         else if(item==SpeechBackendMenu) emitReady(L"Choose Automatic or an available Prism speech backend. Voice and speed remain controlled by that backend.");
         else if(item==SpeechOptionsMenu) emitReady(L"Open speech settings for naming glyphs.");
@@ -345,7 +346,7 @@ bool guideKeysAvailable() {
     return captureUtilityScript(script) && captureCurrentTrial(script)!=nullptr;
 }
 TextRef gameHelp(TextPlan& plan,const ContextHelpText& text) {
-    auto line=[&](const wchar_t* value) {return planLiteral(plan,value);};
+    auto line=[&](const wchar_t* value) {return planLiteral(plan,deviceKeyText(value).c_str());};
     auto append=[&](TextRef base,const wchar_t* value) {return planSuffix(plan,base,line(value),L" ");};
     // The Escape overlay owns input even when the underlying Grid or battle is still open.
     if(escMenuActive()) return escControlsAvailable()?append(line(text.menu),text.footer):line(text.menu);
