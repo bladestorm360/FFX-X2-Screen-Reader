@@ -397,6 +397,10 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:navigation_fixture.exe "%TEST_SRC%naviga
 if not "%errorlevel%"=="0" goto failed
 .\navigation_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:side_content_fixture.exe "%TEST_SRC%side_content_fixture.cpp" "%TEST_SRC%..\navigation_targets.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\side_content_fixture.exe
+if not "%errorlevel%"=="0" goto failed
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:route_format_fixture.exe "%TEST_SRC%route_format_fixture.cpp"
 if not "%errorlevel%"=="0" goto failed
 route_format_fixture.exe

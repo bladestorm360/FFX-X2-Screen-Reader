@@ -36,7 +36,7 @@
 #include <optional>
 namespace ffx {
 namespace nav {
-void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
+void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
     if(nativeGameThread() || copiedScene.epoch!=generation() || copiedScene.count>SceneWorkers || copiedScene.partCount>SceneParts ||
         !copiedScene.allowed || !copiedScene.control || !copiedScene.controlled || (mesh.triangles.empty() && !mesh.openPlane)) return;
     struct Context {const Scene& scene;const Mesh& mesh;std::vector<Entity>& entities;unsigned part;};
@@ -44,24 +44,34 @@ void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<
         Context context{copiedScene,mesh,entities,part};
         visitReadyAtelScript(copiedScene.parts[part].span,[](const AtelScript& script,void* opaque) {
             auto& c=*static_cast<Context*>(opaque);if(!navigationCatalog(script)) return;
-            const unsigned deckLocal=script.name=="hiku0000"?25:script.name=="hiku2000"?13:~0u;
-            if(deckLocal==~0u) return;
-            int deck=-1,up=-1;
-            for(unsigned i=0;i<c.scene.count;++i) {const auto& worker=c.scene.workers[i];if(worker.valid && worker.global==i && worker.part==c.part) {
-                if(worker.local==deckLocal) deck=worker.global;
-                if(worker.local==deckLocal+4) up=worker.global;
-            }}
             auto& rows=c.entities;
-            const auto door=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==deck && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            const auto lift=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==up && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            if(door==rows.end() || lift==rows.end()) return;
-            // Stage only when the copied floor actually reaches the live lift
-            // but cannot reach the deck trigger. No inferred floor/height or
-            // synthetic cross-floor path; every consumer gets the same lift.
-            if(!navigationRouteOwned(c.mesh,c.scene.player,*door,rows).empty() ||
-                navigationRouteOwned(c.mesh,c.scene.player,*lift,rows).empty()) return;
-            lift->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
-            rows.erase(door);
+            const bool feather=script.name=="nagi0000";
+            const bool statue=script.name=="kino0000";
+            unsigned destinationLocal,viaLocal;
+            if(feather) {destinationLocal=101;viaLocal=26;}
+            else if(statue) {destinationLocal=46;viaLocal=44;}
+            else if(script.name=="hiku0000") {destinationLocal=25;viaLocal=29;}
+            else if(script.name=="hiku2000") {destinationLocal=13;viaLocal=17;}
+            else return;
+            const auto findRow=[&](unsigned local,const wchar_t* category) {
+                return std::find_if(rows.begin(),rows.end(),[&](const Entity& e) {
+                    if(e.worker<0 || static_cast<unsigned>(e.worker)>=c.scene.count || e.inactive || !e.zone.valid || e.category!=category) return false;
+                    const auto& w=c.scene.workers[e.worker];
+                    return w.valid && w.global==static_cast<unsigned>(e.worker) && w.part==c.part && w.local==local;
+                });
+            };
+            const auto destination=findRow(destinationLocal,statue?L"Object":L"Exit");
+            const auto via=findRow(viaLocal,statue?L"Event":feather?L"Object":L"Exit");
+            if(destination==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
+            // Keep the direct target whenever it is reachable. Otherwise
+            // route every consumer to the actual, reachable boarding action.
+            if(!navigationRouteOwned(c.mesh,c.scene.player,*destination,rows).empty() ||
+                navigationRouteOwned(c.mesh,c.scene.player,*via,rows).empty()) return;
+            via->category=destination->category;
+            if(statue) via->name=L"Statue via lift. Confirm to ride up, then select the Statue again";
+            else if(feather) via->name=destination->name+L" via chocobo feather. Confirm to jump, then select the temple exit again";
+            else via->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
+            rows.erase(destination);
         },&context);
     }
 }
@@ -100,6 +110,7 @@ struct Owned {
     std::map<int,std::wstring> areas;nav::AreaNameDemand names;
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
+    int activeHuntStarter=-1;
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
@@ -239,10 +250,15 @@ void pathfind(const Pending& event,bool assist=false) {
     if(points.empty()) {resetNavAudio();emit(event,label(target)+(target.zone.valid?L": no reachable interaction zone on the connected floor":L": no connected collision route"),"navigation-path");if(assist) intent(event,target,nav::Intent::AssistFailed);return;}
     if(!assist && setting(Setting::AutoWalk)) extendInteractionApproach(s.mesh,target,points);
     routeNavAudio(points,target);
-    if(!assist && (target.butterfly || !setting(Setting::AutoWalk) || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);
-        emit(event,target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
-    if(setting(Setting::AutoWalk)) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
+    // Butterfly routes guide manual movement. Their touch zones can move
+    // between the route observation and a native movement request.
+    const bool walk=setting(Setting::AutoWalk) && !target.butterfly;
+    if(!assist && (!walk || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        if(walk) directions=nav::capRouteText(directions);
+        auto text=target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?std::wstring(L"Inside the trigger zone"):directions;
+        if(target.butterfly && setting(Setting::AutoWalk)) text+=L". Follow the butterfly route manually";
+        emit(event,std::move(text),"navigation-path");}
+    if(walk) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
 }
 void execute(const Pending& event) {
     auto& s=owned();const auto query=event.query.query;
@@ -341,6 +357,7 @@ void processPending() {
 void resetOwned(unsigned) {
     releaseOwnedGuideRefresh();
     if(!storage.ready()) return;auto& s=owned();s.entities.clear();s.pending.erase(std::remove_if(s.pending.begin(),s.pending.end(),[&](const Pending& event) {return event.query.epoch!=generation() || event.query.revision!=nav::navigationObservationRevision();}),s.pending.end());s.areas.clear();s.names={};s.selection={};s.list={};s.epoch=0;s.revision=0;s.ready=s.haveMesh=false;s.selected=0;s.mesh={};interested=false;retireOwnedReachability();
+    s.activeHuntStarter=-1;
 }
 void receiveQuery(const speechq::Header& header,const nav::QueryObservation& query) {
     auto& s=owned();if(s.pending.size()>=128) {if(query.query==nav::Query::GuideTarget) {QueuedPuzzleTarget retired;takePuzzleGuideTarget(query.local,query.resourceSerial,retired);}speechq::emitOwned(L"Navigation busy. Press again.",header,"navigation-pressure",false,false);return;}
@@ -361,12 +378,12 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);const auto controls=copiedControlContext(observation.controls);
     for(unsigned i=0;i<observation.areaNameCount;++i) {const auto& name=observation.areaNames[i];const auto text=decodeOwnedBytes(name.bytes.data(),name.length,OwnedTextMode::Terminated,controls);s.areas[name.index]=text.empty()?std::wstring{}:text.front();}
     bool missing=false,overflow=false;auto names=s.names;names.epoch=s.epoch;names.revision=s.revision;
-    std::vector<Entity> found;
+    std::vector<Entity> found;int activeHuntStarter=-1;
     const bool ready=nav::scanNavigationScene(observation,found,[&](int index) {
         if(index<0) return std::wstring{};const auto present=s.areas.find(index);if(present!=s.areas.end()) return present->second;
         missing=true;for(unsigned i=0;i<names.count;++i) if(names.indices[i]==index) return std::wstring{};
         if(names.count<names.indices.size()) names.indices[names.count++]=index;else overflow=true;return std::wstring{};
-    },[&](int index) {return nav::scenePersonName(observation,index,controls);});
+    },[&](int index) {return nav::scenePersonName(observation,index,controls);},&activeHuntStarter);
     if(!ready) {nav::navigationWaitingForData(true);return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
@@ -377,7 +394,9 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
         s.meshContext.collision.remaps==geometry.collision.remaps && (!geometry.swimming || (s.meshContext.floor==geometry.floor && s.meshContext.player.y==geometry.player.y));
     if(!sameMesh) {s.mesh=nav::decodeNavigationSceneMesh(observation);s.haveMesh=true;}
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
-    nav::stageAirshipPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    if(activeHuntStarter!=s.activeHuntStarter && activeHuntStarter>=0 && s.selection.workerKind && s.selection.index==activeHuntStarter) s.selection={};
+    s.activeHuntStarter=activeHuntStarter;
     nav::orderEntities(found,s.entities,key,s.selection.valid);
     const bool sameRows=found.size()==s.entities.size() && std::equal(found.begin(),found.end(),s.entities.begin(),
         [](const Entity& a,const Entity& b) {return key(a)==key(b);});
@@ -400,7 +419,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     const bool absent=lostSelection && std::none_of(s.entities.begin(),s.entities.end(),[&](const Entity& e) {return key(e)==s.selection;});
     s.ready=true;
     const std::wstring pedestal=s.selected<rows.size() && rows[s.selected]->pushControl?instruction(*rows[s.selected]):std::wstring{};
-    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal);
+    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal,activeHuntStarter);
     if(lostSelection && !(hadRoute && absent && navRouteKnown())) {
         s.selection={};
         if(hadRoute && navRouteKnown()) loseNavRoute(L"destination unavailable");

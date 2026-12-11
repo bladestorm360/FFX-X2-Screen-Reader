@@ -321,6 +321,7 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
 struct BuildContext {
     const Scene& scene;const std::array<OwnedRow,SceneWorkers>& rows;unsigned part;
     std::vector<Entity>& entities;std::vector<Entity>& butterflies;const SceneNameLookup& areas;const SceneNameLookup& people;
+    int& activeHuntStarter;
 };
 int partBinding(const PartFact& part,unsigned low,int fallback=-1) {
     if(!part.bindingsReady) return fallback;
@@ -360,7 +361,7 @@ const butterfly::Course* butterflyCourse(const AtelScript& script) {
     for(const auto& course:butterfly::courses) if(script.name==course.name && script.codeLength==course.length && script.checksum==course.hash && script.workers.size()==course.workers) return &course;return nullptr;
 }
 void butterflyStarter(Entity& e,const Scene& s,const WorkerFact& w,const OwnedRow& row,const butterfly::Course* course) {
-    if(!course || w.local!=(course==&butterfly::courses[0]?19u:9u)) return;
+    if(!course || w.local!=course->first-1) return;
     e.name=L"Butterfly hunt start";e.category=L"Object";e.butterfly=e.butterflyStart=true;e.hazardous=false;e.butterflyEpoch=s.epoch;e.usefulEntries=EntryMask(0x30u);
     e.inactive=true;e.zone.valid=false;
     if(w.actor<0 || !s.allowed || s.parts[w.part].butterflyExiting || partBinding(s.parts[w.part],0x0c000041)!=0 || !visibleButterfly(s.actors[w.actor])) return;
@@ -383,6 +384,8 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
+        if(course && index==course->first-1 && !s.parts[w.part].butterflyExiting && partBinding(s.parts[w.part],0x0c000041)==1)
+            context.activeHuntStarter=static_cast<int>(i);
         if(catalog && script.name=="djyt0600" && index==63) {
             Entity lift;
             if(djoseLiftTarget(s,w.part,lift)) context.entities.push_back(std::move(lift));
@@ -398,6 +401,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             }continue;
         }
         const auto target=navigationTarget(catalog,index);const bool bound=w.actor>=0;const auto model=bound?field<uint16_t>(s.actors[w.actor].bytes,0):0;
+        // W26:2 tests bit 0 of saved byte 0x80 before requesting the jump.
+        if(target && script.name=="nagi0000" && index==26 &&
+            (model!=0x5057 || !s.saved.valid || !(s.saved.bytes[0x80]&1))) continue;
         const bool presence=navigationActorPresence(catalog,model,bound);
         const bool saveSphere=bound && navigationSaveSphereModel(model),nativeObject=saveSphere || (bound && model==0x5002);
         const auto useful=saveSphere || presence?EntryMask{}:target?target->entries:EntryMask{};unsigned channels=0;
@@ -455,9 +461,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     }
 }
 }
-bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people) {
+bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {
     if(nativeGameThread() || s.epoch!=generation() || s.count>SceneWorkers || s.actorCount>SceneActors || s.partCount>SceneParts || s.playerIndex<0 || static_cast<unsigned>(s.playerIndex)>=s.actorCount) return false;
-    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;
+    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;int starter=-1;
     std::array<bool,SceneParts> prepared{};
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) return false;
@@ -471,7 +477,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
     // primitive proof results cross visits; no borrowed script is retained.
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) {entities.clear();return false;}if(!prepared[part]) continue;
-        BuildContext context{s,rows,part,entities,butterflies,areas,people};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
+        BuildContext context{s,rows,part,entities,butterflies,areas,people,starter};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
     }
     if(s.epoch!=generation()) {entities.clear();return false;}
     std::stable_sort(entities.begin(),entities.end(),[](const Entity& a,const Entity& b) {return a.worker<b.worker;});
@@ -485,6 +491,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
             return std::any_of(butterflies.begin(),butterflies.end(),[&](const Entity& b) {return e.actor==b.actor && e.worker==b.worker;});
         }),entities.end());entities.insert(entities.end(),butterflies.begin(),butterflies.end());
     }
+    if(activeHuntStarter) *activeHuntStarter=starter;
     return true;
 }
 bool scenePedestalPlan(const Scene& s,const Entity& target,PedestalPlan& plan) {

@@ -64,8 +64,8 @@ void captureNavigationAreaNames(Scene&,const AreaNameDemand&);
 // Both lookups run on the preparation owner and may record missing IDs for the
 // next bounded native observation. They must never enter engine getters.
 using SceneNameLookup=std::function<std::wstring(int)>;
-bool scanNavigationScene(const Scene&,std::vector<Entity>&,const SceneNameLookup& areas,const SceneNameLookup& people);
-void stageAirshipPassages(const Scene&,const Mesh&,std::vector<Entity>&);
+bool scanNavigationScene(const Scene&,std::vector<Entity>&,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter=nullptr);
+void stageFieldPassages(const Scene&,const Mesh&,std::vector<Entity>&);
 Mesh decodeNavigationSceneMesh(const Scene&);
 std::wstring sceneSwimmingInstruction(const Scene&);
 std::wstring scenePersonName(const Scene&,int,const OwnedTextContext&);

@@ -6,6 +6,7 @@
 #include "navigation_scene_fixture.cpp"
 #undef main
 #include "../navigation_intents.hpp"
+#include "../butterfly_navigation.hpp"
 #include "../puzzle_guide_owned.hpp"
 #include "../puzzle_guide_targets.hpp"
 #include "../nav_audio.hpp"
@@ -13,6 +14,7 @@
 #include "../auto_walk.hpp"
 #include "../reachability.hpp"
 #include "../text_plan.hpp"
+#include "../navigation_order.hpp"
 namespace {
 unsigned starts=0,faces=0,arms=0,actions=0,refusals=0;
 std::array<uint8_t,0x668> cameraBytes{};
@@ -61,9 +63,54 @@ void work() {nativeOwner=false;ffx::drainSpeechDomainsForTest();ffx::drainReacha
 void key(unsigned vk,bool shift=false) {nativeOwner=true;navigationKeys.at(vk)(shift);}
 void fresh(unsigned events=3) {for(unsigned i=0;i<events;++i) {ownerEvent();work();}}
 ffx::Entity selected() {ffx::Entity target;nativeOwner=false;check(ffx::navigationSelectedForTest(target),"owned command selection available");nativeOwner=true;return target;}
+void remiemPassageFixture() {
+    using namespace ffx;
+    prepare("nagi0000");setScene();put(savedData.data(),uint16_t{223});
+    put(actorBodies[27].bytes.data(),uint16_t{0x5057});
+    check(nav::captureNavigationScene(sceneCapture,1,false),"Calm Lands observation captured");
+    auto& feather=sceneCapture.workers[26];feather.interactions.channels=1;feather.interactions.entries[0]=2;
+    auto& exit=sceneCapture.workers[101];exit.interactions.channels=16;exit.interactions.entries[4]=4;
+    // The real W101 line lies on the landing floor. Here two separate triangles
+    // stand in for the takeoff and landing floors around the two native zones.
+    put(exit.geometry.data(),110.f);put(exit.geometry.data()+8,4.f);
+    put(exit.geometry.data()+0x30,110.f);put(exit.geometry.data()+0x34,0.f);put(exit.geometry.data()+0x38,20.f);
+    Mesh mesh;
+    for(double x:{0.,100.}) {
+        Triangle t;t.valid=true;t.points[0]={x,0,0};t.points[1]={x+80,0,0};t.points[2]={x,0,80};
+        t.center={x+80./3,0,80./3};mesh.triangles.push_back(t);
+    }
+    nativeOwner=false;
+    const auto staged=[&](bool mounted,Point player) {
+        sceneCapture.saved.bytes[0x80]=mounted?1:0;sceneCapture.player=player;
+        std::vector<Entity> rows;
+        check(nav::scanNavigationScene(sceneCapture,rows,[](int){return std::wstring(L"Remiem Temple");},[](int){return std::wstring{};}),
+            "Calm Lands catalog scanned");
+        nav::stageFieldPassages(sceneCapture,mesh,rows);
+        for(const auto& e:rows) if(e.category==L"Exit" && e.worker==26)
+            return e.id==0x5057 && e.zone.talk && e.name.find(L"Exit 4 to Remiem Temple via chocobo feather")==0 &&
+                !navigationRouteOwned(mesh,player,e,rows).empty() &&
+                std::none_of(rows.begin(),rows.end(),[](const Entity& row){return row.worker==101;});
+        check(std::any_of(rows.begin(),rows.end(),[](const Entity& e){return e.worker==101 && e.zone.crossing;}),
+            "the real Remiem exit remains available");
+        return false;
+    };
+    check(staged(true,{1,0,1}),"mounted Remiem exit uses the reachable feather's talk zone before the jump");
+    check(!staged(true,{104,0,10}),"after the jump the reachable Remiem exit keeps its native line");
+    check(!staged(false,{1,0,1}),"an unmounted player cannot be sent to the feather jump");
+    sceneCapture.saved.valid=false;
+    check(!staged(true,{1,0,1}),"unknown mount state cannot authorize the jump");
+    sceneCapture.saved.valid=true;
+    feather.interactions.channels=0;
+    check(!staged(true,{1,0,1}),"a disabled feather cannot replace the exit");
+    nativeOwner=true;
+    std::puts("PASS: mounted Remiem passage uses the live feather until the crossing is reachable.");
+}
+#include "mushroom_rock_passage_fixture.inc"
 }
 int main() {try {
     using namespace ffx;check(startAtelResources(),"pipeline resource bootstrap");installAtelResources();installNavigation();
+    remiemPassageFixture();
+    statuePassageFixture();
     // Native encoded title getter: all requested IDs share a controlled ready
     // game-format string; exact getter bounds, copying and decoder are real.
     areaBytes[0]=0x50;areaBytes[1]=0x82;areaBytes[2]=0x74;areaBytes[3]=0x70;areaBytes[4]=0;
@@ -143,6 +190,74 @@ int main() {try {
     check(navigationSaid.size()==typedBefore+1 && navigationSaid.back().find(L"Step 1 of 11. Reach the panel.")==0,"copied direct guide prefix and route form one output after source reset");
     check(!foreignReads,"typed direct guide uses no Worker engine reads");
     std::printf("PASS: owned direct guide target lease, fixed Native start, manual cancellation and abandoned-marker recovery; semantic endpoints only.\n");
+    {
+        // Central's Exit 2 uses North entrance 0 in normal play.
+        prepare("mcfr0100");
+        const std::vector<unsigned> crossingEntry{4};
+        const auto crossing=scanWorker(readScript(chunk),40,&crossingEntry);
+        check(std::any_of(crossing.warps.begin(),crossing.warps.end(),[](const Warp& warp) {
+            return warp.room==242 && warp.spawn==0;
+        }),"Macalania Central's native exit reaches North entrance zero");
+        // A flat two-triangle floor, with North's real starter script and a visible actor.
+        prepare("mcfr0200");setScene();resetNavigation();huntFixture=true;scalar=0;
+        static std::array<RawNavigationTriangle,2> floor{{{{0,1,2},{-1,-1,1},0},{{0,2,3},{0,-1,-1},0}}};
+        static std::array<RawNavigationVertex,4> corners{{{{-200,0,-200,0}},{{200,0,-200,0}},{{200,0,200,0}},{{-200,0,200,0}}}};
+        static std::array<uint8_t,12> floorRoot{};put(floorRoot.data()+0xa,int16_t{4});
+        triangleCount=2;trianglesPointer=reinterpret_cast<uintptr_t>(floor.data());
+        verticesPointer=reinterpret_cast<uintptr_t>(corners.data());rootPointer=reinterpret_cast<uintptr_t>(floorRoot.data());
+        put(savedData.data(),uint16_t{242});
+        auto& starter=actorBodies[10].bytes; // The fixture binds W9 to actor 10.
+        put(starter.data(),uint16_t{0x5008});put(starter.data()+0x354,1.f);put(starter.data()+0x358,1.f);
+        key(VK_OEM_3);fresh();
+        auto target=selected();
+        for(unsigned i=0;i<64 && !target.butterflyStart;++i) {key(VK_OEM_6);fresh(1);target=selected();}
+        check(target.butterflyStart && !target.inactive,"North butterfly starter is selectable");
+        const auto before=navigationSaid.size();const auto beforeActions=actions,beforeRefusals=refusals;
+        key(VK_OEM_5);ownerEvent();work();
+        put(workers[target.worker].data()+0x558,123.f); // Geometry changes before native dispatch.
+        ownerEvent();work();
+        NavLeg leg;
+        check(navLeg(leg) && leg.target.butterfly && navigationSaid.size()==before+1 &&
+            navigationSaid.back().find(L". Follow the butterfly route manually")!=std::wstring::npos &&
+            actions==beforeActions && refusals==beforeRefusals,
+            "Backslash keeps the butterfly route and manual directions without a native movement request");
+        const auto sample=[] {nav::requestNavigationScene();fresh(1);};
+        const auto routed=navigationSaid.size();
+        const auto origin=playerPosition();
+        auto& player=actorBodies[0].bytes;
+        put(player.data()+0xc,static_cast<float>(target.position.x));
+        put(player.data()+0x14,static_cast<float>(target.position.z));sample();
+        check(navigationSaid.size()==routed,"entering starter range on a route has no separate arrival line");
+        // W9 takes field control and disables its collision before setting the hunt flag.
+        put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);
+        sample();sample();
+        check(navigationSaid.size()==routed && !navLeg(leg),
+            "starter contact retires the audible leg silently while the start script holds control");
+        scalar=1;put(starter.data()+2,uint16_t{0});put(controller.data(),uint8_t{2});sample();sample();
+        check(!navRouteKnown() && navigationSaid.size()==routed,
+            "confirmed hunt activation has no navigation loss or arrival announcement");
+
+        put(player.data()+0xc,static_cast<float>(origin.x));put(player.data()+0x14,static_cast<float>(origin.z));
+        scalar=0;put(starter.data()+2,uint16_t{1});put(starter.data()+0x194,0u);sample();
+        for(unsigned i=0;i<64 && !selected().butterflyStart;++i) {key(VK_OEM_6);fresh(1);}
+        key(VK_OEM_5);fresh();
+        check(navLeg(leg) && leg.target.worker==target.worker,"second request routes to the available starter");
+        const auto second=navigationSaid.size();
+        put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);sample();
+        put(controller.data(),uint8_t{2});sample();sample();
+        check(!navRouteKnown() && navigationSaid.size()==second+1 && navigationSaid.back()==L"Route lost: destination inactive",
+            "a disabled starter without a hunt still reports the real route loss once");
+
+        // An explicit Path request can see an overlapping body before its contact callback runs.
+        put(starter.data()+0x194,0u);put(starter.data()+0xc,static_cast<float>(playerPosition().x));
+        put(starter.data()+0x14,static_cast<float>(playerPosition().z));sample();
+        key(VK_OEM_5);fresh();
+        check(navigationSaid.back()==L"Butterfly hunt start: within start range",
+            "an in-range request on a still-enabled starter has a reachable reply");
+        std::puts("PASS: routed butterfly contact, genuine starter loss and explicit in-range Path.");
+        huntFixture=false;triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
+        resetNavigation();
+    }
     std::printf("PASS: production owned navigation commands, batched names, five equal outputs, depth route, guarded Native start/manual cancellation, source reuse, pressure and reset.\nMETRIC cold copied pipeline %.3fms; semantic domain/mutation adapters, real EV/getter/resource/route code. No game/backend/audible claim.\n",cold);
     return 0;
 }catch(const std::exception& e) {observe=false;std::fprintf(stderr,"FAIL: service fixture exception %s\n",e.what());return 1;}}
