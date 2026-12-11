@@ -40,6 +40,13 @@ struct Confirmation {
     bool armed=false;
 } confirmation;
 std::atomic<unsigned> confirmationRevision{1};
+struct ReturnToList {
+    unsigned epoch=0;
+    uintptr_t layers=0;
+    int focusIndex=-1,focusId=-1;
+    uintptr_t promptSource=0;
+    bool armed=false,promptAccepted=false;
+} returning;
 struct Packet {
     unsigned epoch=0,revision=0,index=0,count=0,id=0,language=0,opening=0,layer=0;
 };
@@ -120,6 +127,8 @@ void confirmationShown(Event& e) {
     if(e.rva!=0x51a830) return;
     Menu menu;
     if(!context(menu) || !shown(menu,ConfirmationLayer)) {closeConfirmation();return;}
+    if(returning.epoch!=generation() || returning.layers!=menu.layers) returning={};
+    returning.armed=false;returning.promptAccepted=false;
     closeConfirmation();
     confirmation={generation(),menu.layers,-1,-1,true};
 }
@@ -185,23 +194,50 @@ void observed(Event& e) {
     // show events precede row/cursor assembly and cannot announce a ready focus.
     if(e.args[0]!=Cursor || e.epoch!=generation()) return;
     Menu menu;Packet packet;
-    if(!context(menu)) {diagnostic(1,menu);close();return;}
+    if(!context(menu)) {diagnostic(1,menu);returning={};close();return;}
+    if(returning.armed) {
+        if(returning.epoch!=generation() || returning.layers!=menu.layers) {returning={};close();return;}
+    }
     if(!snapshot(menu,packet)) {diagnostic(2,menu);close();return;}
     addMetadata(menu,packet);
+    bool movedFromReturn=false;
+    if(returning.armed && !returning.promptAccepted) {
+        if(returning.focusIndex==static_cast<int>(packet.index) &&
+           returning.focusId==static_cast<int>(packet.id)) return;
+        returning={};
+        movedFromReturn=true;
+    }
     if(selected.active && (selected.epoch!=packet.epoch || selected.chunk!=menu.layers)) close();
     if(selected.active && selected.index==static_cast<int>(packet.index) && selected.id==static_cast<int>(packet.id) &&
        selected.language==static_cast<int>(packet.language)) return; // Native focus identity, never text equality.
-    packet.revision=revision.load(std::memory_order_acquire);packet.opening=!selected.active;
+    packet.revision=revision.load(std::memory_order_acquire);packet.opening=!selected.active && !movedFromReturn;
     if(!speechq::captureDomain(Domain,packet,packet.epoch)) {diagnostic(3,menu);return;} // Retry at a later native cursor event.
     diagnostic(packet.count?4:5,menu);
+    const auto promptWindow=read<uintptr_t>(address(0x14676b0)+sizeof(uint32_t));
+    const auto promptSource=read<uintptr_t>(promptWindow+0x94);
     selected={packet.epoch,0,menu.layers,static_cast<int>(packet.index),
               static_cast<int>(packet.id),static_cast<int>(packet.language),packet.layer,true};
+    returning={packet.epoch,menu.layers,selected.index,selected.id,promptSource,false,false};
 }
 
 void hidden(Event& e) {
-    if(nativeGameThread() && e.args[0]==ConfirmationLayer) closeConfirmation();
-    if(nativeGameThread() && (e.args[0]==Cursor || e.args[0]==10 ||
-       (selected.active && e.args[0]==selected.layer))) close();
+    if(!nativeGameThread()) return;
+    if(e.args[0]==ConfirmationLayer) {
+        if(confirmation.armed && confirmation.epoch==generation()) {
+            Menu menu;
+            if(context(menu) && confirmation.layers==menu.layers &&
+               read<uint16_t>(menu.layers+ConfirmationLayer*0xc0+0x96,0xffff)==1 &&
+               returning.epoch==generation() && returning.layers==menu.layers &&
+               returning.focusIndex>=0 && returning.focusId>0) {
+                returning.armed=true;returning.promptAccepted=false;
+                close();
+            } else returning={};
+        }
+        closeConfirmation();
+    }
+    if(returning.armed && (e.args[0]==Cursor || e.args[0]==10)) returning={};
+    if(e.args[0]==Cursor || e.args[0]==10 ||
+       (selected.active && e.args[0]==selected.layer)) close();
 }
 
 void receive(const speechq::Header& header,const std::wstring& bytes) {
@@ -219,7 +255,36 @@ void receive(const speechq::Header& header,const std::wstring& bytes) {
                       isConfirmation?"airship-confirmation":"airship-destination",false,!packet.opening);
 }
 }
+void airshipDestinationPromptAccepted(unsigned slot) {
+    if(slot!=1 || !nativeGameThread() || !returning.armed) return;
+    Menu menu;
+    if(!context(menu) || returning.epoch!=generation() || returning.layers!=menu.layers ||
+       shown(menu,ConfirmationLayer)) {returning={};return;}
+    const auto promptWindow=read<uintptr_t>(address(0x14676b0)+sizeof(uint32_t));
+    if(!returning.promptSource ||
+       read<uintptr_t>(promptWindow+0x94)!=returning.promptSource) return;
+    returning.promptAccepted=true;
+    Event e;e.epoch=generation();e.args[0]=Cursor;
+    observed(e);
+}
+uintptr_t airshipRowHelpSource() {
+    Menu menu;
+    if(!context(menu)) return 0;
+    // W9 replaces TK slot 1 with the prompt before it shows the Yes/No image.
+    // While that image is up, the destination cursor no longer owns the banner.
+    if(!shown(menu,ConfirmationLayer)) {
+        if(shown(menu,10)) {
+            Packet row;
+            if(!snapshot(menu,row)) return 0;
+        } else if(!shown(menu,4) || !shown(menu,5) || !shown(menu,6)) return 0;
+    }
+    const auto window=read<uintptr_t>(address(0x14676b0)+sizeof(uint32_t));
+    if(!window) return 0;
+    const auto phase=read<uint16_t>(window+0x2c);
+    return phase==1 || phase==2?read<uintptr_t>(window+0x94):0;
+}
 void resetAirshipDestinations() {
+    returning={};
     selected={};revision.fetch_add(1,std::memory_order_acq_rel);
     confirmation={};confirmationRevision.fetch_add(1,std::memory_order_acq_rel);
 }

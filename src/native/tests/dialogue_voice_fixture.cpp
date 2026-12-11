@@ -20,6 +20,8 @@ uint8_t globals[0x1500000]{};
 std::atomic<int> scene{0};
 unsigned generation() { return 1; }
 void installButtonGlyphs() {}
+unsigned airshipPromptSignals=0;
+void airshipDestinationPromptAccepted(unsigned slot) {if(slot==1) ++airshipPromptSignals;}
 std::vector<std::wstring> said;
 std::vector<int> modes;
 uintptr_t address(unsigned rva) { return reinterpret_cast<uintptr_t>(globals)+rva; }
@@ -76,8 +78,10 @@ uintptr_t caption(const wchar_t* text) {
     check(!encoded.empty() && encoded.size()<=bytes.size(),"native encoded fixture caption fits");
     std::memcpy(bytes.data(),encoded.data(),encoded.size());return reinterpret_cast<uintptr_t>(bytes.data());
 }
+#include "field_number_followups.inc"
 int main() {
     installTextPlans();installMessages();
+    fieldNumberFixture();
     alignas(4) uint8_t object[0x90]{};
     auto owner=reinterpret_cast<uintptr_t>(object);
     write<uintptr_t>(owner+0x14,0x123456); write<float>(owner+0x50,127); write<float>(owner+0x88,1);
@@ -116,6 +120,46 @@ int main() {
     write<uintptr_t>(address(0x14676b0),w); write<uintptr_t>(address(0x1468a50),c);
     Event npc; npc.rva=0x4b8980; npc.args[0]=0;
     Event subtitle; subtitle.rva=0x376a50;
+    // Omega W36:2 and W38:2 both use Common 006A, slot 0, text row 26.
+    const auto glyph=caption(L"A glyph appears.");
+    write<uintptr_t>(w+0x94,glyph);write<uint16_t>(w+0x2c,2);
+    Event close;close.rva=0x4b8510;
+    auto showGlyph=[&] {
+        npc.parentRva=close.parentRva=0x4589f0;
+        enter(npc);leave(npc);leave(close); // The show itself calls the TK reset after installation.
+    };
+    auto count=said.size();
+    showGlyph();
+    check(said.size()==count+1 && said.back()==L"A glyph appears.","first glyph box speaks once");
+    Event redraw;redraw.rva=0x4b5f60;enter(redraw);leave(redraw);
+    Event page;page.rva=0x4de350;page.args[0]=w;enter(page);leave(page);
+    npc.parentRva=0;enter(npc);leave(npc);
+    check(said.size()==count+1,"redraw and reinstall of the displayed glyph box stay silent");
+    showGlyph();
+    check(said.size()==count+2 && said.back()==L"A glyph appears.","second script opening of the same slot and text speaks once");
+    npc.parentRva=close.parentRva=0;leave(close);
+    enter(npc);leave(npc);
+    check(said.size()==count+3 && said.back()==L"A glyph appears.","ordinary box reopened after close speaks the same text");
+    write<uintptr_t>(address(0x14676b0)+4,w);write<uintptr_t>(address(0x1468a50)+4,c);
+    npc.args[0]=1;enter(npc);leave(npc);
+    check(said.size()==count+4 && said.back()==L"A glyph appears.","another slot owns its own identical message");
+    npc.args[0]=0;enter(npc);leave(npc);
+    check(said.size()==count+4,"interleaved slot does not rearm a still-open box");
+    close.args[0]=1;leave(close);enter(npc);leave(npc);close.args[0]=0;
+    check(said.size()==count+4,"closing another slot leaves this open box quiet");
+    write<uintptr_t>(address(0x14676b0)+4,0);write<uintptr_t>(address(0x1468a50)+4,0);
+    // Both openings finish on the native owner before any queued plans are decoded.
+    for(int i=0;i<2;++i) {
+        listeners[close.rva].leave(close);
+        listeners[npc.rva].enter(npc);listeners[npc.rva].leave(npc);
+    }
+    drainSpeechDomainsForTest();
+    check(said.size()==count+6 && said[count+4]==said[count+5],"rapid reopen keeps both copied box lifetimes");
+    subtitle.args[0]=caption(L"Event caption");leave(subtitle);leave(subtitle);
+    check(said.size()==count+7 && said.back()==L"Event caption","same event subtitle redraw speaks once");
+    Event endEvent;endEvent.rva=0x471a50;leave(endEvent);leave(subtitle);
+    check(said.size()==count+8,"same subtitle in the next event speaks again");
+    resetMessages();
     // Actual copied-message producer/central policy, with a controlled copied
     // SFX result. Native source/ticket/audio integration is in jecht_fixture.
     for(int mode=0;mode<3;++mode) {
@@ -126,6 +170,10 @@ int main() {
         check(said.size()==before,"pending Jecht SFX subtitle does not queue ordinary speech ahead of cues");
         testJechtCaptionState={true,true};drainSpeechDomainsForTest();
         check(said.size()==before+1 && modes.back()==mode,"matching Jecht subtitle uses all three voiced output modes");
+        subtitle.args[0]=read<uintptr_t>(w+0x94);leave(subtitle);
+        check(said.size()==before+1,"TK and event decoder present one Jecht request only once");
+        ++testJechtCaption.baseline;leave(subtitle);enter(npc);leave(npc);
+        check(said.size()==before+2 && modes.back()==mode,"next identical Jecht request speaks once in reverse producer order");
         resetMessages();testJechtCaptionState={true,true};
         subtitle.args[0]=caption(L"JECHT ENCODED SUBTITLE");leave(subtitle);
         check(modes.back()==mode,"encoded Jecht subtitle shares the exact SFX classification");
@@ -197,5 +245,10 @@ int main() {
     check(modes.back()==2 && said[said.size()-2]==L"Selector prompt","TK choice/menu remains spoken during voice");
     resetMessages(); scene=0xb; const auto before=said.size(); leave(subtitle);
     check(said.size()==before,"Help decoder remains outside dialogue suppression");
+    scene=0;write<uintptr_t>(address(0x14676b0)+sizeof(uintptr_t),w);
+    write<uintptr_t>(address(0x1468a50)+sizeof(uintptr_t),c);
+    write<uintptr_t>(w+0x94,caption(L"Select destination."));
+    npc.args[0]=1;const auto accepted=airshipPromptSignals;enter(npc);leave(npc);
+    check(airshipPromptSignals==accepted+1,"accepted native TK slot 1 prompt reaches airship return owner");
     puts("PASS: native dialogue voice start, failure, loading, pause, volume, mute, completion, audio isolation and teardown.");
 }

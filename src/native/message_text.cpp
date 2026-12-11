@@ -32,8 +32,10 @@ void captureMessage(unsigned slot,uintptr_t source,TextPlan& p,unsigned depth,un
             using Getter=uintptr_t(__cdecl*)(unsigned,uintptr_t);
             const auto resolved=reinterpret_cast<Getter>(address(0x4b6610))(slot,token);
             if(resolved && resolved!=token) {
-                instruction(p,5,nullptr,0);captureMessage(slot,resolved,p,depth+1,budget,selector);
-                uint8_t next=0;copy(token+width,&next,1);instruction(p,6,&next,1);
+                const bool dictionary=code>=0x13 && code<=0x22 && !(code==0x13 && payload<=0x43);
+                if(!dictionary) instruction(p,5,nullptr,0);
+                captureMessage(slot,resolved,p,depth+1,budget,selector);
+                if(!dictionary) {uint8_t next=0;copy(token+width,&next,1);instruction(p,6,&next,1);}
             }
         } else if(code>=0x2b) {
             const auto window=read<uintptr_t>(address(0x14676b0)+slot*4);

@@ -78,6 +78,37 @@ void airshipDestinationFixtures() {
         destEvent(0x51ab30);drainSpeechDomainsForTest();
         check(said.back().first==L"Besaid Island","all original native cursor rows reach the image producer");
     }
+    // W9 installs help in TK slot 1 for the bridge choices and destination images.
+    constexpr unsigned helpWindow=0x2497000,helpText=0x2497200;
+    const auto previousWindow=read<uintptr_t>(address(0x14676b0)+4);
+    set<uintptr_t>(0x14676b0+4,address(helpWindow));set<uint16_t>(helpWindow+0x2c,1);
+    set<uintptr_t>(helpWindow+0x94,address(helpText));resetSelectionDetail();
+    auto review=[&](const char* displayed,const wchar_t* expected) {
+        encoded(helpText,displayed);keys['N'](false);encoded(helpText,"Reused");
+        expect(expected,"N reviews the active airship row's copied TK line");
+    };
+    set<unsigned>(destLayers+10*0xc0,1);set<unsigned>(destLayers+26*0xc0,1);
+    for(unsigned layer:{4u,5u,6u}) set<unsigned>(destLayers+layer*0xc0,0);
+    review("List: Select airship destination list.",L"List: Select airship destination list.");
+    review("Input: Password entry.",L"Input: Password entry.");
+    review("Free search: Explore Spira.",L"Free search: Explore Spira.");
+    for(unsigned layer:{4u,5u,6u}) set<unsigned>(destLayers+layer*0xc0,1);
+    destFocus(0,0,2);review("Select destination.",L"Select destination.");
+    destFocus(30,16,19);review("New location.",L"New location.");
+    constexpr auto unavailable=L"No native description is available for this selection.";
+    set<uint16_t>(helpWindow+0x2c,3);review("Closed",unavailable);set<uint16_t>(helpWindow+0x2c,2);
+    // W9 replaces TK slot 1 before showing the separate Yes/No image.
+    // The destination list can remain underneath the confirmation.
+    set<unsigned>(destLayers+29*0xc0,0);review("Proceed?",L"Proceed?");
+    set<uint16_t>(destLayers+29*0xc0+0x96,1);
+    set<unsigned>(destLayers+10*0xc0,1);set<unsigned>(destLayers+26*0xc0,1);
+    review("Proceed?",L"Proceed?");
+    set<uint16_t>(helpWindow+0x2c,3);review("Closed",unavailable);set<uint16_t>(helpWindow+0x2c,2);
+    set<unsigned>(destLayers+29*0xc0,1);set<unsigned>(destLayers+10*0xc0,0);
+    review("Previous row",unavailable);
+    set<unsigned>(destLayers+26*0xc0,0);set<uint16_t>(helpWindow+0x2c,1);
+    review("Select destination.",L"Select destination.");
+    set<uintptr_t>(0x14676b0+4,previousWindow);
     resetAirshipDestinations();destLanguage=1;destFocus(0,0,2);
     auto before=said.size();destEvent(0x51a830);
     check(said.size()==before,"native cursor event only queues owned airship output");
@@ -164,6 +195,25 @@ void airshipDestinationFixtures() {
     set<unsigned>(destLayers+10*0xc0,0);set<unsigned>(destLayers+26*0xc0,0);
     set<unsigned>(destLayers+29*0xc0,0);destEvent(0x51a830,29);before=said.size();choose(1);drainSpeechDomainsForTest();
     check(said.size()==before+1 && said.back().first==L"No","prompt over the still-shown list speaks the highlighted option");
+    // Declining travel leaves the same destination cursor shown. The accepted
+    // native TK prompt must precede one queued copy of that focused image.
+    encoded(helpText+0x100,"Select destination.");
+    set<uintptr_t>(0x14676b0+4,address(helpWindow));
+    set<uintptr_t>(helpWindow+0x94,address(helpText+0x100));
+    resetAirshipDestinations();destFocus(1,0,3);destEvent(0x51a830);drainSpeechDomainsForTest();
+    set<unsigned>(destLayers+29*0xc0,0);destEvent(0x51a830,29);choose(1);drainSpeechDomainsForTest();
+    set<unsigned>(destLayers+29*0xc0,1);destEvent(0x51a7c0,29);
+    constexpr unsigned promptCursor=0x2497400;
+    const auto previousCursor=read<uintptr_t>(address(0x1468a50)+4);
+    set<uintptr_t>(0x1468a50+4,address(promptCursor));
+    set<uint16_t>(helpWindow+4,1);set<uint8_t>(promptCursor+1,0);
+    encoded(helpText,"Proceed?");
+    set<uintptr_t>(helpWindow+0x94,address(helpText));before=said.size();
+    event(0x4de350,address(helpWindow),[&] {set<uintptr_t>(helpWindow+0x94,address(helpText+0x100));});
+    check(said.size()==before+2 && said[before].first==L"Select destination." &&
+          said[before+1].first==L"Kilika Port" && !said[before+1].second,
+          "No returns to the same focused destination after the accepted prompt");
+    set<uintptr_t>(0x14676b0+4,previousWindow);set<uintptr_t>(0x1468a50+4,previousCursor);
     resetAirshipDestinations();setSetting(Setting::MenuIndex,oldIndex);scene=oldScene;testForeground=oldFocus;
     set<int>(0xf30804,oldRoom);
     airshipWorkers=oldWorkers;set<uintptr_t>(0xf26ae8,oldController);set<uintptr_t>(0x153bf80,oldLayerRoot);

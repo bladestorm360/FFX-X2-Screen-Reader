@@ -70,6 +70,11 @@ void send(Packet& packet,unsigned eventEpoch) {
     packet.session=session.load(std::memory_order_acquire);
     (void)speechq::captureDomain(speechq::NamingDomain,packet,eventEpoch);
 }
+unsigned readyCellCount(const Packet& packet) {
+    unsigned count=0;
+    while(count<packet.count && count<32 && packet.cells[count*4]) ++count;
+    return count;
+}
 Key focus(uintptr_t window) {
     Key k{};
     k[0]=read<int>(window+0x28,-1);
@@ -93,14 +98,19 @@ void after(Event& e) {
     // label does not change any unrelated naming screen. This state is copied
     // with the cells, before the native descriptor/window can be reused.
     name.password=k[5]==-1 && (airshipMapActive() || airshipSearchScript()!=0);
-    if(limit>0 && limit<=32 && copy(address(0x146a240),name.cells.data(),limit*4)) name.count=limit;
+    const bool copied=limit>0 && limit<=32 && copy(address(0x146a240),name.cells.data(),limit*4);
+    if(copied) name.count=limit;
     const bool visible=k[0]>=0 && k[0]<9 && !read<uint8_t>(e.args[0]+0x41);
-    {
-      if(active && !visible) session.fetch_add(1,std::memory_order_release);
-      active=visible; epoch=e.epoch; entered=name;
-      if(!visible) { pending=false; return; }
-      if(k==e.before || k[0]!=4) return;
-      cursor=static_cast<int>(k[2]); pending=k[4]==0; }
+    const bool passwordShrink=active && visible && epoch==e.epoch &&
+        e.before[0]==4 && k[0]==4 && entered.count && name.count &&
+        entered.password && name.password &&
+        readyCellCount(name)<readyCellCount(entered);
+    if(active && !visible) session.fetch_add(1,std::memory_order_release);
+    active=visible;epoch=e.epoch;entered=name;
+    if(!visible) {pending=false;return;}
+    if(passwordShrink) {pending=false;send(name,e.epoch);return;}
+    if(k==e.before || k[0]!=4) return;
+    cursor=static_cast<int>(k[2]);pending=k[4]==0;
     if(k[4]!=1 || k[3]<0 || k[3]>=16) return;
     const auto controls=reinterpret_cast<Getter>(address(0x4c4fc0))();
     // Native control order consists of (localized text ID, action ID) pairs.
