@@ -118,6 +118,9 @@ inline constexpr RvaPair nativeAddresses[] = {
     {0x4e0340, 0x4e0350},
     {0x4e2e20, 0x4e2e20},
     {0x4e3880, 0x4e3880},
+    // Mode-1 number draw callees in the qualified Arena renderer on both builds.
+    {0x4f3280, 0x4f3280},
+    {0x4f3300, 0x4f3300},
     {0x5093b0, 0x5093b0},
     {0x648d70, 0x648d70},
     {0x648e40, 0x648e40},

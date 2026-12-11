@@ -11,6 +11,7 @@ struct CopiedTextPacket : CopiedControls {
     // Title, focused text, displayed instructions/details. No native pointers.
     std::array<std::array<uint8_t,4096>,3> text{};
     std::array<unsigned,3> length{};
+    int captureCount=-1;
 };
 enum class CopiedHelpKind { Begin, Part, Complete, ReadDetail };
 struct CopiedHelpPacket : CopiedControls {
