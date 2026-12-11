@@ -62,6 +62,7 @@ void drain() {
 }
 }
 int main() {
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     ffx::memory=static_cast<uint8_t*>(VirtualAlloc(nullptr,ffx::MemorySize,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE));
     check(ffx::memory!=nullptr,"fixture memory allocation");
     const uint8_t languageStub[]={0xb8,1,0,0,0,0xc3};
