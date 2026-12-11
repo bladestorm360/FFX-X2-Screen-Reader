@@ -195,6 +195,25 @@ void airshipDestinationFixtures() {
     set<unsigned>(destLayers+10*0xc0,0);set<unsigned>(destLayers+26*0xc0,0);
     set<unsigned>(destLayers+29*0xc0,0);destEvent(0x51a830,29);before=said.size();choose(1);drainSpeechDomainsForTest();
     check(said.size()==before+1 && said.back().first==L"No","prompt over the still-shown list speaks the highlighted option");
+    // Declining travel leaves the same destination cursor shown. The accepted
+    // native TK prompt must precede one queued copy of that focused image.
+    encoded(helpText+0x100,"Select destination.");
+    set<uintptr_t>(0x14676b0+4,address(helpWindow));
+    set<uintptr_t>(helpWindow+0x94,address(helpText+0x100));
+    resetAirshipDestinations();destFocus(1,0,3);destEvent(0x51a830);drainSpeechDomainsForTest();
+    set<unsigned>(destLayers+29*0xc0,0);destEvent(0x51a830,29);choose(1);drainSpeechDomainsForTest();
+    set<unsigned>(destLayers+29*0xc0,1);destEvent(0x51a7c0,29);
+    constexpr unsigned promptCursor=0x2497400;
+    const auto previousCursor=read<uintptr_t>(address(0x1468a50)+4);
+    set<uintptr_t>(0x1468a50+4,address(promptCursor));
+    set<uint16_t>(helpWindow+4,1);set<uint8_t>(promptCursor+1,0);
+    encoded(helpText,"Proceed?");
+    set<uintptr_t>(helpWindow+0x94,address(helpText));before=said.size();
+    event(0x4de350,address(helpWindow),[&] {set<uintptr_t>(helpWindow+0x94,address(helpText+0x100));});
+    check(said.size()==before+2 && said[before].first==L"Select destination." &&
+          said[before+1].first==L"Kilika Port" && !said[before+1].second,
+          "No returns to the same focused destination after the accepted prompt");
+    set<uintptr_t>(0x14676b0+4,previousWindow);set<uintptr_t>(0x1468a50+4,previousCursor);
     resetAirshipDestinations();setSetting(Setting::MenuIndex,oldIndex);scene=oldScene;testForeground=oldFocus;
     set<int>(0xf30804,oldRoom);
     airshipWorkers=oldWorkers;set<uintptr_t>(0xf26ae8,oldController);set<uintptr_t>(0x153bf80,oldLayerRoot);

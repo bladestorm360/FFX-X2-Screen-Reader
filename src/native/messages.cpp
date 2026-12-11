@@ -11,6 +11,7 @@
 #include "process_storage.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "jecht_caption.hpp"
+#include "airship_destinations.hpp"
 #include <atomic>
 #include <cstring>
 #include <deque>
@@ -190,6 +191,7 @@ void capturePage(unsigned slot,Command command,const Event* e=nullptr) {
     if(s.visible==1 && !c.field.candidate && !(c.blitz.lobby && slot==2)) p.detail=beginSelectionDetail();
     std::memcpy(p.context.data(),&c,sizeof(c));
     if(!commitTextPlan(p)) {if(c.field.candidate) rejectFieldControlsCapture(c.field);releaseBlitzSnapshot(c.blitz);}
+    else if(p.ordinal && !selectorPage) airshipDestinationPromptAccepted(slot);
 }
 void closed(Event& e) {if(nativeReview.slot==static_cast<int>(e.args[0])) resetDialogueReview();}
 void eventEnded(Event&) {if(nativeReview.event) resetDialogueReview();}

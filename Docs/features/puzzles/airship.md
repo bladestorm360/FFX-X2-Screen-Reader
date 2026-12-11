@@ -122,6 +122,15 @@ required. No game was launched; live prompt timing and highlight integration
 remain user-side: select a destination, hear Proceed? then Yes, move to No/back
 to Yes, cancel and reopen. No must not speak briefly on reopening before Yes.
 
+On No, the return state retains the pre-confirmation focus index, image ID and
+TK slot 1 prompt source even if W9 hides the list before showing Proceed. A
+duplicate cursor event stays silent until that same prompt source commits; a
+different focused row speaks immediately and interrupts normally, including if
+the prompt never commits or commits before layer 29 hides. A slot 1 page with
+a different source cannot release the pending reread. Yes, reset and context
+loss retire it. List close retires a pending return. The asset-free public
+fixture covers these orderings.
+
 ## Language graphics and transcription
 
 Complete native346-byte6403C0 substitutes the graphics map by UI language:

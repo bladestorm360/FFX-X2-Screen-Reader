@@ -20,6 +20,8 @@ uint8_t globals[0x1500000]{};
 std::atomic<int> scene{0};
 unsigned generation() { return 1; }
 void installButtonGlyphs() {}
+unsigned airshipPromptSignals=0;
+void airshipDestinationPromptAccepted(unsigned slot) {if(slot==1) ++airshipPromptSignals;}
 std::vector<std::wstring> said;
 std::vector<int> modes;
 uintptr_t address(unsigned rva) { return reinterpret_cast<uintptr_t>(globals)+rva; }
@@ -197,5 +199,10 @@ int main() {
     check(modes.back()==2 && said[said.size()-2]==L"Selector prompt","TK choice/menu remains spoken during voice");
     resetMessages(); scene=0xb; const auto before=said.size(); leave(subtitle);
     check(said.size()==before,"Help decoder remains outside dialogue suppression");
+    scene=0;write<uintptr_t>(address(0x14676b0)+sizeof(uintptr_t),w);
+    write<uintptr_t>(address(0x1468a50)+sizeof(uintptr_t),c);
+    write<uintptr_t>(w+0x94,caption(L"Select destination."));
+    npc.args[0]=1;const auto accepted=airshipPromptSignals;enter(npc);leave(npc);
+    check(airshipPromptSignals==accepted+1,"accepted native TK slot 1 prompt reaches airship return owner");
     puts("PASS: native dialogue voice start, failure, loading, pause, volume, mute, completion, audio isolation and teardown.");
 }
