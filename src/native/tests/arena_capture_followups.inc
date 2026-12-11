@@ -32,8 +32,10 @@ void arenaCaptureFixtures() {
         set<int>(result,1);event(0x375df0,0);
         draw([&]{font(title,12,374,9,"Monster Arena");});
         expect(L"Monster Arena","title-only opening frame is spoken");
+        check(said.back().second,"opening title interrupts earlier speech");
         auto area=[&]{font(focus,8,101,89,"Besaid");font(footer,40,155,355,"Confirm or exit");};
         draw(area);expect(L"Besaid","title-only frame retains pending focus");
+        check(!said.back().second,"first row in a later frame queues after the title");
         auto n=said.size();draw(area);check(said.size()==n,"idle Arena draw stays silent");
         check(readSelectionDetail(),"area footer can be reviewed");drainCopiedTextForTest();expect(L"Confirm or exit","manual footer survives buffer reuse");
         setSetting(Setting::AutoDetail,1);event(0x376220,address(result));draw(area);

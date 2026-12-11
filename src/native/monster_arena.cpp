@@ -7,7 +7,7 @@ bool monsterArenaContext() {
     return scene==11 && (kind==8 || kind==11) && read<uint16_t>(address(0xd2ca90)+0xba)==307;
 }
 namespace {
-bool watching=false,pending=false,opening=false,pageCue=false;
+bool watching=false,pending=false,opening=false,pageCue=false,firstRowAfterTitle=false;
 unsigned armedEpoch=0;
 int page=-1;
 struct Frame {
@@ -26,22 +26,23 @@ bool footerEntry(int id) {
 }
 void initialized(Event&) {
     if(!monsterArenaContext()) return;
-    watching=pending=opening=true;pageCue=false;page=-1;armedEpoch=generation();
+    watching=pending=opening=true;pageCue=firstRowAfterTitle=false;page=-1;armedEpoch=generation();
     resetSelectionDetail();
 }
 void inputAfter(Event& e) {
-    if(!monsterArenaContext()) {watching=pending=false;return;}
+    if(!monsterArenaContext()) {watching=pending=firstRowAfterTitle=false;return;}
     const auto result=read<int>(e.args[0]);
     if(result==1) {
         if(!watching || armedEpoch!=generation()) {initialized(e);return;}
         pending=true;resetSelectionDetail();
-    } else if(result==2) {watching=pending=false;resetSelectionDetail();}
+    } else if(result==2) {watching=pending=firstRowAfterTitle=false;resetSelectionDetail();}
 }
 void drawing(Event& e) {
     e.before[0]=++drawDepth;
     if(drawDepth!=1) return;
     frame.active=false;
-    if(!nativeGameThread() || !watching || armedEpoch!=e.epoch || !monsterArenaContext()) return;
+    if(!nativeGameThread()) return;
+    if(!watching || armedEpoch!=e.epoch || !monsterArenaContext()) {firstRowAfterTitle=false;return;}
     const int next=read<int>(address(0xd2a088),-1);
     if(next<0) return;
     if(next!=page) {
@@ -89,7 +90,10 @@ void drawn(Event& e) {
     // The provisional title can be drawn before the script selects the list.
     if(!packet.length[1]) packet.length[2]=0;
     else if(pageCue) packet.automatic=true;
+    if(packet.length[1] && firstRowAfterTitle) packet.interrupt=false;
     if(commitCopiedText(packet)) {
+        if(packet.length[1]) firstRowAfterTitle=false;
+        else if(packet.length[0]) firstRowAfterTitle=true;
         opening=false;
         pending=!packet.length[1];
         if(!pending) pageCue=false;
