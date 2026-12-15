@@ -91,7 +91,9 @@ void publishLeg() {
             p.leg.panelRevision=panels.revision;p.leg.panelCapturedAt=panels.capturedAt;
             p.leg.panelCorridor=panelLegCorridor(panels,s.target.panelLocal,p.leg.start,p.leg.goal)-panels.radius;
         }
-        OwnedNavTarget copied;if(!captureOwnedNavTarget(s.target,copied)) {publishEmpty();return;}p.leg.target=copied.native;
+        OwnedNavTarget copied;if(!captureOwnedNavTarget(s.target,copied)) {publishEmpty();return;}
+        if(s.target.onwardInstruction) std::copy_n(s.destination.c_str(),s.destination.size()+1,copied.native.name.begin());
+        p.leg.target=copied.native;
     }
     publishSnapshot(p);
 }
@@ -127,7 +129,12 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
     s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.activationContact=false;s.missing=0;
     s.awaitingRest=false;
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
-    s.destination=target.name.empty()?target.category:target.name;s.target=target;known=!s.destination.empty();publishLeg();
+    // The staged row retains the final selection. Arrival and Auto walk
+    // speak the actual prerequisite. Remiem's feather is a talk zone and
+    // the Mushroom Rock lift is a walk-in region.
+    s.destination=target.onwardInstruction?(target.zone.talk?L"Chocobo feather":L"Lift up"):
+        (target.name.empty()?target.category:target.name);
+    s.target=target;known=!s.destination.empty();publishLeg();
     navRouteObservationPending=false;
     if(newRoute) navRouteStopReported=false;
 }

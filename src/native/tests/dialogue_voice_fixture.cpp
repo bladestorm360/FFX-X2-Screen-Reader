@@ -10,6 +10,7 @@
 #include "ready_speech_adapter.hpp"
 #include "test_jecht_caption.hpp"
 #include <map>
+#include <deque>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -74,7 +75,9 @@ void check(bool value,const char* message) { if(!value) { fprintf(stderr,"FAIL: 
 void enter(Event& e) { if(listeners[e.rva].enter) listeners[e.rva].enter(e); drainSpeechDomainsForTest(); }
 void leave(Event& e) { if(listeners[e.rva].leave) listeners[e.rva].leave(e); drainSpeechDomainsForTest(); }
 uintptr_t caption(const wchar_t* text) {
-    static std::array<uint8_t,256> bytes{};bytes.fill(0);const auto encoded=encodeMovieCaption(text);
+    static std::deque<std::array<uint8_t,256>> captions;
+    auto& bytes=captions.emplace_back();
+    const auto encoded=encodeMovieCaption(text);
     check(!encoded.empty() && encoded.size()<=bytes.size(),"native encoded fixture caption fits");
     std::memcpy(bytes.data(),encoded.data(),encoded.size());return reinterpret_cast<uintptr_t>(bytes.data());
 }
@@ -153,12 +156,13 @@ int main() {
     }
     drainSpeechDomainsForTest();
     check(said.size()==count+6 && said[count+4]==said[count+5],"rapid reopen keeps both copied box lifetimes");
-    subtitle.args[0]=caption(L"Event caption");leave(subtitle);leave(subtitle);
+    subtitle.args[0]=caption(L"Event caption");subtitle.args[1]=subtitle.args[0];leave(subtitle);leave(subtitle);
     check(said.size()==count+7 && said.back()==L"Event caption","same event subtitle redraw speaks once");
     Event endEvent;endEvent.rva=0x471a50;leave(endEvent);leave(subtitle);
     check(said.size()==count+8,"same subtitle in the next event speaks again");
-    subtitle.args[0]=caption(L"Event caption");leave(subtitle);
-    check(said.size()==count+9,"a distinct native caption source speaks even when the words match");
+    subtitle.args[1]=caption(L"Event caption");leave(subtitle);
+    check(said.size()==count+9,"a new native caption speaks with identical words in the reused render buffer");
+    subtitle.args[1]=0;
     resetMessages();
     // Actual copied-message producer/central policy, with a controlled copied
     // SFX result. Native source/ticket/audio integration is in jecht_fixture.

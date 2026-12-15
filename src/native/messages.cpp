@@ -229,7 +229,9 @@ void subtitleAfter(Event& e) {
     if(scene==0xb || read<int>(address(0x8416b0))==0xb) return;
     TextPlan p;prepareTextPlan(p,"event-dialogue",false);p.receiver=Receiver;p.command=Subtitle;p.batch=stateRevision.load();
     p.headline=planEncoded(p,e.args[0],256,TextPlanOp::Lines,OwnedTextMode::Records);
-    Context c;c.lifetime=eventLifetime;c.tk.text=e.args[0];c.eventActive=eventActive();
+    // The renderer can expand many native records into the same output
+    // buffer. Use the selected source record to identify a rendered line.
+    Context c;c.lifetime=eventLifetime;c.tk.text=e.args[1]?e.args[1]:e.args[0];c.eventActive=eventActive();
     if(c.eventActive) candidate(c.review,-1,0,0,true);
     c.jecht=captureJechtCaption(0);if(!c.jecht.epoch)c.jecht=captureJechtCaption(1);
     std::memcpy(p.context.data(),&c,sizeof(c));commitTextPlan(p);

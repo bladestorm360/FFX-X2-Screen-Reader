@@ -2,6 +2,7 @@
 // capture supplies trial/puzzle availability; owned menu state handles rows and
 // descriptions. Keep enum/page order, settings defaults, persistence and binding
 // capture synchronized. See Docs/features/runtime/index.md#input-and-settings.
+#include "hotkey_names.hpp"
 #include "mod_menu.hpp"
 #include "zanarkand_patterns.hpp"
 #include "wakka.hpp"
@@ -28,7 +29,6 @@
 #include "context_help_text.hpp"
 #include "battle_sensor.hpp"
 #include "game_bindings.hpp"
-#include "hotkey_names.hpp"
 #include "shops.hpp"
 #include "status_review.hpp"
 #include <atomic>

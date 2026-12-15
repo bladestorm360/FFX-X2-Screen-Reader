@@ -13,8 +13,8 @@
 #include "field_controls.hpp"
 #include "text_plan.hpp"
 #include "swimming_navigation.hpp"
-#include "game_bindings.hpp"
 #include "floor_panels.hpp"
+#include "game_bindings.hpp"
 #include "controller.hpp"
 #include <atomic>
 #include <cstring>
