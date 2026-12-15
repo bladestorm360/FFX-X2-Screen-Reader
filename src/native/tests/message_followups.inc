@@ -76,7 +76,9 @@ void messageFixtures() {
     event(0x4de5b0,address(window),[&]{set<uintptr_t>(window+0x94,address(stream));}); expect(L"We have a wide selection of quality goods","second native page initializer");
     encoded(0x2340800,"Rin"); stub(0x4b6610,reinterpret_cast<void*>(messageSubstitution));
     bytes.clear(); append("Welcome to "); bytes.insert(bytes.end(),{0x12,0x30}); bytes.push_back(0x3b); commit();
-    event(0x4b8980,0); expect(L"Welcome to Rin!","native substitutions are resolved rather than omitted");
+    // This is a new accepted message, even though the fixture reuses the
+    // previous page's buffer. Give it the native Common 006A show owner.
+    event(0x4b8980,0,{},0,0x4589f0); expect(L"Welcome to Rin!","native substitutions are resolved rather than omitted");
     encoded(0x2340800,"30"); bytes.clear(); append("Venom Tackle"); bytes.insert(bytes.end(),{0x12,0x30}); append("HP"); commit();
     check(ownedPage(0,address(stream)).prompt==L"Venom Tackle 30 HP","numeric macros retain both displayed label boundaries");
     encoded(0x2340820,"Crusader"); encoded(0x2340840," catches the ball!");
@@ -128,7 +130,9 @@ void messageFixtures() {
     check(chords['T'].second(),"T is active within the current dialogue window");
     output(L"Unrelated screen reader status",true,"navigation-selection"); chords['T'].first(false);
     expect(L"Current dialogue","T repeats the current dialogue instead of last mod speech");
-    encoded(stream,"New dialogue line"); event(0x4b8980,0); chords['T'].first(false); expect(L"New dialogue line","T follows the last rendered dialogue page");
+    encoded(stream,"New dialogue line"); event(0x4b8980,0,{},0,0x4589f0);
+    expect(L"New dialogue line","a native show can reuse the earlier dialogue buffer");
+    chords['T'].first(false); expect(L"New dialogue line","T follows the last rendered dialogue page");
     event(0x4b8510,0,[&]{set<uint16_t>(window+0x2c,0);});
     check(!chords['T'].second(),"closed dialogue cannot repeat stale text");
     resetMessages();

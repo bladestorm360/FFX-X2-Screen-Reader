@@ -109,6 +109,34 @@ The installer retains the explicit launch-repair preview/confirmation/backup
 workflow. No real registry repair or gameplay probe is part of a release.
 Implementation/offline verification and user gameplay confirmation remain distinct.
 
+## Release 1.0.4 — December 15, 2026
+
+The owner requested a local package after reviewing PRs #34 through #47.
+The payload is ready in `releases/1.0.4`. This build remains local. The online
+setup checks GitHub, where the latest release is 1.0.3. The game is
+uninstalled on the build machine. [Hand-merge and offline test record](plan.md#december15-hand-merges-and-version-104).
+
+Production source `017834dd1d1b54b638dacb425eb68a8830a99ed6` passed the clean
+Windows build. The guarded local x86 build produced the native proxy and
+launcher. The local C++/CLI linker lacked `MSCOREE.lib`, so the package reuses
+the hash-verified managed launcher from 1.0.3. Its source is unchanged from
+that release and builds in CI. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
+
+The installer passed 952 synthetic assertions and 134 hosted dependency
+assertions. The final setup and ZIP passed exact-file fresh installs and
+1.0.3 upgrades under short and long paths, including README, settings and
+safe-list preservation. The verifier matched the package inventory and PRISM
+lock. Microsoft Defender definitions `1.467.9.0` reported no detections on
+the exact setup, ZIP and six DLLs. The setup is unsigned.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `InstallFFXScreenReader.exe` | 332,800 | `f25994558e09d49b2379118038c6838e84e95a3efd48c6d5350dae0db1b0d91b` |
+| `ffx-x2-screen-reader-1.0.4-payload.zip` | 2,663,779 | `fc1ab6444cd007fda8789aa85025fb4c2107a4a317650d01128ebe6977be569b` |
+
+Local test, package and scan receipts are in
+`C:\Games\Dev\Custom\FFX\Analysis\FFX\PR34-47-20261215`.
+
 ## Release 1.0.3 — November 30, 2026
 
 The first reusable online setup is published as the latest stable release.

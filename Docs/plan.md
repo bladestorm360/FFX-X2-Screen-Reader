@@ -33,6 +33,21 @@ median went from 31.76 to 9.59 ms. This checks the route computation under
 the bounded job. It does not measure live frame cost, request-to-speech time,
 or the exact live Primer and Belgemine poses.
 
+The thirteen adopted requests were hand-merged on `master` and closed with
+links to the integrated source. PR #43 was partially adopted. PR #45 remains
+open. The production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
+passed the clean Windows run. Both retained native reader profiles exercised
+all 180 hook sites. Both utility configurations passed the 384-case trial
+flag matrix. The focused Arena check kept title, row and footer in order across
+a page reset with the speech worker held. The offline extraction suite passed
+six tests and reconciled all 3,189 production map identities. The contributor's
+gameplay verification predates this integration. The integrated build awaits
+gameplay confirmation. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
+
+The hand-merge and local packaging checkpoint is complete. The exact artifact
+hashes, build provenance and install verification are in the
+[1.0.4 release record](release.md#release-104--december-15-2026).
+
 ## November24 pull request review hold
 
 **Documentation only until the user lifts the hold.** A specific PR change,
