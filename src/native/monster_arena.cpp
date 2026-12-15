@@ -87,9 +87,6 @@ void drawn(Event& e) {
     if(e.before[0]!=1 || !frame.active || !pending || !monsterArenaContext() ||
        read<int>(address(0xd2a088),-1)!=page) return;
     auto& packet=frame.packet;
-    // Do not retire a capture-list focus until its drawn numeric badge is
-    // available as well. The separate title is safe to send immediately.
-    if(capturedList(page) && packet.captureCount<0) packet.length[1]=0;
     if(!packet.length[0] && !packet.length[1]) return;
     // The provisional title can be drawn before the script selects the list.
     if(!packet.length[1]) {packet.kind=CopiedTextKind::ArenaTitle;packet.length[2]=0;}

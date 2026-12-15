@@ -149,8 +149,8 @@ saves or invent undisplayed items.
 menu kinds8/11 and room307. Initializers arm an opening announcement; the input
 return arms changed focus. The outer draw at RVA36F960 qualifies text and digit
 submissions by their native SPS2 entry. The selected row, numeric capture count
-and displayed page controls are copied into `CopiedTextPacket`. The reader keeps
-the row armed until the number is drawn. Page controls speak once on entering a
+and displayed page controls are copied into `CopiedTextPacket`. A row still
+speaks when the renderer supplies its name alone. Page controls speak once on entering a
 capture page and are available again on I. A separately drawn title is tied to
 the open Arena window, while row and footer text are tied to the current page.
 Closing the Arena retires both. The frame and draw depth are thread-local. The
