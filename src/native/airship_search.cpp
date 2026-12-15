@@ -9,6 +9,7 @@
 #include "auto_walk.hpp"
 #include "input_device.hpp"
 #include "game_bindings.hpp"
+#include "input_help_text.hpp"
 #include <atomic>
 #include <array>
 #include <cmath>
@@ -31,7 +32,8 @@ async::AtomicSnapshot<Frame> frames;
 async::AtomicSnapshot<Verified> verified;
 async::AtomicSnapshot<Input> input;
 std::atomic<unsigned> request{1};
-async::TryCaptureQueue<unsigned,32> readRequests;
+struct CoordinateRequest {unsigned epoch=0,language=1;};
+async::TryCaptureQueue<CoordinateRequest,32> readRequests;
 std::atomic<int> destination{-1};
 std::atomic<bool> startRequested{false};
 HANDLE wake=nullptr;
@@ -88,12 +90,14 @@ void process() {
     Frame f;Verified v;
     const bool have=frames.tryRead(f) && verified.tryRead(v) && f.epoch==generation() && v.epoch==f.epoch && v.token==f.token &&
         f.search && f.controlled && f.focused && GetTickCount64()-f.stamp<=250 && std::isfinite(f.x) && std::isfinite(f.y) && std::isfinite(f.z);
-    unsigned readEpoch=0;
-    while(readRequests.tryPop(readEpoch)) if(have && readEpoch==f.epoch) {
-        // The script renders absolute X/Z, absolute Y plus minus only for Y>0,
-        // and truncates four fraction digits. Match those displayed digits.
-        auto shown=[](float number) { return std::floor(std::abs(double(number))*10000)/10000; };
-        wchar_t text[160]{};swprintf_s(text,L"X %.4f, Y %ls%.4f, Z %.4f",shown(f.x),f.y>0?L"minus ":L"",shown(f.y),shown(f.z));
+    CoordinateRequest read;
+    while(readRequests.tryPop(read)) if(have && read.epoch==f.epoch) {
+        // Free Search displays absolute world X/Z as screen X/Y. Its signed
+        // world Y is screen Z, with positive world Y spoken as minus. The UI
+        // truncates to three fraction digits, so match it rather than round.
+        auto shown=[](float number) { return std::floor(std::abs(double(number))*1000)/1000; };
+        wchar_t text[160]{};swprintf_s(text,L"X %.3f, Y %.3f, Z %ls%.3f",shown(f.x),shown(f.z),
+            f.y>0?inputHelpText(read.language).minus:L"",shown(f.y));
         outputAt(text,true,"mod-airship-coordinates",f.epoch);
     }
     static unsigned previousRequest=0;static double best=0;static uint64_t improved=0;
@@ -148,7 +152,7 @@ bool beginHiddenAirshipSearch(unsigned target) {
     Frame f;if(target>=6 || !hiddenAirshipMenuAvailable() || !current(f,false)) return false;
     stopAutoWalk();request.fetch_add(1);destination=static_cast<int>(target);if(wake) SetEvent(wake);return true;
 }
-bool readAirshipCoordinates() {Frame f;if(!current(f)) return false;readRequests.tryPush(f.epoch);if(wake) SetEvent(wake);return true;}
+bool readAirshipCoordinates() {Frame f;if(!current(f)) return false;readRequests.tryPush({f.epoch,nativeMenuLanguage()});if(wake) SetEvent(wake);return true;}
 void resetAirshipSearch() {resetAirshipDestinations();cancel();sentEpoch=0;sentToken=0;}
 void installAirshipSearch() {
     installAirshipDestinations();

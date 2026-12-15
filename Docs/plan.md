@@ -1,3 +1,38 @@
+## December15 hand-merges and version 1.0.4
+
+The owner approved integrating the reviewed parts of PRs #34 through #47
+and compiling the next local release package. The latest published version
+was 1.0.3. The game is uninstalled. Verification uses the contributor's
+gameplay observations and local offline checks. Publication is separate.
+
+| Request | Accepted scope |
+| --- | --- |
+| [#34](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/34) | Current Zanarkand panel guide and safe route preparation, with native movement fenced around interpreter calls. Scripted arrival requires contact with the exact activation tile when the game takes control and starts the pattern. |
+| [#35](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/35) | Restore field control at the verified Bevelle reward return. Keep normal rail continuation and avoid a second reward after direct collection. |
+| [#36](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/36) | Correct Free Search axes, sign and truncation. The signed axis uses the current game's language. |
+| [#37](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/37) | Guard Besaid's persistent treasure flag with its current room prerequisite. |
+| [#38](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/38) | Qualify worker-zero entry regions for the two exact Macalania reset tiles. |
+| [#39](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/39) | Keep the native butterfly start handoff, verified names and reachable passage prerequisites. Preserve the selected target's identity and speak the required action after directions. |
+| [#40](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/40) | Reuse the existing default-Off, localized index for native battle submenu lists. |
+| [#41](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/41) | Localize the ordinary-field Shift+F11 response and preserve native bindings and context ownership. |
+| [#42](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/42) | Capture drawn Arena counts and controls. The title's window lifetime survives a page/detail change while the worker is busy. |
+| [#43](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/43) | Airship help, password editing, return to the same destination row, Al Bhed spacing and repeatable native caption lifetimes. Field-digit narration remains separate. |
+| [#44](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/44) | Validate the portal and interaction solver optimization on retained game floors and existing event/interaction cases. |
+| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Leave the blanket filter out. A label prefix cannot establish an object's native reveal state, and an unnamed trigger can still be a progression target. |
+| [#46](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/46) | Resolve Help against the saved field bindings and the fixed Sphere Grid trigger pair. Retain keyboard-only chords. |
+| [#47](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/47) | Resolve offline tests through the external evidence root and prune restricted logs from the search. |
+
+PR #44 passes a same-host x86 production-solver comparison against
+`2c8c310`. The fixture uses retained game floors and entrances with
+controlled talk zones at a comparable distance. Route points match exactly
+across both builds and all 16 samples per case. On the 9,249-triangle Sanubia
+floor, the cold call went from 23.83 to 15.96 ms and the median of the
+remaining calls went from 24.05 to 6.74 ms. On the 12,307-triangle Calm
+Lands floor, the cold call went from 48.88 to 23.01 ms, and the repeated
+median went from 31.76 to 9.59 ms. This checks the route computation under
+the bounded job. It does not measure live frame cost, request-to-speech time,
+or the exact live Primer and Belgemine poses.
+
 ## November24 pull request review hold
 
 **Documentation only until the user lifts the hold.** A specific PR change,

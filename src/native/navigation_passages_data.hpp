@@ -7,6 +7,30 @@ struct NavigationPassageRecord {
     NavigationTarget target;
 };
 inline const NavigationPassageRecord navigationPassageTargets[] = {
+    // W44:5 and W45:5 check the ride button inside their rectangles. Entry 6
+    // displays the Up/Down prompt. W46:2 is the Statue's talk action.
+    {"kino0000",73393,0x91d50d89,44,{44,2,-1,-1,L"Lift up. Confirm to ride",EntryMask(0x20),2}},
+    {"kino0000",73393,0x91d50d89,45,{45,2,-1,-1,L"Lift down. Confirm to ride",EntryMask(0x20),2}},
+    {"kino0000",73393,0x91d50d89,46,{46,6,-1,-1,L"Statue",EntryMask(0x4),2}},
+    // W26 talk entry 2 requests the outbound chocobo jump, W72:10.
+    {"nagi0000",225132,0x6722a493,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
+    {"nagi0000",225368,0x42b3fc26,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
+    // The shrine handles both the mirror exchange and the weapon ritual. The
+    // field interaction identifies the object before the native choice opens.
+    {"mcfr0100",78486,0x908ca3c3,38,{38,6,-1,-1,L"Shrine",EntryMask(0x4),2}},
+    {"nagi0400",23254,0x2647b9a2,7,{7,6,-1,-1,L"Rusty Sword",EntryMask(0x4),2}},
+    // W62:2 operates the altar and requests the current gatekeeper's clue.
+    {"bika0300",59797,0x3e3a902d,62,{62,6,-1,-1,L"Stone altar",EntryMask(0x4),2}},
+    {"lmyt0100",24123,0xb845f24b,19,{19,6,-1,-1,L"Temple doors",EntryMask(0x4),2}},
+    // W67:2 requests W26:7/6, which show the password inscription in TK.
+    {"kami0300",56818,0x36d996be,67,{67,6,-1,-1,L"Inscription",EntryMask(0x4),2}},
+    // These actors' Talk entries select the son's, father's and mother's own
+    // dialogue. Keep their story-controlled actor and callback visibility.
+    {"mcfr0000",46363,0x02f4903a,11,{11,5,-1,-1,L"Boy",EntryMask(0x4),2}},
+    {"mcfr0000",46363,0x02f4903a,12,{12,5,-1,-1,L"Father",EntryMask(0x4),2}},
+    {"mcfr0000",46363,0x02f4903a,13,{13,5,-1,-1,L"Mother",EntryMask(0x4),2}},
+    {"mcfr0900",9302,0x38ddc0e8,7,{7,5,-1,-1,L"Father",EntryMask(0x4),2}},
+    {"mcfr0100",78486,0x908ca3c3,9,{9,5,-1,-1,L"Boy",EntryMask(0x4),2}},
     // City platform boarding uses touch entry4 and requests native player/map
     // motion. The ordinary text/treasure catalog misses these non-actor stops.
     // Preserve actual shape/callback enablement while a platform is moving.

@@ -1,4 +1,5 @@
 #include "navigation.hpp"
+#include "floor_panels.hpp"
 #include "navigation_order.hpp"
 #include "nav_resume.hpp"
 #include "airship_map.hpp"
@@ -36,7 +37,7 @@
 #include <optional>
 namespace ffx {
 namespace nav {
-void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
+void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
     if(nativeGameThread() || copiedScene.epoch!=generation() || copiedScene.count>SceneWorkers || copiedScene.partCount>SceneParts ||
         !copiedScene.allowed || !copiedScene.control || !copiedScene.controlled || (mesh.triangles.empty() && !mesh.openPlane)) return;
     struct Context {const Scene& scene;const Mesh& mesh;std::vector<Entity>& entities;unsigned part;};
@@ -44,24 +45,42 @@ void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<
         Context context{copiedScene,mesh,entities,part};
         visitReadyAtelScript(copiedScene.parts[part].span,[](const AtelScript& script,void* opaque) {
             auto& c=*static_cast<Context*>(opaque);if(!navigationCatalog(script)) return;
-            const unsigned deckLocal=script.name=="hiku0000"?25:script.name=="hiku2000"?13:~0u;
-            if(deckLocal==~0u) return;
-            int deck=-1,up=-1;
-            for(unsigned i=0;i<c.scene.count;++i) {const auto& worker=c.scene.workers[i];if(worker.valid && worker.global==i && worker.part==c.part) {
-                if(worker.local==deckLocal) deck=worker.global;
-                if(worker.local==deckLocal+4) up=worker.global;
-            }}
             auto& rows=c.entities;
-            const auto door=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==deck && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            const auto lift=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==up && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            if(door==rows.end() || lift==rows.end()) return;
-            // Stage only when the copied floor actually reaches the live lift
-            // but cannot reach the deck trigger. No inferred floor/height or
-            // synthetic cross-floor path; every consumer gets the same lift.
-            if(!navigationRouteOwned(c.mesh,c.scene.player,*door,rows).empty() ||
-                navigationRouteOwned(c.mesh,c.scene.player,*lift,rows).empty()) return;
-            lift->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
-            rows.erase(door);
+            const bool feather=script.name=="nagi0000";
+            const bool statue=script.name=="kino0000";
+            unsigned destinationLocal,viaLocal;
+            if(feather) {destinationLocal=101;viaLocal=26;}
+            else if(statue) {destinationLocal=46;viaLocal=44;}
+            else if(script.name=="hiku0000") {destinationLocal=25;viaLocal=29;}
+            else if(script.name=="hiku2000") {destinationLocal=13;viaLocal=17;}
+            else return;
+            const auto findRow=[&](unsigned local,const wchar_t* category) {
+                return std::find_if(rows.begin(),rows.end(),[&](const Entity& e) {
+                    if(e.worker<0 || static_cast<unsigned>(e.worker)>=c.scene.count || e.inactive || !e.zone.valid || e.category!=category) return false;
+                    const auto& w=c.scene.workers[e.worker];
+                    return w.valid && w.global==static_cast<unsigned>(e.worker) && w.part==c.part && w.local==local;
+                });
+            };
+            const auto destination=findRow(destinationLocal,statue?L"Object":L"Exit");
+            const auto via=findRow(viaLocal,statue?L"Event":feather?L"Object":L"Exit");
+            if(destination==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
+            // Keep the direct target whenever it is reachable. Otherwise
+            // route every consumer to the actual, reachable boarding action.
+            if(!navigationRouteOwned(c.mesh,c.scene.player,*destination,rows).empty() ||
+                navigationRouteOwned(c.mesh,c.scene.player,*via,rows).empty()) return;
+            if(statue || feather) {
+                Entity staged=*via;
+                staged.name=destination->name;
+                staged.category=destination->category;
+                staged.id=destination->id;
+                staged.viaForWorker=destination->worker;
+                staged.onwardInstruction=statue?L"Press Confirm at the lift to ride up. Then request the route again.":
+                    L"Press Confirm at the chocobo feather to jump. Then request the route again.";
+                *destination=std::move(staged);
+            } else {
+                via->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
+                rows.erase(destination);
+            }
         },&context);
     }
 }
@@ -100,6 +119,7 @@ struct Owned {
     std::map<int,std::wstring> areas;nav::AreaNameDemand names;
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
+    int activeHuntStarter=-1;
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
@@ -196,6 +216,7 @@ void pathfind(const Pending& event,bool assist=false) {
     else if(s.selected<rows.size()) selected=rows[s.selected];
     if(!selected) {if(!assist) emit(event,L"No entity selected","navigation-path");return;}
     const auto target=*selected;const auto player=s.observation.player;
+    if(s.mesh.panels.required && !panelFactsUsable(s.mesh.panels,GetTickCount64())) {resetNavAudio();emit(event,noSafePanelRoute,"navigation-action-refused");return;}
     if(!s.mesh.events.ready) {resetNavAudio();emit(event,L"Navigation data is unavailable. Waiting for the field to become ready.","navigation-data-unavailable");return;}
     if(!assist) {
         const auto& o=s.observation;
@@ -220,6 +241,11 @@ void pathfind(const Pending& event,bool assist=false) {
         if(target.pushControl) {const auto guided=ownedGuidePedestalStep(s.observation,target);
             emit(event,label(target)+(guided.empty()?(target.pushControl==3?L": route destination reached. ":L": at the push position. ")+instruction(target):L": "+guided),"navigation-facing");return;}
         const auto facing=direction({target.zone.center.x-player.x,0,target.zone.center.z-player.z});
+        if(target.onwardInstruction) {
+            std::wstring text;
+            if(facing!=L"here" && facing!=L"unknown") text=L"Face "+destinationDirection(player,target.zone.center,s.observation.languageIndex,false)+L". ";
+            text+=target.onwardInstruction;emit(event,std::move(text),"navigation-facing");return;
+        }
         if(facing==L"here" || facing==L"unknown") emit(event,label(target)+L": within interaction range. Facing direction is unavailable at this position","navigation-facing");
         else emit(event,label(target)+L": within interaction range. "+(target.inactive?L"Currently inactive. ":L"")+
             L"Face "+destinationDirection(player,target.zone.center,s.observation.languageIndex,false),"navigation-facing");return;
@@ -236,13 +262,21 @@ void pathfind(const Pending& event,bool assist=false) {
         recordLog("auto walk refused: destination inactive worker=%d id=%u",target.worker,target.id);
         emit(event,nav::inactiveRouteText(label(target),routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0)),"navigation-action-refused");return;
     }
+    if(points.empty() && s.mesh.panels.required) {resetNavAudio();emit(event,noSafePanelRoute,"navigation-action-refused");return;}
     if(points.empty()) {resetNavAudio();emit(event,label(target)+(target.zone.valid?L": no reachable interaction zone on the connected floor":L": no connected collision route"),"navigation-path");if(assist) intent(event,target,nav::Intent::AssistFailed);return;}
-    if(!assist && setting(Setting::AutoWalk)) extendInteractionApproach(s.mesh,target,points);
+    // A panel route already ends at a checked stop; an extension could cross an active panel.
+    if(!assist && setting(Setting::AutoWalk) && !s.mesh.panels.required) extendInteractionApproach(s.mesh,target,points);
     routeNavAudio(points,target);
-    if(!assist && (target.butterfly || !setting(Setting::AutoWalk) || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);
-        emit(event,target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
-    if(setting(Setting::AutoWalk)) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
+    // Butterfly routes guide manual movement. Their touch zones can move
+    // between the route observation and a native movement request.
+    const bool walk=setting(Setting::AutoWalk) && !target.butterfly;
+    if(!assist && (!walk || setting(Setting::AutoWalkPath) || target.onwardInstruction)) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        if(walk) directions=nav::capRouteText(directions);
+        auto text=target.onwardInstruction?(directions.empty()?std::wstring(target.onwardInstruction):directions+L". "+target.onwardInstruction):
+            target.viaForWorker>=0?(directions.empty()?target.name:directions+L". "+target.name):directions.empty()?std::wstring(L"Inside the trigger zone"):directions;
+        if(target.butterfly && setting(Setting::AutoWalk)) text+=L". Follow the butterfly route manually";
+        emit(event,std::move(text),"navigation-path");}
+    if(walk) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
 }
 void execute(const Pending& event) {
     auto& s=owned();const auto query=event.query.query;
@@ -341,6 +375,7 @@ void processPending() {
 void resetOwned(unsigned) {
     releaseOwnedGuideRefresh();
     if(!storage.ready()) return;auto& s=owned();s.entities.clear();s.pending.erase(std::remove_if(s.pending.begin(),s.pending.end(),[&](const Pending& event) {return event.query.epoch!=generation() || event.query.revision!=nav::navigationObservationRevision();}),s.pending.end());s.areas.clear();s.names={};s.selection={};s.list={};s.epoch=0;s.revision=0;s.ready=s.haveMesh=false;s.selected=0;s.mesh={};interested=false;retireOwnedReachability();
+    s.activeHuntStarter=-1;
 }
 void receiveQuery(const speechq::Header& header,const nav::QueryObservation& query) {
     auto& s=owned();if(s.pending.size()>=128) {if(query.query==nav::Query::GuideTarget) {QueuedPuzzleTarget retired;takePuzzleGuideTarget(query.local,query.resourceSerial,retired);}speechq::emitOwned(L"Navigation busy. Press again.",header,"navigation-pressure",false,false);return;}
@@ -361,12 +396,12 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);const auto controls=copiedControlContext(observation.controls);
     for(unsigned i=0;i<observation.areaNameCount;++i) {const auto& name=observation.areaNames[i];const auto text=decodeOwnedBytes(name.bytes.data(),name.length,OwnedTextMode::Terminated,controls);s.areas[name.index]=text.empty()?std::wstring{}:text.front();}
     bool missing=false,overflow=false;auto names=s.names;names.epoch=s.epoch;names.revision=s.revision;
-    std::vector<Entity> found;
+    std::vector<Entity> found;int activeHuntStarter=-1;
     const bool ready=nav::scanNavigationScene(observation,found,[&](int index) {
         if(index<0) return std::wstring{};const auto present=s.areas.find(index);if(present!=s.areas.end()) return present->second;
         missing=true;for(unsigned i=0;i<names.count;++i) if(names.indices[i]==index) return std::wstring{};
         if(names.count<names.indices.size()) names.indices[names.count++]=index;else overflow=true;return std::wstring{};
-    },[&](int index) {return nav::scenePersonName(observation,index,controls);});
+    },[&](int index) {return nav::scenePersonName(observation,index,controls);},&activeHuntStarter);
     if(!ready) {nav::navigationWaitingForData(true);return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
@@ -376,8 +411,11 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
         s.meshContext.collision.actorFlags==geometry.collision.actorFlags && s.meshContext.collision.actorIsControlled==geometry.collision.actorIsControlled &&
         s.meshContext.collision.remaps==geometry.collision.remaps && (!geometry.swimming || (s.meshContext.floor==geometry.floor && s.meshContext.player.y==geometry.player.y));
     if(!sameMesh) {s.mesh=nav::decodeNavigationSceneMesh(observation);s.haveMesh=true;}
+    s.mesh.panels=readFloorPanels(observation);
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
-    nav::stageAirshipPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    if(activeHuntStarter!=s.activeHuntStarter && activeHuntStarter>=0 && s.selection.workerKind && s.selection.index==activeHuntStarter) s.selection={};
+    s.activeHuntStarter=activeHuntStarter;
     nav::orderEntities(found,s.entities,key,s.selection.valid);
     const bool sameRows=found.size()==s.entities.size() && std::equal(found.begin(),found.end(),s.entities.begin(),
         [](const Entity& a,const Entity& b) {return key(a)==key(b);});
@@ -400,7 +438,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     const bool absent=lostSelection && std::none_of(s.entities.begin(),s.entities.end(),[&](const Entity& e) {return key(e)==s.selection;});
     s.ready=true;
     const std::wstring pedestal=s.selected<rows.size() && rows[s.selected]->pushControl?instruction(*rows[s.selected]):std::wstring{};
-    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal);
+    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal,activeHuntStarter);
     if(lostSelection && !(hadRoute && absent && navRouteKnown())) {
         s.selection={};
         if(hadRoute && navRouteKnown()) loseNavRoute(L"destination unavailable");
@@ -468,15 +506,41 @@ void collisionChanged(Event&) {
     navCollisionRevision.fetch_add(1,std::memory_order_acq_rel);pauseNavRouteAudio();refreshNavCollision();
 }
 void wallAfter(Event& e) {if(!e.before[1] || inBattle()) return;using Getter=unsigned(__cdecl*)(unsigned);if(static_cast<unsigned>(e.before[0])!=reinterpret_cast<Getter>(address(0x43e960))(static_cast<unsigned>(e.args[0]))) collisionChanged(e);}
+void panelScriptBefore(Event& e) {
+    if(!nativeGameThread()) return;
+    // The first Dome scene can be captured inside a call that began before
+    // its chunk was known. Mark the scope even then, without reading a worker.
+    e.before[0]=1;e.before[1]=floorPanelScriptActive.exchange(true);
+    const auto chunk=floorPanelChunk.load(std::memory_order_acquire);
+    if(!chunk) return;
+    uintptr_t owner=0;uint16_t local=0;
+    const bool known=copy(e.args[0]+4,&owner,sizeof(owner)) && owner &&
+        (owner!=chunk || copy(e.args[0]+0x2e,&local,sizeof(local)));
+    // Other callers, including the pedestal scripts, can change the same
+    // pattern bindings.
+    e.before[2]=chunk;e.before[3]=known;
+}
+void panelScriptAfter(Event& e) {
+    if(!e.before[0]) return;
+    // The native input gate stays closed through the entire nested call.
+    // Compare the current state once before later movement can use it.
+    if(e.before[2]) nav::panelScriptFinished(e.before[3]!=0);
+    floorPanelScriptActive.store(e.before[1]!=0,std::memory_order_release);
+}
 void interactionBefore(Event& e) {e.before[0]=read<uint8_t>(e.args[0]+0xab);}
-void interactionAfter(Event& e) {if(observationNeeded() && e.before[0]!=read<uint8_t>(e.args[0]+0xab)) nav::requestNavigationScene();}
+void interactionAfter(Event& e) {if(observationNeeded() && e.before[0]!=read<uint8_t>(e.args[0]+0xab)) {
+    const auto chunk=floorPanelChunk.load(std::memory_order_acquire);
+    if(chunk && ((e.before[0]^read<uint8_t>(e.args[0]+0xab))&0x20) && read<uintptr_t>(e.args[0]+4)==chunk)
+        floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+    nav::requestNavigationScene();
+}}
 }
 void navigationReachabilityChanged() {if(interested.load()) nav::requestNavigationScene();}
 void refreshNavigation() {enqueue(nav::Query::Refresh);}
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
@@ -486,7 +550,7 @@ void installNavigation() {
     for(unsigned rva:{0x425010u,0x42b500u,0x426770u}) hook(rva,nullptr,actorEvent);
     hook(0x382730,nullptr,[](Event&) {setFieldAudioAllowed(!inBattle() && !airshipNavigationUiActive());resetBattle();if(interested.load()) nav::requestNavigationScene();});
     hook(0x43e9e0,wallBefore,wallAfter);hook(0x43d3b0,movementBefore,movementAfter);hook(0x45bf70,interactionBefore,interactionAfter);hook(0x45c140,interactionBefore,interactionAfter);
-    hook(0x43ea00,nullptr,collisionChanged);
+    hook(0x43ea00,nullptr,collisionChanged);hook(0x464180,panelScriptBefore,panelScriptAfter);
     hotkey(VK_OEM_3,[](bool shift) {enqueue(nav::Query::Scan,shift,true);});hotkey(VK_OEM_6,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Next,shift,true);});hotkey(VK_OEM_4,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Previous,shift,true);});
     hotkey('P',[](bool shift) {if(!inBattle()) enqueue(nav::Query::Distance,shift);});hotkey(VK_OEM_5,[](bool shift) {if(sphereGridOpen()) spherePathKey(shift);else pathKey(shift);});
 }

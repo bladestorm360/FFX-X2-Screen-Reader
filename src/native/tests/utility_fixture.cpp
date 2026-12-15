@@ -310,7 +310,8 @@ bool fixtureGuideMessage=false;
 ffx::PedestalNavigationState fixtureGuidePedestal{};
 const ffx::nav::Scene* fixtureGuideScene=nullptr;
 // Live scene workers for the guide: {local worker, interaction channels}.
-std::vector<std::pair<unsigned,unsigned>> fixtureGuideWorkers;
+struct FixtureGuidePanel {unsigned local,channels,entry=2;};
+std::vector<FixtureGuidePanel> fixtureGuideWorkers;
 // Placed workers with a bound actor: {local worker, position}; the player
 // position and collision map for path requests.
 std::vector<std::pair<unsigned,ffx::Point>> fixtureGuidePlaced;
@@ -327,8 +328,9 @@ std::wstring fixturePuzzleGuideSync(ffx::OwnedGuideAction action) {
     std::memset(&guideScene,0,sizeof(guideScene));guideScene.epoch=generation();guideScene.revision=1;guideScene.primary=script.chunk;guideScene.partCount=1;
     guideScene.allowed=guideScene.controlled=true;guideScene.control=fixtureGuideControl;guideScene.message=dialogue!=0;
     guideScene.visibleMessage=fixtureGuideMessage;guideScene.pedestal=fixtureGuidePedestal;fixtureGuideScene=&guideScene;
-    for(const auto& [local,channels]:fixtureGuideWorkers) {auto& fact=guideScene.workers[guideScene.count++];
-        fact.valid=true;fact.part=0;fact.local=local;fact.global=guideScene.count-1;fact.interactions.channels=channels;}
+    for(const auto& [local,channels,entry]:fixtureGuideWorkers) {auto& fact=guideScene.workers[guideScene.count++];
+        fact.valid=true;fact.part=0;fact.local=local;fact.global=guideScene.count-1;fact.type=6;
+        fact.interactions.channels=channels;if(channels&0x20) fact.interactions.entries[5]=entry;}
     for(const auto& [local,position]:fixtureGuidePlaced) {auto& fact=guideScene.workers[guideScene.count++];
         fact.valid=true;fact.part=0;fact.local=local;fact.global=guideScene.count-1;fact.type=1;fact.actor=0;fact.position=position;}
     guideScene.player=fixtureGuidePlayer;

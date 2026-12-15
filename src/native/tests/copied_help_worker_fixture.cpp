@@ -98,6 +98,22 @@ int main() {
     held=false;SetEvent(releaseWorker);waitOutputs(5);
     {std::lock_guard<std::mutex> lock(resultMutex);check(result[3]==L"Autosave fixture\nSave donn\u00e9es" && result[4]==result[3],"warning UTF8/newlines survive source reuse, selection reset and equal distinct delivery");}
     check(wrongOwner.load()==0 && allocations.load()==0,"warning formatting/output stays on actual copied-text worker");
+    ResetEvent(entered);ResetEvent(releaseWorker);held=true;
+    ffx::prepareCopiedHelp(p);p.batch=4;p.kind=ffx::CopiedHelpKind::Begin;check(ffx::commitCopiedHelp(p),"Arena worker barrier begins");
+    p.kind=ffx::CopiedHelpKind::Part;encode(p,L"Barrier");check(ffx::commitCopiedHelp(p),"Arena worker barrier queued");
+    check(WaitForSingleObject(entered,3000)==WAIT_OBJECT_0,"actual copied-text worker is held");
+    ffx::retireArenaSpeech();
+    ffx::CopiedTextPacket title;title.kind=ffx::CopiedTextKind::ArenaTitle;ffx::prepareCopiedText(title);
+    encode(p,L"Monster Arena");title.length[0]=p.length;std::memcpy(title.text[0].data(),p.text.data(),p.length);
+    check(ffx::commitCopiedText(title),"title accepted before the next native page");
+    ffx::resetCopiedTextDetail();
+    ffx::CopiedTextPacket row;ffx::prepareCopiedText(row);row.interrupt=false;row.captureCount=0;row.automatic=true;
+    encode(p,L"Unknown");row.length[1]=p.length;std::memcpy(row.text[1].data(),p.text.data(),p.length);
+    encode(p,L"Next: Right");row.length[2]=p.length;std::memcpy(row.text[2].data(),p.text.data(),p.length);
+    check(ffx::commitCopiedText(row),"row accepted in the new page detail revision");
+    held=false;SetEvent(releaseWorker);waitOutputs(8);
+    {std::lock_guard<std::mutex> lock(resultMutex);check(result[5]==L"Monster Arena" && result[6]==L"Unknown, 0" &&
+        result[7]==L"Next: Right","page change preserves the delayed title, first row and footer in order");}
     puts("PASS: copied Help/autosave owner, held-decoder independence, zero producer heap, FIFO/source reuse, UTF8, exact capacity and retirement.");
     return 0;
 }

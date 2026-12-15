@@ -194,9 +194,12 @@ void zanarkandGuideRouteFixture() {
     const std::vector<GuideWrite> firstVisit={{0x20000a00,2768},{0x5c000004,0},{0x0c000020,0},{0x0c000021,0},{0x0c000022,0},{0x0c000023,0},
         {0x0c000024,0},{0x0c000025,0},{0x0c000027,0},{0x0c000029,0},{0x5c000008,0},{0x5c000010,2},{0x5c00000c,1},{0x5c000018,0},{0x5c00001c,0}};
     walkGuideRoute("dome0700",{
-        {"entry",firstVisit,0},
-        {"step on activation tile",{{0x0c000022,0},{0x0c000023,0}},0},
-        {"partial floor pattern",{{0x0c000022,3}},0},
+        // The activation tile has no done flag: step 1 until a first-pattern
+        // panel is touched, then step 2, which stays once reached.
+        {"entry",firstVisit,1},
+        {"step on activation tile",{{0x0c000022,0},{0x0c000023,0}},1},
+        {"partial floor pattern",{{0x0c000022,3}},2},
+        {"wrong active panel resets the initial pattern",{{0x0c000022,0}},2},
         {"complete floor pattern",{{0x0c000022,6},{0x0c000023,0}},3},
         {"activate pedestal 1",{{0x5c000004,1},{0x0c000021,1}},3},
         {"complete pedestal 1 pattern",{{0x0c000024,9},{0x0c000020,1}},4},
@@ -212,6 +215,12 @@ void zanarkandGuideRouteFixture() {
         {"insert Kilika recess",{{0x5c000008,0},{0x5c00001c,1},{0x0c000020,6}},11},
         {"gate opens",{{0x0c000020,7}},11},
     });
+    // At the first-visit start Expected keeps an F10 choice of step 2.
+    loadGuideRoute("dome0700",{{"entry",firstVisit,0}});
+    for(const auto& write:firstVisit) setValue(write.low,write.high,write.value,write.element);
+    guideSays(OwnedGuideAction::Next,L"Step 2 of","manual next at the start");
+    guideSays(OwnedGuideAction::Expected,L"Step 2 of","Expected keeps step 2 chosen at the start");
+    resetOwnedPuzzleGuide();
     // W56 (the activation tile) only resets 0x22 and 0x23, which are already
     // 0, so step 1 has no done signal. Its text must send the player to step
     // 2, where tile guidance runs. F10 selects the next step; the path is the
@@ -220,7 +229,15 @@ void zanarkandGuideRouteFixture() {
         loadGuideRoute("dome0700",{{"entry",firstVisit,0}});
         for(const auto& w:firstVisit) setValue(w.low,w.high,w.value,w.element);
         guideSays(OwnedGuideAction::Step,L"press F10 for the next step","Zanarkand step 1 sends the player to step 2");
-        const auto tileText=fixturePuzzleGuideSync(OwnedGuideAction::Next);
+        check(fixturePuzzleGuideSync(OwnedGuideAction::Next).find(L"No active permitted floor panel")!=std::wstring::npos,
+            "missing floor panel observations do not create a guide target");
+        std::vector<const PuzzleTile*> order;
+        for(const auto& tile:puzzleTiles) if(tile.stage==0) order.push_back(&tile);
+        std::sort(order.begin(),order.end(),[](const PuzzleTile* a,const PuzzleTile* b) {return std::hypot(a->point.x,a->point.z)<std::hypot(b->point.x,b->point.z);});
+        check(order.size()>=2,"Zanarkand stage zero contains multiple permitted panels");
+        const auto readFloorStep=[&] {resetOwnedPuzzleGuide();fixturePuzzleGuideSync(OwnedGuideAction::Step);return fixturePuzzleGuideSync(OwnedGuideAction::Next);};
+        for(const auto* tile:order) fixtureGuideWorkers.push_back({tile->worker,0x20});
+        const auto tileText=readFloorStep();
         check(tileText.find(L"Next permitted floor panel")!=std::wstring::npos,"Zanarkand step 2 names the next floor panel");
         check(tileText.find(L"Press F10 for its path")==std::wstring::npos,"Zanarkand tile text does not send F10 for a path");
         if(tileText.find(L"Read path to current step")==std::wstring::npos) std::fprintf(stderr,"tile text: %ls\n",tileText.c_str());
@@ -229,25 +246,25 @@ void zanarkandGuideRouteFixture() {
         // setCollisionShapeActive(0)), so stepping on it again does nothing.
         // A guide that lost its session record (reset mid-pattern) must not
         // name it again; the live scene shows it with no interaction channel.
-        std::vector<const PuzzleTile*> order;
-        for(const auto& tile:puzzleTiles) if(tile.stage==0) order.push_back(&tile);
-        std::sort(order.begin(),order.end(),[](const PuzzleTile* a,const PuzzleTile* b) {return std::hypot(a->point.x,a->point.z)<std::hypot(b->point.x,b->point.z);});
-        check(order.size()>=2 && tileText.find(zanarkandGlyphLabel(order[0]->worker))!=std::wstring::npos,"Zanarkand names the nearest unlit panel");
-        resetOwnedPuzzleGuide();
-        for(const auto* tile:order) fixtureGuideWorkers.push_back({tile->worker,tile==order[0]?0u:0x20u});
-        fixturePuzzleGuideSync(OwnedGuideAction::Step);
-        const auto liveText=fixturePuzzleGuideSync(OwnedGuideAction::Next);fixtureGuideWorkers.clear();
         const auto litLabel=std::wstring(zanarkandGlyphLabel(order[0]->worker)),nextLabel=std::wstring(zanarkandGlyphLabel(order[1]->worker));
-        if(litLabel!=nextLabel) {
-            if(liveText.find(nextLabel)==std::wstring::npos) std::fprintf(stderr,"live tile text: %ls\n",liveText.c_str());
-            check(liveText.find(nextLabel)!=std::wstring::npos,"Zanarkand skips a panel the scene shows as already lit");
-        }
-        // If the scene shows every panel with no channel (a transient read),
-        // the guide still names a panel instead of giving up.
-        for(const auto* tile:order) fixtureGuideWorkers.push_back({tile->worker,0u});
-        resetOwnedPuzzleGuide();fixturePuzzleGuideSync(OwnedGuideAction::Step);
-        const auto allText=fixturePuzzleGuideSync(OwnedGuideAction::Next);fixtureGuideWorkers.clear();
-        check(allText.find(L"Next permitted floor panel")!=std::wstring::npos,"Zanarkand ignores an all-dark scene read");
+        check(tileText.find(litLabel)!=std::wstring::npos,"Zanarkand names the nearest unlit panel");
+        fixtureGuideWorkers.front().channels=0;
+        check(readFloorStep().find(nextLabel)!=std::wstring::npos,"Zanarkand skips a panel the scene shows as already lit");
+        fixtureGuideWorkers.front().channels=0x20;fixtureGuideWorkers.front().entry=1;
+        check(readFloorStep().find(nextLabel)!=std::wstring::npos,"Zanarkand skips a floor worker with a mismatched entry");
+        for(auto& worker:fixtureGuideWorkers) worker.channels=0;
+        check(readFloorStep().find(L"No active permitted floor panel")!=std::wstring::npos,"Zanarkand withholds directions when all panel callbacks are inactive");
+        fixtureGuideWorkers.clear();
+        resetOwnedPuzzleGuide();
+    }
+    // Pedestal steps wait for the floor pattern. The floor step that is read
+    // stays selected, so F9 and the spoken step agree.
+    {
+        loadGuideRoute("dome0700",{{"entry",firstVisit,0}});
+        for(const auto& w:firstVisit) setValue(w.low,w.high,w.value,w.element);
+        fixturePuzzleGuideSync(OwnedGuideAction::Step);fixturePuzzleGuideSync(OwnedGuideAction::Next);
+        guideSays(OwnedGuideAction::Next,L"Step 2 of","Zanarkand next to a waiting pedestal reads the floor step");
+        guideSays(OwnedGuideAction::Previous,L"Step 1 of","Zanarkand selection follows the floor step it read");
         resetOwnedPuzzleGuide();
     }
     // A sphere put back in its source recess asks for the pickup again.
@@ -258,7 +275,7 @@ void zanarkandGuideRouteFixture() {
         {"put Besaid Sphere back",{{0x5c000010,2},{0x5c000008,0}},7},
         {"take Besaid Sphere again",{{0x5c000010,0},{0x5c000008,2}},8},
     });
-    auto lateStart=firstVisit;lateStart.push_back({0x0c000020,3});
+    auto lateStart=firstVisit;lateStart.insert(lateStart.end(),{{0x5c000004,3},{0x0c000020,3},{0x0c000022,6}});
     walkGuideRoute("dome0700",{{"late start after three pedestals",lateStart,6}});
     lateStart=firstVisit;lateStart.insert(lateStart.end(),{{0x0c000020,5},{0x5c000010,0},{0x5c000018,2}});
     walkGuideRoute("dome0700",{{"late start after Besaid recess",lateStart,9}});

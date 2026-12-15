@@ -23,7 +23,7 @@ void airshipSearchFixtures() {
         e.args[1]=global+0x180;e.args[2]=global+0x184;e.args[3]=global+0x188;
         for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
     };
-    capture(50,0.125f,-43);drainAirshipSearchForTest();
+    capture(49.7714f,-0.1839f,-42.8997f);drainAirshipSearchForTest();
     const auto savedRenderRoom=read<int>(address(0xf30804));
     const unsigned searchPickerChord='M'|0x10000u;
     check(chords.count(searchPickerChord)!=0,"Shift+M airship picker chord is registered");
@@ -59,7 +59,11 @@ void airshipSearchFixtures() {
     auto before=said.size();keys['M'](false);keys['M'](false);
     write<float>(global+0x180,999);write<float>(global+0x184,999);write<float>(global+0x188,999);
     drainAirshipSearchForTest();
-    check(said.size()==before+2 && said.back().first==L"X 50.0000, Y minus 0.1250, Z 43.0000","M reads copied displayed coordinate digits; separate manual events remain separate");
+    check(said.size()==before+2 && said.back().first==L"X 49.771, Y 42.899, Z 0.183","M maps screen X/Y/Z from world X/Z/Y with screenshot truncation; separate manual events remain separate");
+    capture(-49.7714f,0,0);keys['M'](false);drainAirshipSearchForTest();
+    check(said.back().first==L"X 49.771, Y 0.000, Z 0.000","coordinate speech uses absolute X and preserves explicit zero components");
+    capture(0,0.1839f,42.8997f);keys['M'](false);drainAirshipSearchForTest();
+    check(said.back().first==L"X 0.000, Y 42.899, Z minus 0.183","positive world Y speaks as a minus under displayed Z");
     setSetting(Setting::HiddenAirshipDestinations,1);check(hiddenAirshipMenuAvailable(),"verified current search enables picker only with consent setting");
     check(beginHiddenAirshipSearch(0),"approved Baaj search starts");drainAirshipSearchForTest();
     uint8_t keysDown[256]{};check(searchKeyboard && searchController,"central native input assist is installed");searchKeyboard(keysDown);

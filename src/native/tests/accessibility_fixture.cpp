@@ -4,6 +4,7 @@
 #include "../events.hpp"
 #include "test_copied_controls.hpp"
 #include "../controller.hpp"
+#include "../hotkey_names.hpp"
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
@@ -87,7 +88,7 @@ void hotkey(unsigned vk,void(*handler)(bool)) { keys[vk]=handler; }
 void hotkeyWhen(unsigned vk,void(*handler)(bool),bool(*available)()) {keys[vk]=handler;contexts[vk]=available;}
 bool helpExclusive=false;
 void hotkeyChordWhen(unsigned vk,bool shift,void(*handler)(bool),bool(*available)(),bool exclusive) {
-    if(vk!=VK_OEM_2 || !shift) std::exit(1);
+    if((vk!=VK_OEM_2 && vk!=VK_F11) || !shift) std::exit(1);
     keys[vk|0x100]=handler;contexts[vk|0x100]=available;helpExclusive=exclusive;
 }
 bool namingContext=false; unsigned nameReads=0;
@@ -165,7 +166,13 @@ namespace ffx {void captureSpeech(bool value) {captured=value;speechq::fixture::
 using namespace ffx;
 void menuKeyForTest(unsigned key,bool shift=false) {ffx::modMenuKey(key,shift);drainSpeechDomainsForTest();}
 void openMenuForTest(const ModMenuState& state) {ffx::openModMenu(state);drainSpeechDomainsForTest();}
-void pressForTest(unsigned key,bool shift=false) {if(!contexts.count(key) || contexts[key]()) keys[key](shift);drainSpeechDomainsForTest();}
+void pressForTest(unsigned key,bool shift=false) {
+    const unsigned chord=key|0x100;
+    const bool chordReady=shift && keys.count(chord) && (!contexts.count(chord) || contexts[chord]());
+    const unsigned dispatch=chordReady?chord:key;
+    if(!contexts.count(dispatch) || contexts[dispatch]()) keys[dispatch](shift);
+    drainSpeechDomainsForTest();
+}
 void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s\n",message); exit(1); } }
 void selectRow(const std::wstring& label) {
     menuKeyForTest(VK_HOME);
@@ -185,6 +192,26 @@ void contextHelpChecks() {
     const auto help=[&]() {pressForTest(chord,true);return said.back();};
     check(help().find(L"Field.")==0,"field help speaks");
     if(repeatShortcutAvailable()) check(said.back().find(L"L repeats the last game")!=std::wstring::npos,"field help advertises available repeat");
+    // A controller as the last used device switches mod key names to the saved bindings.
+    inputDeviceMark.store(1);
+    check(modKeyName(ModKey::Route)==L"Right trigger" && modKeyName(ModKey::PuzzleStep)==L"View, then South face" &&
+        modKeyName(ModKey::PuzzlePath)==L"View, then East face","controller mod key names");
+    check(deviceKeyText(L"Then press F10. Shift F10 and F100 stay. Backslash walks; F9 goes back.")==
+        L"Then press View, then East face. Shift F10 and F100 stay. Right trigger walks; View, then South face goes back.","controller key text swaps whole-word keys only");
+    check(help().find(L"Backslash")==std::wstring::npos && help().find(L"Right trigger")!=std::wstring::npos,"controller field help names the route binding");
+    {
+        std::array<int,pad::CountCommands> unbound{};std::copy(std::begin(pad::defaults),std::end(pad::defaults),unbound.begin());unbound[pad::Route]=-1;publishSpokenControllerBindings(unbound);
+        check(modKeyName(ModKey::Route)==L"backslash on the keyboard","unassigned controller command falls back to the keyboard key");
+        unbound[pad::Route]=pad::RB;publishSpokenControllerBindings(unbound);
+        check(deviceKeyText(L"Backslash gives directions.",true,1)==L"Right shoulder gives directions." &&
+            deviceKeyText(L"Backslash and Shift+Backslash guide from the cursor.",true,1,true)==
+                L"Right trigger and Left trigger guide from the cursor.","Field rebind does not change Sphere Grid's fixed triggers");
+        check(deviceKeyText(L"Maj+F10 puis F9",true,2).find(L"Maj+F10 puis Vue, puis ")==0,
+            "French Help preserves the keyboard-only chord and localizes the controller action");
+        publishSpokenControllerBindings(pad::defaults);
+    }
+    inputDeviceMark.store(0);
+    check(modKeyName(ModKey::Route)==L"backslash" && deviceKeyText(L"Then press F10.")==L"Then press F10." && help().find(L"Backslash")!=std::wstring::npos,"keyboard key names stay unchanged");
     configScans[0]=static_cast<uint8_t>(scan);
     for(const unsigned slot:{0u,49u,74u}) {
         keyboardConfig.ids[slot]=28;
@@ -457,6 +484,7 @@ int main() {
     check(!repeatShortcutAvailable(),"controller binding capture keeps exclusive focus from repeat");
     captureControllerBinding(pad::bit(pad::West));
     check(controllerBinding(pad::PreviousTarget)==pad::West && controllerBinding(pad::Gil)==pad::Left,"binding collision swaps assignments");
+    check(spokenControllerBinding(pad::PreviousTarget)==pad::West && spokenControllerBinding(pad::Gil)==pad::Left,"rebinding updates spoken controller names");
     drainSettingsForTest();
     check(GetPrivateProfileIntW(L"Controller",L"command_1",999,settingsPath().c_str())==pad::West,"rebinding persists");
     menuKeyForTest(VK_RETURN); captureControllerBinding(pad::bit(pad::View));
@@ -569,8 +597,16 @@ int main() {
     check(!modMenuActive() && !captured,"a generation change closes submenus and releases capture");
     trialPresent=false; const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
     check(repeats==beforeRepeat,"F11 is handed back on the ordinary field after leaving a trial");
+    check(keys.count(VK_F11|0x100)!=0,"Shift F11 registers its ordinary-field guide explanation chord");
+    const auto beforeNoGuide=said.size();
+    pressForTest(VK_F11,true);pressForTest(VK_F11,true);
+    check(said.size()==beforeNoGuide+2 && said[beforeNoGuide]==L"No puzzle guide for this area." && said.back()==L"No puzzle guide for this area." && repeats==beforeRepeat,"repeated ordinary-field Shift F11 explains unavailable guide without repeating history");
     fixtureEsc=true;pressForTest(VK_F11,false);fixtureEsc=false;
     check(repeats==beforeRepeat+1,"F11 retains repeat in the native Escape menu");
+    const auto beforeShiftMenu=said.size();fixtureEsc=true;pressForTest(VK_F11,true);fixtureEsc=false;
+    check(said.size()==beforeShiftMenu && repeats==beforeRepeat+2,"Shift F11 keeps native-menu speech repeat");
+    fixtureBattle=true;const auto beforeShiftBattle=said.size();pressForTest(VK_F11,true);fixtureBattle=false;
+    check(said.size()==beforeShiftBattle && repeats==beforeRepeat+3,"Shift F11 keeps battle speech repeat");
     check(settingInfo(Setting::MenuIndex).initial==0 && settingInfo(Setting::AutoWalkPath).initial==0,"new accessibility defaults are off");
     pressForTest(VK_F8,false); selectRow(L"Miscellaneous, submenu"); menuKeyForTest(VK_RETURN);
     selectRow(L"Menu indexing:"); setSetting(Setting::MenuIndex,1); menuKeyForTest(VK_LEFT);

@@ -62,12 +62,12 @@ void airshipRuntimeFixtures() {
             exit.name=L"Deck exit";lift.name=L"Elevator up. Confirm to ride";exit.id=lift.id=0xffff;
             for(auto* e:{&exit,&lift}) {e->zone.valid=true;e->zone.shape=3;e->zone.width=e->zone.depth=2;e->zone.height=5;e->zone.center=e->position={12,e==&exit?50.:0.,0};}
             Mesh floor;floor.openPlane=floor.fixedHeight=true;floor.planeY=0;copied.player={0,0,0};
-            std::vector<Entity> staged{exit,lift};testStatusOwner=false;nav::stageAirshipPassages(copied,floor,staged);
+            std::vector<Entity> staged{exit,lift};testStatusOwner=false;nav::stageFieldPassages(copied,floor,staged);
             check(staged.size()==1 && staged[0].worker==static_cast<int>(up) && staged[0].name.find(L"Confirm to ride")!=std::wstring::npos,"lower floor exposes the actual reachable lift instead of an unreachable deck trigger");
             check(!navigationRouteOwned(floor,copied.player,staged[0],staged).empty(),"path/beacon/filter/Auto walk share the same real lift worker and zone");
-            floor.planeY=50;copied.player.y=50;staged={exit,lift};nav::stageAirshipPassages(copied,floor,staged);
+            floor.planeY=50;copied.player.y=50;staged={exit,lift};nav::stageFieldPassages(copied,floor,staged);
             check(staged.size()==2 && staged[0].worker==static_cast<int>(deck),"connected upper deck retains its actual exit");
-            floor.planeY=0;copied.player.y=0;lift.inactive=true;staged={exit,lift};nav::stageAirshipPassages(copied,floor,staged);
+            floor.planeY=0;copied.player.y=0;lift.inactive=true;staged={exit,lift};nav::stageFieldPassages(copied,floor,staged);
             check(staged.size()==2,"disabled lift never becomes a proposed route");testStatusOwner=true;
         }
     }

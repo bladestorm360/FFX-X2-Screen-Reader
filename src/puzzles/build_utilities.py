@@ -84,6 +84,10 @@ def cpp_action(a):
     if 'choice' in a or a.get('activateWorker') or a.get('returnPc'): fields.append(a.get('choice',-1))
     if a.get('activateWorker') or a.get('returnPc'): fields.append('true' if a.get('activateWorker') else 'false')
     if a.get('returnPc'): fields.append(a['returnPc'])
+    if a.get('restoreControl'):
+        if not a.get('returnPc'):
+            raise ValueError("Control restoration requires a verified final RET")
+        fields.append('true')
     return '{'+', '.join(map(str,fields))+'}'
 
 def contracts(maps, headers):
@@ -123,6 +127,12 @@ def contracts(maps, headers):
         if len(returns) != 1 or decoded[returns[0]][0] != 0x3c:
             raise ValueError("Collection must have one verified final RET")
         collect['returnPc'] = returns[0]
+        if name == 'bevelle':
+            # W16:8 grants the reward but W54:6 restores native control at
+            # 1CE0A after waiting for that child. Direct collection omits W54.
+            if decoded[0x1ce0a][:2] != (0xd8, 0x5d) or returns[0] != 0x1379a:
+                raise ValueError("Bevelle collection control-return evidence changed")
+            collect['restoreControl'] = True
         if reveal["pc"] not in decoded or collect["pc"] not in decoded:
             raise ValueError("Continuation is not an instruction boundary")
         # A continuation starts before its own literal pushes, never midway

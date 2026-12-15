@@ -2,7 +2,10 @@
 #include "../text_plan.hpp"
 namespace {
 uintptr_t __cdecl messageSubstitution(unsigned slot,uintptr_t token) {
-    check(slot==0 && read<uint8_t>(token)==0x12,"native window-local substitution context");
+    const auto code=read<uint8_t>(token);
+    check(slot==0 && (code==0x12 || code==0x19 || code==0x1a),"native window-local substitution context");
+    if(code==0x19) return address(0x2340820);
+    if(code==0x1a) return address(0x2340840);
     return address(0x2340800);
 }
 bool glyphSwap=false;
@@ -47,6 +50,11 @@ void messageFixtures() {
     before=said.size(); event(0x4b6490,0); check(said.size()==before,"unchanged menu event is silent");
     event(0x4b6490,0,[&]{set<uint8_t>(cursor+2,0);}); expect(L"Read","returning to same option speaks again");
     keys['I'](false); expect(L"A history book","menu detail contains prompt only");
+    event(0x4b8510,0);
+    before=said.size();event(0x4b8980,0);
+    check(said.size()==before+2 && said[before].first==L"A history book" && said.back().first==L"Read",
+          "reopening the same book with its selector already visible repeats the prompt and focused choice once");
+    event(0x4b5f60,0);check(said.size()==before+2,"redrawing the reopened book is silent");
     resetMessages(); bytes.clear();
     const char* options[]={"Rest","Buy weapons","Buy items","Leave"};
     for(unsigned i=0;i<4;++i) { bytes.insert(bytes.end(),{16,static_cast<uint8_t>(0x30+i)}); append(options[i]); bytes.push_back(3); }
@@ -61,6 +69,9 @@ void messageFixtures() {
     event(0x4b8980,0); expect(L"We have a wide selection of quality goods","all current dialogue lines, no future page");
     event(0x4de350,address(window),[&]{set<uintptr_t>(window+0x94,address(stream)+next);}); expect(L"Second page","native page advance is spoken without a reinstall");
     before=said.size(); event(0x4de350,address(window)); check(said.size()==before,"unchanged page initializer is silent");
+    encoded(0x2341400,"Second page");
+    event(0x4de350,address(window),[&]{set<uintptr_t>(window+0x94,address(0x2341400));});
+    check(said.size()==before+1 && said.back().first==L"Second page","distinct native page with the same wording speaks once");
     // Both page initializers use native window identity and reject other objects.
     event(0x4de5b0,address(window),[&]{set<uintptr_t>(window+0x94,address(stream));}); expect(L"We have a wide selection of quality goods","second native page initializer");
     encoded(0x2340800,"Rin"); stub(0x4b6610,reinterpret_cast<void*>(messageSubstitution));
@@ -68,6 +79,11 @@ void messageFixtures() {
     event(0x4b8980,0); expect(L"Welcome to Rin!","native substitutions are resolved rather than omitted");
     encoded(0x2340800,"30"); bytes.clear(); append("Venom Tackle"); bytes.insert(bytes.end(),{0x12,0x30}); append("HP"); commit();
     check(ownedPage(0,address(stream)).prompt==L"Venom Tackle 30 HP","numeric macros retain both displayed label boundaries");
+    encoded(0x2340820,"Crusader"); encoded(0x2340840," catches the ball!");
+    bytes.clear(); append("This was constructed for the "); bytes.insert(bytes.end(),{0x19,0x83}); append("s."); commit();
+    check(ownedPage(0,address(stream)).prompt==L"This was constructed for the Crusaders.","dictionary word joins its literal suffix without generated spaces");
+    bytes.clear(); append("A "); bytes.insert(bytes.end(),{0x1a,0x83}); append(" after"); commit();
+    check(ownedPage(0,address(stream)).prompt==L"A  catches the ball! after","dictionary expansion preserves genuine spaces and punctuation at both edges");
     bytes.clear(); append("Stats"); bytes.push_back(3); append("Move effect"); commit();
     check(ownedPage(0,address(stream)).lines==std::vector<std::wstring>{L"Stats",L"Move effect"},"review buffer preserves native line ordering");
     bytes.clear(); bytes.insert(bytes.end(),{16,0x30}); append("Substituted option"); commit();
@@ -99,12 +115,16 @@ void messageFixtures() {
     encoded(stream,"AB"); primerKnown=false;
     check(ownedPage(0,address(stream)).prompt==L"aa","uncollected primers retain the native cipher glyphs");
     primerKnown=true; check(ownedPage(0,address(stream)).prompt==L"AB","collected primers use the native readable glyphs");
+    encoded(stream,"A B");check(ownedPage(0,address(stream)).prompt==L"A B","converted Al Bhed words retain native whitespace");
+    encoded(stream,"AB");
     primerKnown=false; set<uint16_t>(window+0x10,0);
     check(ownedPage(0,address(stream)).prompt==L"AB","ordinary dialogue bypasses primer conversion");
     encoded(stream,"Copied message");TextPlan snapshot;prepareTextPlan(snapshot,"message-source-reuse");
     snapshot.headline=planMessage(snapshot,0,address(stream));encoded(stream,"Overwritten source");
     check(renderTextPlan(snapshot,snapshot.headline,copiedControlContext(snapshot.controls))==L"Copied message","message plan owns bytes after source reuse");
     set<uint16_t>(window+0x2c,2); encoded(stream,"Current dialogue"); event(0x4b8980,0);
+    Event showReset;showReset.rva=0x4b8510;showReset.parentRva=0x4589f0;showReset.epoch=generation();
+    for(const auto& listener:listeners[showReset.rva]) if(listener.leave) listener.leave(showReset);
     check(chords['T'].second(),"T is active within the current dialogue window");
     output(L"Unrelated screen reader status",true,"navigation-selection"); chords['T'].first(false);
     expect(L"Current dialogue","T repeats the current dialogue instead of last mod speech");

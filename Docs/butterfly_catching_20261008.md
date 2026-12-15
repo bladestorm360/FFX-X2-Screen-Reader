@@ -17,7 +17,9 @@ body contact zones. Targets, layouts and hazard bounds are revalidated by the
 existing movement/actor hooks. Unknown red bounds stop guidance. Butterfly
 routes always speak and require manual steering, including hunt starters:
 ordinary Auto walk's octant input and hysteresis cannot prove narrow detours
-safe. Arrival uses actual physical contact bounds. Entity distances remain
+safe. With Auto walk enabled, the route command speaks the directions and
+manual instruction together. It publishes the route cues without queuing a
+native walk. Arrival uses actual physical contact bounds. Entity distances remain
 native units throughout discovery/sorting; only speech converts to steps.
 
 Sol (gpt-6.1-sol) investigated and implemented the hunt state, timer, renderer
@@ -60,6 +62,24 @@ guard's hash command after the desktop restart; no system environment or guards
 were changed. The previous console/lightning/HP build remains included. Release
 ZIPs were not refreshed. No game launch, runtime probe or Tester Logs access was
 performed for this work.
+
+## North course target changes after a catch
+
+The North starter always activates W13 blue. Above story value 2875 it
+also activates W10 blue. Catching W13 disables its body and starts its
+fade before the counter increases. The catch handler updates the reward
+chest's opacity. It does not start a timer to spawn the next blue.
+
+Walking across the course's native boundaries changes the layout.
+For example, W32 entry 4 requests entry 8 or 11 according to the crossing
+direction. In the entry-8 layout, W11 turns blue when its pickup flag is
+clear. At story 2875 or earlier, W13 can represent a second pickup there
+with a different flag. The same worker can become collectible again.
+
+F1 reports the nearest currently collectible blue on each fresh press.
+After the only blue is caught, standing still in that layout can leave
+the player with no blue target until timeout. Timer updates and movement
+refresh the observed actors without requesting another F1 announcement.
 
 ## Offline evidence before implementation
 

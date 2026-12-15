@@ -10,6 +10,7 @@
 namespace ffx {
 namespace {
 async::TryCaptureQueue<CopiedTextPacket,32> captures;
+std::atomic<unsigned> arenaSession{1};
 async::TryCaptureQueue<CopiedHelpPacket,1024> helpCaptures;
 std::atomic<unsigned> revision{1},detailRevision{0},detailEpoch{0},dropped{0};
 std::atomic<unsigned> helpSerial{1};
@@ -22,7 +23,27 @@ struct WorkerText {
 };
 ProcessStorage<WorkerText> storage;
 WorkerText& state() noexcept {return storage.get();}
+void collapseArenaFooterSpaces(std::wstring& text) {
+    auto output=text.begin();
+    bool previousSpace=false;
+    for(wchar_t ch:text) {
+        const bool space=ch==L' ';
+        if(!space || !previousSpace) *output++=ch;
+        previousSpace=space;
+    }
+    text.erase(output,text.end());
+}
 void process(const CopiedTextPacket& p) {
+    // The title belongs to the open Arena window. Page/detail invalidation
+    // must not discard an accepted title waiting behind another packet.
+    if(p.kind==CopiedTextKind::ArenaTitle) {
+        if(p.epoch!=generation() || p.arenaSession!=arenaSession.load() ||
+           !p.length[0] || p.length[0]>p.text[0].size()) return;
+        const auto text=join(decodeOwnedBytes(p.text[0].data(),p.length[0],OwnedTextMode::Terminated,
+            copiedControlContext(p)),L" ");
+        if(!text.empty() && p.arenaSession==arenaSession.load()) outputAt(text,p.interrupt,"monster-arena",p.epoch);
+        return;
+    }
     if(p.epoch!=generation() || (p.kind!=CopiedTextKind::IntroWarning && p.revision!=revision.load())) return;
     if(p.kind==CopiedTextKind::IntroWarning) {
         if(p.length[0] && p.length[0]<=1023)
@@ -40,12 +61,14 @@ void process(const CopiedTextPacket& p) {
     const auto c=copiedControlContext(p);
     std::array<std::wstring,3> lines;
     for(unsigned i=0;i<3;++i) if(p.length[i] && p.length[i]<=p.text[i].size())
-        lines[i]=join(decodeOwnedBytes(p.text[i].data(),p.length[i],OwnedTextMode::Terminated,c),L" ");
+        lines[i]=join(decodeOwnedBytes(p.text[i].data(),p.length[i],OwnedTextMode::Terminated,c,i==2),L" ");
+    collapseArenaFooterSpaces(lines[2]);
     if(p.epoch!=generation() || p.revision!=revision.load()) return;
+    if(!lines[1].empty() && p.captureCount>=0) lines[1]+=L", "+std::to_wstring(p.captureCount);
     std::wstring headline=lines[0];
     if(!lines[1].empty()) { if(!headline.empty()) headline+=L". "; headline+=lines[1]; }
     if(!headline.empty()) outputAt(headline,p.interrupt,"monster-arena",p.epoch);
-    state().detail=lines[2]; state().revision=p.revision; state().epoch=p.epoch;
+    state().detail=lines[1].empty()?std::wstring{}:lines[2]; state().revision=p.revision; state().epoch=p.epoch;
     if(p.automatic && !state().detail.empty()) outputAt(state().detail,false,"selection-description",p.epoch);
 }
 void processHelp(const CopiedHelpPacket& p) {
@@ -95,15 +118,19 @@ void prepareCopiedControls(CopiedTextPacket& p) {
     prepareCopiedControlSnapshot(p);
     p.automatic=setting(Setting::AutoDetail)!=0;
 }
-void prepareCopiedText(CopiedTextPacket& p) {prepareCopiedControls(p);p.polish=textEncodingSnapshot()==1;}
+void prepareCopiedText(CopiedTextPacket& p) {
+    prepareCopiedControls(p);p.polish=textEncodingSnapshot()==1;p.arenaSession=arenaSession.load();
+}
 bool commitCopiedText(const CopiedTextPacket& p) {
-    if(p.epoch!=generation() || (p.kind!=CopiedTextKind::IntroWarning && p.revision!=revision.load())) return false;
+    if(p.epoch!=generation() || (p.kind==CopiedTextKind::ArenaTitle?p.arenaSession!=arenaSession.load():
+        p.kind!=CopiedTextKind::IntroWarning && p.revision!=revision.load())) return false;
     if(!captures.tryPush(p)) { ++dropped; return false; }
     if(p.kind==CopiedTextKind::Arena) {helpDetail=false;detailEpoch=p.epoch;detailRevision=p.revision;}
     if(wake) SetEvent(wake);
     return true;
 }
 void resetCopiedTextDetail() {++revision;detailRevision=0;detailEpoch=0;if(wake) SetEvent(wake);}
+void retireArenaSpeech() {arenaSession.fetch_add(1,std::memory_order_acq_rel);}
 unsigned resetCopiedHelpCapture() {
     const auto next=helpSerial.fetch_add(1)+1;if(wake) SetEvent(wake);return next;
 }

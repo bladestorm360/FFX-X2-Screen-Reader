@@ -128,7 +128,8 @@ Ordinary field F1–F5 and F9–F12 pass to the game; F6–F8 remain mod control
 
 F11 reads puzzle guidance in supported Cloister, Via, and Gagazet guide contexts.
 In native menus, battle, or the Escape menu, it repeats the current speech.
-Ordinary field F11 is passed through to the game. **F9/F10** select the
+Ordinary field F11 is passed through to the game. Shift+F11 there says
+"No puzzle guide for this area." unless the game uses F11. **F9/F10** select the
 previous/next step only while a supported guide is active; Shift+F11 reads the
 step inferred from game state when identifiable.
 
@@ -164,7 +165,9 @@ It uses dialogue text independently of other mod announcements and expires
 when dialogue closes. Native TK Al Bhed glyphs follow collected Primers.
 **Menu indexing** defaults Off in F8 > Miscellaneous. It also reads the
 position in field Items, Key Items, Abilities, equipment, Customize and
-Overdrive lists that expose a native count. An empty cell beyond the final
+Overdrive lists that expose a native count. In battle it also reads the position in Item, Use, Mix, Skill,
+Special, Black Magic, White Magic, Overdrive, Summon, Weapon, Armor and party
+Change lists. The main command bar and Gil amounts are not indexed. An empty cell beyond the final
 item says “Empty” without a position. Empty cells clear the previous item’s
 description on **I** and Autodetail.
 

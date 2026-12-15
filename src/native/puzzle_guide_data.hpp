@@ -14,7 +14,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Pedestal sphere recess. Insert the Besaid Sphere into the pedestal. Leave the pedestal in place until the treasure is collected.", 44, {-14.576042175292969, 40.241004943847656, -62.598960876464844}, {0x5c0000cc, 0x1, 1, 0}, true, false, false, L"Pedestal sphere recess"},
         {L"Target: Destruction Sphere. Take the Destruction Sphere from the hidden recess.", 43, {95.17154693603516, 38.24881362915039, 3.972121000289917}, {0x5c0000ac, 0x1, 3, 0}, true, false, false, L"Destruction Sphere"},
         {L"Target: Besaid Sphere recess. Insert the Destruction Sphere into the empty Besaid Sphere recess.", 46, {-14.445733070373535, 44.24909591674805, 34.235618591308594}, {0x5c0000e8, 0x1, 1, 0}, true, false, true, L"Besaid Sphere recess"},
-        {L"Target: Treasure Chest. Open the revealed Destruction Sphere chest.", 16, {-74.56044006347656, 36.25837326049805, 80.34383392333984}, {0x1000a70, 0x1, 1, 0}, true, false, true, L"Treasure Chest"},
+        {L"Target: Treasure Chest. Open the revealed Destruction Sphere chest.", 16, {-74.56044006347656, 36.25837326049805, 80.34383392333984}, {0x1000a70, 0x1, 1, 0}, true, false, true, L"Treasure Chest", {0x5c0000e8, 0x1, 1, 0}},
         {L"Target: Pedestal. Leave the Besaid Sphere in the pedestal and push it onto the final floor depression.", 7, {-14.411718368530273, 40.241004943847656, -65.59896087646484}, {0x0, 0x1, 0, 0}, false, true, false, L"Pedestal"},
     }, 0},
     {"klyt1000", {

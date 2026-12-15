@@ -7,6 +7,7 @@
 #include "ready_game_text.hpp"
 #include "naming.hpp"
 #include "menu_list_text.hpp"
+#include "airship_destinations.hpp"
 #include <algorithm>
 
 namespace ffx {
@@ -241,24 +242,27 @@ void increaseAfter(Event& e) {
     commitTextPlan(p);
     announceIncreaseRequirements(static_cast<int>(k[1]));
 }
-void helpHotkey(bool) {
-    refreshBattleResultReview();
-    if((escMenuActive() || battleResultsReviewActive()) && readSelectionDetail()) return;
-    if(readBattleSummonDetail()) return;
-    if(statusReviewAvailable() && readSelectionDetail()) return;
-    if(readSphereDescription()) return;
-    if(readSelectionDetail()) return;
+void helpHotkey(uintptr_t rowHelp=0) {
+    if(!rowHelp) {
+        refreshBattleResultReview();
+        if((escMenuActive() || battleResultsReviewActive()) && readSelectionDetail()) return;
+        if(readBattleSummonDetail()) return;
+        if(statusReviewAvailable() && readSelectionDetail()) return;
+        if(readSphereDescription()) return;
+        if(readSelectionDetail()) return;
+    }
     TextPlan p;prepareTextPlan(p,"help-hotkey");
-    const auto native=inBattle()?planEncoded(p,address(0xf3f4f8),128,TextPlanOp::Lines):0;
+    const auto source=rowHelp?rowHelp:(inBattle()?address(0xf3f4f8):0);
+    const auto native=source?planEncoded(p,source,rowHelp?256:128,TextPlanOp::Lines):0;
     p.headline=planPair(p,TextPlanOp::Or,native,planLiteral(p,L"No native description is available for this selection."));
     commitTextPlan(p);
 }
 void namingHelpHotkey(bool shift) {
     if(!shift && readEnteredName()) return;
-    helpHotkey(shift);
+    helpHotkey(shift?0:airshipRowHelpSource());
 }
 void detailHotkey(bool shift) {
-    if(!shift) {helpHotkey(false);return;}
+    if(!shift) {helpHotkey();return;}
     if(readEscControls()) return;
     if(readHelpControls()) return;
     TextPlan p;prepareTextPlan(p,"control-help-hotkey");p.headline=planLiteral(p,L"No controls displayed.");commitTextPlan(p);

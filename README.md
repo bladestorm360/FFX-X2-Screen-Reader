@@ -1,4 +1,4 @@
-# FFX Screen Reader — 1.0.3
+# FFX Screen Reader — 1.0.4
 
 The FFX Screen Reader makes Final Fantasy X HD Remaster on Steam accessible with spoken menus, dialogue, battles, field navigation, puzzle guidance and optional assistance.
 
@@ -68,7 +68,7 @@ The launcher now speaks arrow-selected choices in all eight native launcher lang
 
 ## Known issues and coverage
 
-Release 1.0.3 adds reusable online setup, changes to battle and menu speech, and updates to navigation and Cloister guidance. See the [changelog](https://github.com/bladestorm360/FFX-X2-Screen-Reader/blob/master/CHANGELOG.md) for the full list. Gameplay confirmation for the integrated release remains pending.
+Version 1.0.4 updates Cloister guidance, field routes, battle indexing, Monster Arena capture speech, airship menus, dialogue, and controller help. The contributor checked selected scenarios in game. Gameplay confirmation of the integrated build remains pending. See the [changelog](https://github.com/bladestorm360/FFX-X2-Screen-Reader/blob/master/CHANGELOG.md) for the full list.
 - The Free Search Y coordinate remains unresolved or deferred.
 - Free Search audio restoration still needs confirmation through both menu paths.
 - Stone Gaze and related debuff speech, Cid tracking, the four new minigame assists, October 21 battle prompts and HP/MP repairs are implemented and offline verified. Fresh gameplay confirmation for these changes is pending.

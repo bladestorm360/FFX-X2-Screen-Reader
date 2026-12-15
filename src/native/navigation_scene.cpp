@@ -1,4 +1,5 @@
 #include "navigation_scene.hpp"
+#include "floor_panel_watch.hpp"
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
 #include "interaction_region.hpp"
@@ -23,6 +24,7 @@
 #include <cmath>
 namespace ffx::nav {
 namespace {
+FloorPanelWatch panelWatch;
 struct CachedAreaNames {AreaNameDemand demand;uintptr_t table=0;unsigned available=0;bool ready=false;std::array<SceneAreaName,AreaNameLimit> rows;};
 ProcessStorage<CachedAreaNames> cachedAreaNames;
 template<class T,class Body> T field(const Body& body,unsigned offset) {
@@ -42,10 +44,10 @@ void captureBaajFacts(Scene& s,const WorkerFact& fact,uintptr_t worker,const Ate
     s.baajFactsReady=captureUtilityValue(script,0x01000a70,1,0,s.baajTreasureFlags) &&
         captureUtilityValue(script,0x0c000000,1,0,s.baajActivatedCount);
 }
-double radius(const ActorBody& body) {return (field<float>(body.bytes,0x5c)+field<float>(body.bytes,0x64))*.5*field<float>(body.bytes,0x4e4);}
+double radius(const ActorBody& body) {return collisionBodyRadius(body);}
 double bottom(const ActorBody& body) {const auto extent=field<float>(body.bytes,0x51c);return extent==0?field<float>(body.bytes,0x6a8):bodyPoint(body).y-extent;}
 void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
-    part.bindings={};part.bindingsReady=part.guideReady=part.bindingsExpected=part.identityReady=false;
+    part.panelMap=false;part.bindings={};part.bindingsReady=part.guideReady=part.bindingsExpected=part.identityReady=false;
     const auto& span=part.span;if(span.size<0x38) return;
     const auto nameAt=read<unsigned>(span.chunk+0xc);if(nameAt>span.size-8) return;
     char name[9]{};if(!copy(span.chunk+nameAt,name,8)) return;
@@ -59,11 +61,12 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     else if(!std::strcmp(name,"mcyt0500")) {rows=macalania;count=_countof(macalania);}
     else if(!std::strcmp(name,"bvyt1100")) {rows=bevelle;count=_countof(bevelle);}
     static constexpr unsigned zanarkand[]={0x0c000021},butterfly[]={0x0c000041};
-    if(!std::strcmp(name,"dome0700")) {rows=zanarkand;count=_countof(zanarkand);}
+    if(!std::strcmp(name,"dome0700")) {part.panelMap=true;rows=zanarkand;count=_countof(zanarkand);}
     else if(!std::strcmp(name,"mcfr0100") || !std::strcmp(name,"mcfr0200")) {rows=butterfly;count=_countof(butterfly);}
     if(!rows) return;
     part.bindingsExpected=true;AtelIdentity identity;part.identityReady=readyAtelIdentity(span.chunk,identity) && identity.span.serial==span.serial;
     if(!part.identityReady) return;
+    if(part.panelMap && (std::strcmp(identity.name,name) || identity.length!=54261 || identity.checksum!=0x0d1b589b)) return;
     if(!workerZero || read<uintptr_t>(workerZero+4)!=span.chunk || read<uint16_t>(workerZero+0x2e,0xffff)!=0) return;
     UtilityScript script;script.controller=controller;script.chunk=span.chunk;script.worker=workerZero;script.header=read<uintptr_t>(workerZero);
     script.allocationSerial=span.serial;script.workers=read<uint16_t>(span.chunk+0x34);script.length=read<unsigned>(span.chunk);script.codeOffset=read<unsigned>(span.chunk+0x30);script.name=name;
@@ -103,9 +106,33 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
 }
 }
 void prepareNavigationSceneStorage() {cachedAreaNames.prepare();}
+bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner) {
+    // An invalidated or expired observation already refuses every input.
+    return panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64()) &&
+        (!knownOwner || !panelWatch.matches(chunk));
+}
+void panelScriptFinished(bool knownOwner) {
+    // The Dome interpreter runs many times per frame. Comparing all panel
+    // workers after each call held the frame at 265 ms, so the comparison
+    // waits for the next movement check or scene capture.
+    if(!panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64())) return;
+    if(knownOwner) floorPanelScriptDirty.store(true,std::memory_order_release);
+    else floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+}
+bool settlePanelScripts() {
+    if(!floorPanelScriptDirty.load(std::memory_order_acquire)) return true;
+    if(!nativeGameThread()) return false;
+    floorPanelScriptDirty.store(false,std::memory_order_release);
+    if(const auto chunk=floorPanelChunk.load(std::memory_order_acquire); chunk && panelScriptInvalidatesCapture(chunk,true))
+        floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+    return true;
+}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
     s.observationSerial=0;
+    // The panel revision alone guards routes: a capture lands almost every
+    // Dome frame, after the leg was published.
+    s.panelRevision=floorPanelScriptActive.load()?0:floorPanelRevision.load();
     s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
     s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
@@ -153,13 +180,32 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
         fact.interactions=captureNativeInteractionFacts(worker,EntryMask{},span);fact.valid=validNativePoint(fact.position);
         if(fact.valid) captureBaajFacts(s,fact,worker,span);
     }
-    for(unsigned part=0;part<s.partCount;++part) {captureBindings(s.parts[part],s.controller,workerZeros[part]);s.parts[part].butterflyExiting=butterflyNavigationLeaving(s.parts[part].span);}
+    unsigned panelPart=s.partCount;
+    for(unsigned part=0;part<s.partCount;++part) {
+        auto& facts=s.parts[part];
+        captureBindings(facts,s.controller,workerZeros[part]);facts.butterflyExiting=butterflyNavigationLeaving(facts.span);
+        if(facts.span.chunk==s.primary && facts.panelMap) panelPart=part;
+    }
     if(needGeometry && captureNativeGeometry(s.geometry,revision,false)) {
         const auto& g=s.geometry.geometry;
         s.geometryValid=(!g.count || copyReadyRegion(g.triangles,s.triangles.data(),g.count*16,g.count*16)) &&
             (!g.vertexCount || copyReadyRegion(g.vertices,s.vertices.data(),g.vertexCount*8,g.vertexCount*8));
     }
     s.geometry.roomState=roomStateToken(s.parts,s.partCount);
+    const auto chunk=panelPart<s.partCount?s.primary:0;
+    if(chunk!=floorPanelChunk.exchange(chunk)) {
+        panelWatch.revision=0;
+        const auto revisionAfterChange=floorPanelRevision.fetch_add(1)+1;
+        if(s.panelRevision) s.panelRevision=revisionAfterChange;
+    }
+    if(chunk && s.panelRevision) {
+        if(panelWatch.revision==s.panelRevision && !panelWatch.matches(s.primary))
+            s.panelRevision=floorPanelRevision.fetch_add(1)+1;
+        if(!panelWatch.capture(s,panelPart,player)) {
+            panelWatch.revision=0;s.panelRevision=0;floorPanelRevision.fetch_add(1);
+        }
+        floorPanelScriptDirty.store(false,std::memory_order_release); // Compared above or retired.
+    }
     if(s.epoch!=generation()) return false;
     static unsigned observationSerial=0;s.observationSerial=++observationSerial;
     return true;
@@ -321,6 +367,7 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
 struct BuildContext {
     const Scene& scene;const std::array<OwnedRow,SceneWorkers>& rows;unsigned part;
     std::vector<Entity>& entities;std::vector<Entity>& butterflies;const SceneNameLookup& areas;const SceneNameLookup& people;
+    int& activeHuntStarter;
 };
 int partBinding(const PartFact& part,unsigned low,int fallback=-1) {
     if(!part.bindingsReady) return fallback;
@@ -360,7 +407,7 @@ const butterfly::Course* butterflyCourse(const AtelScript& script) {
     for(const auto& course:butterfly::courses) if(script.name==course.name && script.codeLength==course.length && script.checksum==course.hash && script.workers.size()==course.workers) return &course;return nullptr;
 }
 void butterflyStarter(Entity& e,const Scene& s,const WorkerFact& w,const OwnedRow& row,const butterfly::Course* course) {
-    if(!course || w.local!=(course==&butterfly::courses[0]?19u:9u)) return;
+    if(!course || w.local!=course->first-1) return;
     e.name=L"Butterfly hunt start";e.category=L"Object";e.butterfly=e.butterflyStart=true;e.hazardous=false;e.butterflyEpoch=s.epoch;e.usefulEntries=EntryMask(0x30u);
     e.inactive=true;e.zone.valid=false;
     if(w.actor<0 || !s.allowed || s.parts[w.part].butterflyExiting || partBinding(s.parts[w.part],0x0c000041)!=0 || !visibleButterfly(s.actors[w.actor])) return;
@@ -383,6 +430,8 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
+        if(course && index==course->first-1 && !s.parts[w.part].butterflyExiting && partBinding(s.parts[w.part],0x0c000041)==1)
+            context.activeHuntStarter=static_cast<int>(i);
         if(catalog && script.name=="djyt0600" && index==63) {
             Entity lift;
             if(djoseLiftTarget(s,w.part,lift)) context.entities.push_back(std::move(lift));
@@ -398,6 +447,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             }continue;
         }
         const auto target=navigationTarget(catalog,index);const bool bound=w.actor>=0;const auto model=bound?field<uint16_t>(s.actors[w.actor].bytes,0):0;
+        // W26:2 tests bit 0 of saved byte 0x80 before requesting the jump.
+        if(target && script.name=="nagi0000" && index==26 &&
+            (model!=0x5057 || !s.saved.valid || !(s.saved.bytes[0x80]&1))) continue;
         const bool presence=navigationActorPresence(catalog,model,bound);
         const bool saveSphere=bound && navigationSaveSphereModel(model),nativeObject=saveSphere || (bound && model==0x5002);
         const auto useful=saveSphere || presence?EntryMask{}:target?target->entries:EntryMask{};unsigned channels=0;
@@ -425,9 +477,30 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             else if(result.interactive) {e.category=categories[navigationEntityCategory(nullptr,model,bound)];e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
         } else continue;
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
-        configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?1u:region?0x20u:0u,s.extraTalkRange);
+        configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
         e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
             ((index>=48 && index<=55) || index==61 || index==62 || index==64);
+        // Macalania's reset tiles reference worker 0 (the player's worker), not -1.
+        if(w.type==6 && !e.zone.valid && trial && script.name=="mcyt0500" && (index==46 || index==47)) {
+            int16_t reference=0;std::memcpy(&reference,w.geometry.data()+0x28,sizeof(reference));
+            // The recorded reset rectangles both reference W0 in this exact
+            // trial. Do not promote nearby workers in unrelated regions.
+            for(unsigned j=0;reference==0 && j<s.count;++j) {const auto& other=s.workers[j];
+                if(!other.valid || other.part!=w.part || other.local!=static_cast<unsigned>(reference)) continue;
+                // Live mcyt0500: worker 0 is type 1 with no bound actor; its
+                // current point (worker+0x558+0x10, read by native 867CE4)
+                // equals the player position at rest. While walking it trails
+                // the actor (live: 3.0 units apart), and while a message or
+                // script owns the player controlled is false. The native test
+                // reads this worker's point whatever it is, so only the
+                // tracking matters: allow 6 units, ignore control. On a ramp
+                // the trail also shows in height (live: 3.1 units).
+                const Point current{field<float>(other.geometry,0x10),field<float>(other.geometry,0x14),field<float>(other.geometry,0x18)};
+                const bool player=other.type==1 && other.actor<0 && distanceXZ(current,s.player)<6 && std::abs(current.y-s.player.y)<6;
+                if(player) {e.zone=playerEntryRegion(w.geometry,0x20,true);e.zone.worker=w.global;}
+                break;
+            }
+        }
         if(w.type==6 && !e.zone.valid) e.inactive=true;
         if(!e.pushControl || e.pushControl>2) competitors(e,s,context.rows);pedestalZone(e,s,w,context.rows,script);butterflyStarter(e,s,w,row,course);
         if(e.category==L"Exit" && room!=-2) {if(room<0) room=scanWorker(script,index,&activeEntries).room;e.name=navigationExitName(script,index,room,e.name,context.areas);}
@@ -455,9 +528,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     }
 }
 }
-bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people) {
+bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {
     if(nativeGameThread() || s.epoch!=generation() || s.count>SceneWorkers || s.actorCount>SceneActors || s.partCount>SceneParts || s.playerIndex<0 || static_cast<unsigned>(s.playerIndex)>=s.actorCount) return false;
-    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;
+    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;int starter=-1;
     std::array<bool,SceneParts> prepared{};
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) return false;
@@ -471,7 +544,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
     // primitive proof results cross visits; no borrowed script is retained.
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) {entities.clear();return false;}if(!prepared[part]) continue;
-        BuildContext context{s,rows,part,entities,butterflies,areas,people};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
+        BuildContext context{s,rows,part,entities,butterflies,areas,people,starter};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
     }
     if(s.epoch!=generation()) {entities.clear();return false;}
     std::stable_sort(entities.begin(),entities.end(),[](const Entity& a,const Entity& b) {return a.worker<b.worker;});
@@ -485,6 +558,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
             return std::any_of(butterflies.begin(),butterflies.end(),[&](const Entity& b) {return e.actor==b.actor && e.worker==b.worker;});
         }),entities.end());entities.insert(entities.end(),butterflies.begin(),butterflies.end());
     }
+    if(activeHuntStarter) *activeHuntStarter=starter;
     return true;
 }
 bool scenePedestalPlan(const Scene& s,const Entity& target,PedestalPlan& plan) {

@@ -28,6 +28,7 @@
 #include "context_help_text.hpp"
 #include "battle_sensor.hpp"
 #include "game_bindings.hpp"
+#include "hotkey_names.hpp"
 #include "shops.hpp"
 #include "status_review.hpp"
 #include <atomic>
@@ -212,7 +213,7 @@ void description() {
             else if(item==option(Setting::SphereNodeNumbers)) emitReady(sphereUiText(nativeMenuLanguage()).numberHelp);
             else if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
                 const auto controls=planPair(p,TextPlanOp::Or,named,planLiteral(p,L"Press the game's configured dodge action once when the beep begins."));p.headline=planConcat(p,planConcat(p,planLiteral(p,description),planLiteral(p,L" ")),controls);commitTextPlan(p); }
-            else emitReady(description);
+            else emitReady(deviceKeyText(description,nativeInputUsesController(),nativeMenuLanguage()).c_str());
         }
         else if(item==SpeechBackendMenu) emitReady(L"Choose Automatic or an available Prism speech backend. Voice and speed remain controlled by that backend.");
         else if(item==SpeechOptionsMenu) emitReady(L"Open speech settings for naming glyphs.");
@@ -344,8 +345,9 @@ bool guideKeysAvailable() {
     UtilityScript script;
     return captureUtilityScript(script) && captureCurrentTrial(script)!=nullptr;
 }
-TextRef gameHelp(TextPlan& plan,const ContextHelpText& text) {
-    auto line=[&](const wchar_t* value) {return planLiteral(plan,value);};
+TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
+    const bool onPad=nativeInputUsesController();
+    auto line=[&](const wchar_t* value) {return planLiteral(plan,deviceKeyText(value,onPad,locale,value==text.grid).c_str());};
     auto append=[&](TextRef base,const wchar_t* value) {return planSuffix(plan,base,line(value),L" ");};
     // The Escape overlay owns input even when the underlying Grid or battle is still open.
     if(escMenuActive()) return escControlsAvailable()?append(line(text.menu),text.footer):line(text.menu);
@@ -366,9 +368,10 @@ TextRef gameHelp(TextPlan& plan,const ContextHelpText& text) {
     return line(text.field);
 }
 void speakHelp(bool includeMenu) {
-    const auto& text=contextHelpText(nativeMenuLanguage());
+    const auto locale=nativeMenuLanguage();
+    const auto& text=contextHelpText(locale);
     TextPlan plan;prepareTextPlan(plan,"mod-context-help");
-    plan.headline=gameHelp(plan,text);
+    plan.headline=gameHelp(plan,text,locale);
     if(includeMenu) plan.headline=planSuffix(plan,planLiteral(plan,text.settings),plan.headline,L" ");
     if(repeatShortcutAvailable()) plan.headline=planSuffix(plan,plan.headline,planLiteral(plan,text.repeat),L" ");
     commitTextPlan(plan);
@@ -389,6 +392,16 @@ bool readKeyAvailable() {
     // unused field F11 back to native input (F6-F8 remain reserved globally).
     return namingReadbackAvailable() || guideKeysAvailable() || scene || inBattle() || escMenuActive();
 }
+// Shift+F11 on the ordinary field: say there is no guide, but only while the
+// native game does not use F11 and no menu, battle, guide or naming owns it.
+bool ordinaryFieldGuideFallbackAvailable() {
+    if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
+       inputDialogActive() || learningControllerBinding()) return false;
+    if(scene || inBattle() || escMenuActive() || sphereGridOpen() || guideKeysAvailable()) return false;
+    const auto scan=MapVirtualKeyW(VK_F11,MAPVK_VK_TO_VSC_EX);
+    return scan<0x80 && configuredKeyboardScanIsFree(scan);
+}
+void noGuideKey(bool) {emitReady(inputHelpText(nativeMenuLanguage()).noGuide);}
 void readPuzzleKey(bool shift) {
     if(readEnteredName()) return;
     if(gagazetActive()) { guideKey(shift?L"expected":L"step"); return; }
@@ -474,6 +487,7 @@ void installModMenu() {
     hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeysAvailable); hotkeyWhen(VK_F10,pathKey,guideKeysAvailable);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
+    hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);
     hotkeyChordWhen(VK_OEM_2,true,contextHelpKey,helpShortcutAvailable,true);
 }
 }

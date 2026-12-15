@@ -90,6 +90,55 @@ void load(bool north,bool prepare=true,bool changedCode=false) {
     spoken.clear();cue={};
     if(prepare) {workerDrain=true;drainAtelResourcesForTest();speechq::fixture::drain();workerDrain=false;}
 }
+void northCatchLayout() {
+    // Early North layout. W13 is the only blue. W10 joins only above story 2875.
+    load(true);
+    put(actors,10*0x880+2,uint16_t{0});
+    actor(11,90,0,true);
+    actor(13,15,0);
+    change(0,20,1);
+    directions();
+    check(spoken.back().find(L"Blue butterfly: 1.3")==0,"North F1 locates the initial W13 blue");
+
+    put(actors,13*0x880+0x194,0x100u);
+    put(actors,13*0x880+0x358,0.f);
+    change(13,21,1);
+    check(spoken.back()==L"Blue butterfly caught","W13 increments the North collection counter");
+    directions();
+    check(spoken.back()==L"No active blue butterfly","the only early blue is no longer collectible");
+    const auto afterQuery=spoken.size();
+    for(int half=0;half<48;++half) {
+        change(26,36,29-(half+1)/2);
+        change(26,35,half%2?9:4);
+        commit();
+    }
+    check(spoken.size()==afterQuery,"24 seconds of timer and movement updates do not repeat F1");
+    directions();
+    check(spoken.size()==afterQuery+1 && spoken.back()==L"No active blue butterfly","another explicit F1 gets one answer");
+
+    // Crossing W32 in the entry-8 direction enables W11 and reuses W13 for
+    // a different pickup with a separate collected flag in this story layout.
+    actor(11,20,0);
+    actor(13,55,0);
+    put(actors,13*0x880+0x194,0u);
+    commit();
+    auto targets=butterflyTargets();
+    check(targets.size()==2 && targets[0].worker==11 && !targets[0].hazardous &&
+        targets[1].worker==13 && !targets[1].hazardous,"crossing restores both currently collectible blues");
+    directions();
+    check(spoken.back().find(L"Blue butterfly: 1.8")==0,"F1 switches to the nearer W11 blue after crossing");
+
+    load(true);
+    actor(11,90,0,true);
+    actor(13,5,0);
+    change(0,20,1);
+    put(actors,13*0x880+0x194,0x100u);
+    put(actors,13*0x880+0x358,0.f);
+    change(13,21,1);
+    directions();
+    check(spoken.back().find(L"Blue butterfly: 0.9")==0,"late North layout retains W10 after catching W13");
+}
+
 }
 namespace ffx {
 std::atomic<int> scene{0};
@@ -135,7 +184,15 @@ int main(){
         foreign.epoch=epoch; foreign.args[0]=worker(0); foreign.args[1]=active;
         for(const auto& listener:listeners.at(foreign.rva)) if(listener.before) listener.before(foreign);
         put(workers[0],4,chunkPtr());
-        change(0,active,1);refreshButterflyStarter(starter);check(starter.inactive && !starter.zone.valid,"actual hunt activation cancels starter after touch");check(butterflyActive(),"actual archived script identity activates hunt");check(spoken.back()==L"Butterfly hunt started","native active transition starts hunt");
+        const auto beforeWalk=spoken.size();
+        put(actors,0xc,-25.f);commit(); // Walk into the starter without requesting navigation.
+        put(actors,start*0x880+0x194,0x100u);commit();
+        change(start,active,1);commit();
+        check(spoken.size()==beforeWalk+1 && spoken.back()==L"Butterfly hunt started",
+            "manual walk and repeated movement observations announce the hunt start once");
+        std::printf("PASS: %s butterfly hunt starts once after a manual walk without a route.\n",north?"North":"Central");
+        refreshButterflyStarter(starter);check(starter.inactive && !starter.zone.valid,"actual hunt activation cancels starter after touch");check(butterflyActive(),"actual archived script identity activates hunt");
+        put(actors,0xc,0.f);commit();
         auto list=butterflyTargets();check(list.size()==2 && list[0].name==L"Blue butterfly" && list[1].name==L"Red butterfly","fresh renderer classifies authored actors");check(list[0].zone.range==4 && list[0].zone.contactRadius==0,"native combined physical contact radius");
         check(list[0].distance==distanceXZ(playerPosition(),list[0].position) && list[1].distance==distanceXZ(playerPosition(),list[1].position),"blue and red distances retain native navigation units");
         check(cue.active && cue.hazard,"near red hazard overrides blue pickup cue");
@@ -159,6 +216,7 @@ int main(){
         load(north,true,true);change(0,active,1);check(!butterflyActive(),"modified bytecode rejected by immutable prepared identity");
         load(north);const auto h=read<uintptr_t>(worker(0)),decl=read<unsigned>(h+0x14);put(chunk,static_cast<size_t>(chunkPtr()-ptr(chunk))+decl+active*8,0x0c000040u);change(0,active,1);check(!butterflyActive(),"changed active declaration rejected");
     }
+    northCatchLayout();
     load(false,false);change(0,26,1,false);change(20,27,1,false);
     check(spoken.empty(),"first activation and catches remain pending before resource preparation");
     const auto codeOffset=read<unsigned>(chunkPtr()+0x30);check(nativeChunkOffset+codeOffset<chunk.size(),"pending source overwrite bound");chunk[nativeChunkOffset+codeOffset]^=1;

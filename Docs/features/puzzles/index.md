@@ -208,8 +208,10 @@ state across entry routes, and fixes accepted-pickup toggle/generation checks.
 Previews are restored. Both actual entry routes still need user confirmation.
 
 `airship_search.cpp` is the existing **free-search** reader and optional approved
-six-region picker. hiku2100 W2 Common00A3 captures displayed X/Y/Z operands;
-owned code reproduces the displayed absolute/sign/truncated fraction digits.
+six-region picker. hiku2100 W2 Common00A3 captures the world coordinates.
+M reads world X, Z, Y under the panel's X, Y, Z labels. Screen X and Y use
+absolute values. Screen Z speaks “minus” for a positive world Y. Each
+magnitude is truncated to three decimal places, including trailing zeros.
 Exact bytecode identity, control/focus and250ms freshness guard it. M reads
 coordinates. The separate Hidden destinations setting defaults Off and admits
 only the six user-approved regions. Its worker computes steering from copied

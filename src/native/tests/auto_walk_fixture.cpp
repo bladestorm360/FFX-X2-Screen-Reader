@@ -76,6 +76,7 @@ bool relativeBearing(Point delta,double& pan,double& front) {
     front=length?(delta.x*forward.x+delta.z*forward.z)/length:1;
     return camera;
 }
+namespace nav { bool settlePanelScripts() { return true; } }
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 bool navLeg(NavLeg& result) { result=leg;result.pendingCollision=result.collisionSerial!=navCollisionSerial(); return known; }
 void resetNavAudio() {}

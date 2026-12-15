@@ -58,6 +58,7 @@ bool announceEscSetting(uintptr_t) {return false;}
 bool escMenuActive() {return false;}
 bool readEscControls() {return false;}
 bool readHelpControls() {return false;}
+uintptr_t airshipRowHelpSource() {return 0;}
 bool readEnteredName() {return false;}
 bool readBattleSummonDetail() {return false;}
 bool readSphereDescription() {return false;}

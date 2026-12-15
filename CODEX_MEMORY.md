@@ -1,4 +1,9 @@
-# FFX current memory — November30
+# FFX current memory — December15
+
+[PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
+record the owner's approved hand-merge scope and local package work. PR #44
+passed exact-route and timing comparisons on the two retained large floors.
+The game is uninstalled. Use the checkpoint for current verification status.
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on

@@ -22,7 +22,8 @@ inline std::atomic<bool> navRouteObservationPending{false};
 inline std::atomic<unsigned> navRouteObservationRevision{0};
 struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=0,front=1,steps=0; unsigned walls=0; bool beacon=false,active=false; };
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
-    unsigned collisionSerial=navCollisionSerial();bool pendingCollision=false,pendingObservation=false; };
+    unsigned collisionSerial=navCollisionSerial();bool pendingCollision=false,pendingObservation=false;
+    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0; };
 bool navLeg(NavLeg&);
 void publishNavAudio(const NavAudioState&);
 void pauseNavAudio();
@@ -54,5 +55,5 @@ void publishPositionalCue(float pan,float proximity,bool active,unsigned epoch);
 void publishButterflyCue(const ButterflyCue&);
 void updateNavTarget(const Entity&);
 // Sole preparation owner supplies copied state; no Native getter is entered.
-void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal);
+void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal,int activeHuntStarter=-1);
 }

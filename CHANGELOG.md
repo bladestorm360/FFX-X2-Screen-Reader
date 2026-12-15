@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4 — 2026-12-15
+
+- The Zanarkand guide names the next permitted floor panel and routes around other active panels. Besaid revisits start with the room steps, and the Macalania guide can route to both reset tiles.
+- Direct Bevelle chest collection returns control after the reward and preserves the later rail sequence.
+- Free Search reads the axes, sign and three-decimal precision shown by the game. Airship destination help reads the visible prompt, declining travel rereads the current row, and password editing announces the remaining text.
+- Routes to Remiem Temple and the Mushroom Rock Plateau Statue explain the required jump or lift. The Butterfly Hunt owns its start announcement and still uses manual steering.
+- Battle lists use the optional Menu indexing setting. The Monster Arena capture list reads counts and page controls while keeping the title ahead of the first row.
+- Shift+F11 explains when the ordinary field has no puzzle guide. Contextual Help uses controller bindings after controller input and keeps the Sphere Grid trigger controls accurate.
+- Dialogue fixes preserve Al Bhed word boundaries and allow identical text to speak when a new native box or caption opens. Large floors use faster route preparation.
+
 ## 1.0.3 — 2026-11-30
 
 - The new reusable Windows setup checks GitHub on Install. It downloads the verified payload and README for fresh installs and upgrades. Current installations check release information only. Your accessibility settings and mod safe list carry over.

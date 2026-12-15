@@ -1,4 +1,55 @@
+void largeFieldWalkFixture() {
+    // Two triangles per square. A wall splits the halves until the far end.
+    constexpr int columns=96,rows=64;
+    Mesh mesh;
+    for(int z=0;z<rows;++z) for(int x=0;x<columns;++x) {
+        const double left=x*24.,top=z*24.;
+        const Point a{left,0,top},b{left+24,0,top},c{left+24,0,top+24},d{left,0,top+24};
+        auto upper=triangle(a,b,c),lower=triangle(a,c,d);
+        const int i=2*(z*columns+x);
+        upper.neighbours[0]=z?i-2*columns+1:-1;
+        upper.neighbours[1]=x+1<columns?i+3:-1;
+        upper.neighbours[2]=i+1;
+        lower.neighbours[0]=i;
+        lower.neighbours[1]=z+1<rows?i+2*columns:-1;
+        lower.neighbours[2]=x?i-2:-1;
+        upper.collision=lower.collision=x==columns/2 && z+1<rows?1:0;
+        mesh.triangles.push_back(upper);mesh.triangles.push_back(lower);
+    }
+    const Point start{2,0,2};
+    InteractionZone zone;zone.valid=zone.talk=true;zone.shape=1;zone.range=19;zone.height=-1;zone.center={2300,0,2};
+    const auto route=interactionRoute(mesh,start,zone);
+    check(route.size()>2 && inInteractionZone(zone,route.back()),"far field walk ends in the talk zone beyond the wall");
+    for(size_t i=1;i<route.size();++i) {
+        // Sample each leg every unit: the 24-unit wall column has no walkable floor near its middle.
+        const Point a=route[i-1],b=route[i];const int steps=std::max(1,static_cast<int>(distanceXZ(a,b)));
+        for(int k=0;k<=steps;++k) {
+            const double f=static_cast<double>(k)/steps;
+            check(nearWalkable(mesh,{a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f},.01),"far field detour keeps continuous walkable floor");
+        }
+    }
+    const int opening=2*((rows-1)*columns+columns/2);
+    mesh.triangles[opening].collision=mesh.triangles[opening+1].collision=1;
+    check(interactionRoute(mesh,start,zone).empty(),"closing the last portal disconnects the far field destination");
+}
+void largeFloorZoneFixture() {
+    // Room 137 has 9,249 floor triangles. Endpoint tests skip distant floors,
+    // so the route must still reach the talk zone on the near floor.
+    Mesh mesh;
+    mesh.triangles.push_back(triangle({0,0,0},{20,0,0},{0,0,20}));
+    for(unsigned i=1;i<9249;++i) {
+        const double x=100.0+i;
+        mesh.triangles.push_back(triangle({x,0,0},{x+1,0,0},{x,0,1}));
+    }
+    InteractionZone zone;zone.valid=zone.talk=true;zone.shape=1;zone.center={8,0,5};
+    zone.height=4;zone.range=2;zone.viewAngle=3.14;
+    InteractionShape other=zone;other.center.x+=3;zone.competing.push_back(other);
+    const auto route=interactionRoute(mesh,{1,0,1},zone);
+    check(!route.empty() && inInteractionZone(zone,route.back()),"large-floor Primer route reaches its talk zone");
+}
 void zoneFixtures() {
+    largeFieldWalkFixture();
+    largeFloorZoneFixture();
     Mesh counter;
     counter.triangles={triangle({0,0,0},{8,0,0},{0,0,10}),triangle({8,0,0},{8,0,10},{0,0,10}),
         triangle({10,0,0},{20,0,0},{10,0,10}),triangle({20,0,0},{20,0,10},{10,0,10})};

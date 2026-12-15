@@ -138,7 +138,7 @@ bool navRouteKnown() { return false; }
 void loseNavRoute(const wchar_t*) {fixtureRoute=false;}
 void captureNavCamera() {}
 unsigned navUpdates=0,targetUpdates=0,workerReads=0;
-void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring&) {++navUpdates;}
+void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring&,int) {++navUpdates;}
 void updateNavAudio(Point,bool) { ++navUpdates; }
 void updateNavTarget(const Entity&) { ++targetUpdates; }
 void routeNavAudio(const std::vector<Point>& points,const Entity& target) {OwnedNavTarget captured;if(points.empty() || !captureOwnedNavTarget(target,captured)) {fixtureRoute=false;return;}fixtureLeg.start=points.front();fixtureLeg.goal=points.size()>1?points[1]:points.front();fixtureLeg.final=points.back();fixtureLeg.target=captured.native;fixtureLeg.epoch=generation();fixtureLeg.arrived=points.size()<2;fixtureRoute=true;}
@@ -212,6 +212,8 @@ uintptr_t encoded(unsigned off, const char* text) {
         else if(*text=='\n') *dst=3;
         else if(*text=='-') *dst=0x47;
         else if(*text=='.') *dst=0x48;
+        else if(*text==':') *dst=0x4a;
+        else if(*text=='?') *dst=0x4f;
         else if(*text=='!') *dst=0x3b;
         else if(*text=='+') *dst=0x45;
         else if(*text=='%') *dst=0x3f;
@@ -754,6 +756,10 @@ int main(int argc, char** argv) {
     event(0x49c870,address(0xf3c910)); expect(L"Potion (3)","battle command");
     count=said.size(); event(0x49c870,address(0xf3c910)); check(said.size()==count,"unchanged battle cursor");
     event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","battle command move");
+    setSetting(Setting::MenuIndex,1);
+    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion (3), 1 of 2","battle Item list speaks native row of list length");
+    set<uint16_t>(0xf3c916,0); event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","main battle command bar is not indexed");
+    set<uint16_t>(0xf3c916,1); setSetting(Setting::MenuIndex,0);
     const int previousScene=scene;scene=0;
     const auto previousLocale=fixtureLocale;fixtureLocale=1;
     setSetting(Setting::UnavailableCue,0);

@@ -33,7 +33,8 @@ inline MessagePage decodeOwnedMessage(const uint8_t* bytes,unsigned length,const
             if(value[0]>=0x30 && value[0]<0x50) {page.selector=true;row=value[0]-0x30;}
             else if(value[0]==0xff) row=-1;
         } else if(kind==3 && count<=3) text()+=decode(value,count,OwnedTextMode::Literal);
-        else if(kind==4 && count==4) text()+=decode(value,count,OwnedTextMode::Terminated);
+        // A converted Al Bhed glyph is a literal, including a single space.
+        else if(kind==4 && count==4) text()+=decode(value,count,OwnedTextMode::Literal);
         else if(kind==5 && !count) {
             if(depth==stack.size()) return {};
             stack[depth++]={row,text().size()};
