@@ -28,10 +28,7 @@ void publishPositionalCue(float,float,bool,unsigned) {}
 std::wstring describePedestalSide(Point,Point) {return {};}
 }
 namespace ffx::speechq {void notifyPreparation() noexcept {}}
-namespace ffx::nav {
-void requestNavigationScene() {}
-bool settlePanelScripts() {return true;}
-}
+namespace ffx::nav {void requestNavigationScene() {}}
 
 void socketArrivalFixtures() {
     Mesh mesh;mesh.openPlane=true;mesh.planeY=-18;
