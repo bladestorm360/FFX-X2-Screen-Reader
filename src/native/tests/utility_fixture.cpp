@@ -99,6 +99,7 @@ uintptr_t __cdecl getter(uintptr_t,int index,int element) {
 }
 void __cdecl setter(uintptr_t,int index,int element,int value,int) { ++writes;memcpy(reinterpret_cast<void*>(getter(0,index,element)),&value,width(declarations.at(index).first)); }
 int __cdecl mode() { return dialogue; }
+void __cdecl returnFieldControl() { controller[0]|=2; }
 int __cdecl request(int,int index,int,int level,int entry) {
     ++requests;
     if(originalRequestCode) return reinterpret_cast<int(__cdecl*)(int,int,int,int,int)>(originalRequestCode)(0,index,0,level,entry);
@@ -115,6 +116,8 @@ int __cdecl request(int,int index,int,int level,int entry) {
     auto& sig=index==1?signal:index==2?helperSignal:index==4?endingSignal:bonusLoaded?bonusSignalBytes:departureSignal;
     put(w,0x80,ptr(sig));put(w,0x90,ptr(sig));put(sig,8,static_cast<uint16_t>(entry));put(sig,14,static_cast<uint8_t>(level));
     Event e;e.args[0]=ptr(w);e.args[1]=ptr(sig);fire(0x469040,e);
+    if(entry==8 && read<uint16_t>(ptr(w)+0x2e)==16 && !std::memcmp(chunk.data()+0x1d0,"bvyt1100",8))
+        controller[0]&=static_cast<uint8_t>(~2u);
     initPc=static_cast<unsigned>(read<uintptr_t>(ptr(w)+0x12c+level*0x4c+0x18)-(ptr(chunk)+0x1000));
     initY=read<int>(ptr(w)+0x12c+level*0x4c+0x24);
     return 1;
@@ -155,6 +158,9 @@ void load(const TrialUtility& t,const ScriptAction& action,bool prepare=true) {
     put(root,0,ptr(chunk)+0x400);put(root,4,ptr(chunk));put(root,0x2e,static_cast<uint16_t>(0));
     put(target,0,ptr(chunk)+0x500);put(target,4,ptr(chunk));put(target,0x2e,static_cast<uint16_t>(action.worker));
     put(target,0x88,ptr(signal));put(controller,0xc,static_cast<uint16_t>(2));
+    // Start the modeled trial with field control. The Bevelle reward body
+    // takes it after the native request has been accepted.
+    put(controller,0,uint8_t{2});
     put(controller,0x2c,ptr(globals));
     if (std::string(t.script)=="dome0700" && action.worker!=32) {
         put(controller,0xc,static_cast<uint16_t>(3));
@@ -247,6 +253,7 @@ uintptr_t address(unsigned rva) {
     case 0x46a7c0:return reinterpret_cast<uintptr_t>(worker);
     case 0x46c500:return reinterpret_cast<uintptr_t>(getter);
     case 0x4713a0:return reinterpret_cast<uintptr_t>(setter);
+    case 0x471a50:return reinterpret_cast<uintptr_t>(returnFieldControl);
     case 0x46e920:return reinterpret_cast<uintptr_t>(request);
     case 0x465390:return reinterpret_cast<uintptr_t>(dispatchQueued);
     case 0x46fed0:return reinterpret_cast<uintptr_t>(warp);

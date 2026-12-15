@@ -74,8 +74,9 @@ mounted bit (saved byte 0x80, bit 0) and requests W72 entry 10. The game
 moves the player to the landing. W101 entry 4 then crosses to room 290.
 When the exit has no walking route and the live feather does, the Exit row
 routes to the feather's Confirm zone. After the jump, request the same route
-for the crossing. Both passages retain the selected target's identity and
-announce the required interaction after the directions. The contributor
+for the crossing. Both passages retain the selected target's identity,
+name the physical prerequisite on arrival, and explain the required
+interaction after the directions. The contributor
 confirmed the mounted jump, temple entry and outbound lift on the submitted
 build. Integrated gameplay and the return lift remain unconfirmed.
 

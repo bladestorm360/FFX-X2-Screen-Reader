@@ -52,7 +52,10 @@ inline std::wstring deviceKeyText(std::wstring text,bool onPad=nativeInputUsesCo
         return text;
     }
     struct Token {const wchar_t* key;ModKey mod;};
-    const Token tokens[]={{L"F10",ModKey::PuzzlePath},{L"F9",ModKey::PuzzleStep},{L"backslash",ModKey::Route},{words.backslash,ModKey::Route}};
+    // The setting descriptions can still use the English key name while
+    // contextual Help uses the selected language.
+    const auto* routeKey=text.find(words.backslash)==std::wstring::npos?L"Backslash":words.backslash;
+    const Token tokens[]={{L"F10",ModKey::PuzzlePath},{L"F9",ModKey::PuzzleStep},{L"backslash",ModKey::Route},{routeKey,ModKey::Route}};
     constexpr std::wstring_view modifier[]={L"Shift",L"Maj",L"May\u00fas",L"Umschalt",L"Maiusc"};
     const auto word=[](wchar_t ch) {return (ch>=L'0' && ch<=L'9') || (ch>=L'A' && ch<=L'Z') || (ch>=L'a' && ch<=L'z');};
     for(const auto& token:tokens) {

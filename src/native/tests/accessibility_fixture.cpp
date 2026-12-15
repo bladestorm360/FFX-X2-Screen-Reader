@@ -208,6 +208,8 @@ void contextHelpChecks() {
                 L"Right trigger and Left trigger guide from the cursor.","Field rebind does not change Sphere Grid's fixed triggers");
         check(deviceKeyText(L"Maj+F10 puis F9",true,2).find(L"Maj+F10 puis Vue, puis ")==0,
             "French Help preserves the keyboard-only chord and localizes the controller action");
+        check(deviceKeyText(L"Backslash walks the selected route.",true,2).find(L"Bouton sup\u00e9rieur droit")==0,
+            "an English setting description still uses the localized saved controller binding");
         publishSpokenControllerBindings(pad::defaults);
     }
     inputDeviceMark.store(0);

@@ -147,16 +147,16 @@ saves or invent undisplayed items.
 
 `monster_arena.cpp` is a separate conditional-menu reader for scene11, native
 menu kinds8/11 and room307. Initializers arm an opening announcement; the input
-return arms changed focus. Only the outer native draw at RVA36F960 may accept
-expanded text from376A50. It matches native source identities for the selected
-entry, optional opening title and displayed instructions, then copies the ready
-bytes into `CopiedTextPacket`. This avoids speaking raw conditional script text
-or treating the prompt as a selectable monster. Closing/result2, context or epoch
-changes prevent a pending frame from committing. Native `drawDepth` and the frame
-are thread-local; the worker receives bytes, not native source permissions.
-The normal copied-text output/detail path remains authoritative. Monster Arena
-render/focus cases are in the reader fixture; they are not an automatic battle
-or capture solver.
+return arms changed focus. The outer draw at RVA36F960 qualifies text and digit
+submissions by their native SPS2 entry. The selected row, numeric capture count
+and displayed page controls are copied into `CopiedTextPacket`. The reader keeps
+the row armed until the number is drawn. Page controls speak once on entering a
+capture page and are available again on I. A separately drawn title is tied to
+the open Arena window, while row and footer text are tied to the current page.
+Closing the Arena retires both. The frame and draw depth are thread-local. The
+copied-text worker decodes the ready bytes and controls speech order. The reader
+fixture covers the native focus and render cases, and the copied-text fixture
+covers a page change before the queued title reaches the worker.
 
 Native menu rows/settings and owned review pages are different contexts. Most
 screen readers do not have independent enable switches: Speech gates event
