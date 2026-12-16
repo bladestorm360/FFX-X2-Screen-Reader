@@ -2,10 +2,11 @@
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record the hand-merges, including the partial #43 and #45 adoptions. PR #44
-passed exact-route and timing comparisons on two retained large floors. The
-[initial local 1.0.4 package](Docs/release.md#release-104--december-15-2026)
-passed exact-package scans and synthetic installs. The game is uninstalled and
-the integrated build awaits gameplay confirmation.
+passed exact-route and timing comparisons on two retained large floors.
+[Release 1.0.4](Docs/release.md#release-104--december-16-2026) is published
+as GitHub Latest. The ZIP passed exact-package scans, synthetic installs and
+public download verification. The game is uninstalled and the integrated
+build awaits gameplay confirmation.
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on

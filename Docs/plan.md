@@ -54,8 +54,11 @@ progression trigger and an authored recess. The existing Besaid guide-recess
 route gap is outside this list behavior change. The contributor's live checks
 were on the original proposal. [PR #45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45).
 
-The first local package verification and artifact hashes are in the
-[December 15 staging record](release.md#release-104--december-15-2026).
+The source checkpoint `76624a4` is on `master` and recorded on the closed
+PR #45. All fourteen requests are closed and GitHub had zero open requests at
+publication. The local package was rebuilt with this follow-up and published
+as Latest after package verification and clean Windows CI. The checkpoint is
+complete. [Final release verification](release.md#release-104--december-16-2026).
 
 ## November24 pull request review hold
 
