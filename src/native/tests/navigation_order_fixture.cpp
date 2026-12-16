@@ -209,6 +209,23 @@ int main() {
         check(!guideStepRow(3,7,true,3,7,false) && guideStepRow(3,7,true,3,7,true),"a push row matches only a push step");
     }
     {
+        using ffx::nav::hiddenAsUnreachable;
+        ffx::Entity seal;seal.name=L"Seal";seal.category=L"Event";seal.inactive=true;seal.unreachable=true;
+        ffx::Entity exit;exit.name=L"Exit";exit.category=L"Exit";exit.inactive=true;exit.unreachable=true;
+        ffx::Entity trigger;trigger.name=L"Event";trigger.category=L"Event";
+        ffx::Entity story=trigger;story.name=L"Tidus talks to Wakka";
+        ffx::Entity recess;recess.name=L"Hidden sphere recess";recess.category=L"Object";recess.authoredTrialControl=true;
+        check(!hiddenAsUnreachable(seal,true) && !hiddenAsUnreachable(exit,true),
+            "inactive seals and exits stay listed even after an unreachable verdict");
+        exit.inactive=false;
+        check(hiddenAsUnreachable(exit,true),"a newly active exit uses ordinary reachability filtering");
+        check(!hiddenAsUnreachable(trigger,true) && !hiddenAsUnreachable(story,true) && !hiddenAsUnreachable(recess,true),
+            "valid events and recesses remain listed regardless of their name or actor");
+        trigger.unreachable=true;
+        check(!hiddenAsUnreachable(trigger,true,true) && hiddenAsUnreachable(trigger,true),
+            "an unreachable generic event remains listed when it is the current guide target");
+    }
+    {
         // Room state is the trial's script values (sphere inserted, wall destroyed). Verdicts from
         // before a change are not carried onto the new scan; rows show until checked again.
         struct Row {unsigned binding=0;int value=0;unsigned high=1,element=0;};

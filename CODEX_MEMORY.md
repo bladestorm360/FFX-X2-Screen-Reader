@@ -1,9 +1,9 @@
-# FFX current memory — December15
+# FFX current memory — December16
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
-record thirteen closed hand-merges, including the partial #43 adoption. PR #45
-remains open. PR #44 passed exact-route and timing comparisons on two retained
-large floors. The [verified local 1.0.4 package](Docs/release.md#release-104--december-15-2026)
+record the hand-merges, including the partial #43 and #45 adoptions. PR #44
+passed exact-route and timing comparisons on two retained large floors. The
+[initial local 1.0.4 package](Docs/release.md#release-104--december-15-2026)
 passed exact-package scans and synthetic installs. The game is uninstalled and
 the integrated build awaits gameplay confirmation.
 

@@ -111,8 +111,10 @@ including aliases48..63 and the strict64 boundary. Captured remaps and actor
 flags are evaluated against the real geometry; unsupported/unready data stays
 unresolved instead of becoming passable. `reachability_capture.cpp` and
 `reachability_worker.cpp` keep context/target identities with each result. The
-default-Off Hide unreachable filter removes only a proved unreachable target;
-pending/unknown data remains listed. Matching committed results survive a
+default-Off Hide unreachable filter uses completed reachability results.
+Inactive destinations, interaction controls and the current guide target stay
+listed so the player can find upcoming actions. Pending or unknown data also
+remains listed. Matching committed results survive a
 compatible refreshed scene, while changed geometry, pose, gate or epoch retires
 them. An empty/no-path result must propagate to every route consumer.
 

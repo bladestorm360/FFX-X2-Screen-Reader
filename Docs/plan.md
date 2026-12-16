@@ -18,7 +18,7 @@ gameplay observations and local offline checks. Publication is separate.
 | [#42](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/42) | Capture drawn Arena counts and controls. The title's window lifetime survives a page/detail change while the worker is busy. |
 | [#43](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/43) | Airship help, password editing, return to the same destination row, Al Bhed spacing and repeatable native caption lifetimes. Field-digit narration remains separate. |
 | [#44](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/44) | Validate the portal and interaction solver optimization on retained game floors and existing event/interaction cases. |
-| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Leave the blanket filter out. A label prefix cannot establish an object's native reveal state, and an unnamed trigger can still be a progression target. |
+| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Keep native inactive destinations visible with Hide unreachable enabled and preserve the current guide target. Generic events and authored names continue to use the existing reachability rules. |
 | [#46](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/46) | Resolve Help against the saved field bindings and the fixed Sphere Grid trigger pair. Retain keyboard-only chords. |
 | [#47](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/47) | Resolve offline tests through the external evidence root and prune restricted logs from the search. |
 
@@ -33,9 +33,9 @@ median went from 31.76 to 9.59 ms. This checks the route computation under
 the bounded job. It does not measure live frame cost, request-to-speech time,
 or the exact live Primer and Belgemine poses.
 
-The thirteen adopted requests were hand-merged on `master` and closed with
-links to the integrated source. PR #43 was partially adopted. PR #45 remains
-open. The production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
+The first thirteen adopted requests were hand-merged on `master` and closed
+with links to the integrated source. PR #43 was partially adopted. The initial
+production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
 passed the clean Windows run. Both retained native reader profiles exercised
 all 180 hook sites. Both utility configurations passed the 384-case trial
 flag matrix. The focused Arena check kept title, row and footer in order across
@@ -44,9 +44,18 @@ six tests and reconciled all 3,189 production map identities. The contributor's
 gameplay verification predates this integration. The integrated build awaits
 gameplay confirmation. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
 
-The hand-merge and local packaging checkpoint is complete. The exact artifact
-hashes, build provenance and install verification are in the
-[1.0.4 release record](release.md#release-104--december-15-2026).
+On December 16, the owner directed the partial hand-merge of PR #45 and
+publication of 1.0.4 once all outstanding PRs had been integrated and closed.
+The contributor had already closed #45. The follow-up adopts the inactive-row
+behavior through the existing reachability filter. It uses the copied native
+inactive flag and keeps the existing script-part, worker and action matching
+for the guide target. The fixture covers inactive exits and seals, a generic
+progression trigger and an authored recess. The existing Besaid guide-recess
+route gap is outside this list behavior change. The contributor's live checks
+were on the original proposal. [PR #45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45).
+
+The first local package verification and artifact hashes are in the
+[December 15 staging record](release.md#release-104--december-15-2026).
 
 ## November24 pull request review hold
 
