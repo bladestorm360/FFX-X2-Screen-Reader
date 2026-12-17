@@ -44,6 +44,17 @@ struct Replay {
 unsigned said(const Replay& r,int id) {unsigned n=0;for(const int s:r.spoken) n+=s==id;return n;}
 }
 int main() {
+    {
+        struct Position {double x,y,z;};
+        const Position before{1,0,2},after{1.5,0,2};
+        check(ffx::nav::destinationMoving(7,before,100,7,after,120),"same actor at two fresh distinct poses is moving");
+        check(!ffx::nav::destinationMoving(7,before,100,7,before,120),"snapshot age alone is not motion");
+        check(!ffx::nav::destinationMoving(7,before,100,8,after,120),"different actor identity is not a motion sample");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,1200),"stale pose is not current motion evidence");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,100),"one copied sample cannot prove motion");
+        check(ffx::nav::movingRouteText(L"Villager",L"north")==L"Auto walk unavailable: Villager is moving. Route: north",
+            "moving target refusal names the target before giving manual directions");
+    }
     using namespace ffx;
     const auto identity=[](const Entity& e){return e.actor;};
     std::vector<Entity> previous{row(1,1),row(2,2),row(3,3)};
