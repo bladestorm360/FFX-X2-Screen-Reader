@@ -376,6 +376,21 @@ void kilikaGuideRouteFixture() {
     }
     walkGuideRoute("klyt1000",{{"late start on depression",{{0x0c000064,1}},16}});
     walkGuideRoute("klyt1000",{{"late start after treasure",{{0x0c000064,1},{0x01000a70,2},{0x0c000063,3}},22}});
+    {
+        // The list renames worker 37 from the game's area names. The exit step
+        // names that row, not the catalog label, even when another exit comes first.
+        const std::vector<GuideStage> stages={{"late start after treasure",{{0x0c000064,1},{0x01000a70,2},{0x0c000063,3}},22}};
+        loadGuideRoute("klyt1000",stages);
+        for(const auto& w:stages[0].writes) setValue(w.low,w.high,w.value,w.element);
+        fixtureGuideWorkers={{39,0},{37,0}};
+        Entity other;other.category=L"Exit";other.worker=0;other.name=L"Exit 3 to Kilika - Antechamber";
+        Entity listed=other;listed.worker=1;listed.name=L"Exit 1 to Localized Antechamber";
+        fixtureGuideEntities={other,listed};
+        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Localized Antechamber. Enter the antechamber","Kilika exit step names the listed worker-37 exit row");
+        fixtureGuideEntities={other};
+        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber. Enter the antechamber","without its listed row the exit step keeps the catalog label");
+        fixtureGuideEntities.clear();fixtureGuideWorkers.clear();resetOwnedPuzzleGuide();
+    }
     // The treasure flag is permanent save data, but the room resets on each
     // entry. A collected treasure must not skip the room steps.
     walkGuideRoute("klyt1000",{{"room reset after treasure",{{0x0c000058,1},{0x0c00005a,4},{0x0c00005f,2},{0x0c000060,6},{0x0c000061,3},{0x01000a70,2}},1}});
