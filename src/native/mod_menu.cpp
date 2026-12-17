@@ -222,6 +222,7 @@ void description() {
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Help) speakHelp(true);
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
+        else if(nativeInputUsesController()) emitReady(controllerMenuHelp);
         else emitReady(L"Up and Down select. Left and Right change a value. Right or Enter opens a submenu. Enter activates. I reads the description. Escape returns. Home and End go to the first and last row.");
     }
 }
@@ -345,6 +346,33 @@ bool guideKeysAvailable() {
     UtilityScript script;
     return captureUtilityScript(script) && captureCurrentTrial(script)!=nullptr;
 }
+// Copy the published bindings into the normal text plan. Joins and speech
+// stay with the preparation worker, including when Help owns the mod menu.
+TextRef controllerHelpText(TextPlan& plan,bool trial) {
+    TextRef commands=0;
+    const auto add=[&](int command,bool layer,const wchar_t* action) {
+        const auto control=spokenControllerBinding(command);
+        if(control<0 || control>=pad::Count) return;
+        auto button=planLiteral(plan,pad::controlNames[control]);
+        if(layer) button=planConcat(plan,planLiteral(plan,inputHelpText(1).viewThen),button);
+        commands=planJoin(plan,commands,planSuffix(plan,button,planLiteral(plan,action),L" "));
+    };
+    if(trial) {
+        add(pad::PuzzleStep,true,L"previous step");add(pad::PuzzlePath,true,L"next step");
+        add(pad::Route,false,L"route");
+    } else {
+        add(pad::PreviousTarget,false,L"previous destination");add(pad::NextTarget,false,L"next destination");
+        add(pad::PreviousCategory,false,L"previous category");add(pad::NextCategory,false,L"next category");
+        add(pad::Route,false,L"routes");add(pad::Beacon,false,L"beacon");add(pad::Filter,false,L"unreachable filter");
+        add(pad::Gil,true,L"gil");add(pad::Map,true,L"map name");
+    }
+    const auto menu=planLiteral(plan,modKeyName(ModKey::ModMenu,true).c_str());
+    commands=planJoin(plan,commands,planSuffix(plan,menu,planLiteral(plan,trial?L"Cloister submenu.":L"mod menu."),L" "));
+    return planConcat(plan,planLiteral(plan,trial?L"Trial controls: ":L"Field controls: "),commands);
+}
+const wchar_t* menuHelp(const ContextHelpText& text,unsigned locale) {
+    return locale==1 && nativeInputUsesController()?controllerMenuHelp:text.settings;
+}
 TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     const bool onPad=nativeInputUsesController();
     auto line=[&](const wchar_t* value) {return planLiteral(plan,deviceKeyText(value,onPad,locale,value==text.grid).c_str());};
@@ -364,6 +392,7 @@ TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     }
     if(gagazetActive()) return line(text.gagazet);
     if(viaPurificoActive()) return line(text.via);
+    if(onPad && locale==1) return controllerHelpText(plan,guideKeysAvailable());
     if(guideKeysAvailable()) return line(text.cloister);
     return line(text.field);
 }
@@ -372,7 +401,7 @@ void speakHelp(bool includeMenu) {
     const auto& text=contextHelpText(locale);
     TextPlan plan;prepareTextPlan(plan,"mod-context-help");
     plan.headline=gameHelp(plan,text,locale);
-    if(includeMenu) plan.headline=planSuffix(plan,planLiteral(plan,text.settings),plan.headline,L" ");
+    if(includeMenu) plan.headline=planSuffix(plan,planLiteral(plan,menuHelp(text,locale)),plan.headline,L" ");
     if(repeatShortcutAvailable()) plan.headline=planSuffix(plan,plan.headline,planLiteral(plan,text.repeat),L" ");
     commitTextPlan(plan);
 }
@@ -463,7 +492,7 @@ void modMenuKey(unsigned vk,bool shift) {
     case VK_F8: close(); break;
     case VK_OEM_2: if(help) {
         const auto& text=contextHelpText(nativeMenuLanguage());
-        TextPlan p;prepareTextPlan(p,"mod-context-help");p.headline=planLiteral(p,text.settings);
+        TextPlan p;prepareTextPlan(p,"mod-context-help");p.headline=planLiteral(p,menuHelp(text,nativeMenuLanguage()));
         if(repeatHelp) p.headline=planSuffix(p,p.headline,planLiteral(p,text.repeat),L" ");
         commitTextPlan(p);
         } break;
