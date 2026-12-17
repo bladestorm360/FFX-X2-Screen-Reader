@@ -109,9 +109,37 @@ The installer retains the explicit launch-repair preview/confirmation/backup
 workflow. No real registry repair or gameplay probe is part of a release.
 Implementation/offline verification and user gameplay confirmation remain distinct.
 
+## Release 1.0.4 refresh — December 17, 2026
+
+The owner requested a same-version replacement. On December 17 at `13:48 UTC`,
+the stable download on GitHub release `485580378` was verified with the refreshed
+payload. The published `v1.0.4` tag still points to its original source. The
+replacement was built from `98331cee88c761d4ded7ba19f8fde3b7fd2e6189`, which
+passed the clean Windows build and public test suites.
+[GitHub release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.4)
+[Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/50066511215).
+
+The replacement uses native Besaid progression gates for the optional
+Hide unreachable destinations setting. Retained scene and collision fixtures
+verified the unlock sequence and the drop of stale results. The bounded x86
+proxy build reused verified launcher and dependency binaries. Defender
+definitions `1.467.33.0` reported no detections on the exact package files.
+The exact payload passed fresh-install and upgrade fixtures, including with
+the public online setup. An installation already on 1.0.4 makes a metadata-only
+check. The game is uninstalled and gameplay confirmation remains pending.
+[Besaid checkpoint](plan.md#december17-besaid-destination-filter).
+
+| GitHub asset ID | Bytes | SHA-256 |
+| --- | ---: | --- |
+| 896048196 | 2,662,978 | `e6f632968075c0a87c2e54d0d715b82c848be311f99a7c032cc66e63ad726a4f` |
+
+The staged download, anonymous download and verified local ZIP matched.
+The original published ZIP is preserved with the test and publication receipts
+in `C:\Games\Dev\Custom\FFX\Analysis\FFX\BesaidFilter-20261217`.
+
 ## Release 1.0.4 — December 16, 2026
 
-GitHub release `485580378` was published as Latest on December 16 at
+GitHub release `485580378` was first published as Latest on December 16 at
 `23:05:04 UTC` after confirming the repository had no open pull requests.
 All fourteen reviewed requests were hand-merged and closed, with partial
 adoptions for #43 and #45. The annotated tag `v1.0.4` object

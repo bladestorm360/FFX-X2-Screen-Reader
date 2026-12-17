@@ -2,8 +2,9 @@
 
 [Besaid destination filtering](Docs/plan.md#december17-besaid-destination-filter)
 uses native progression gates only with Hide unreachable destinations enabled.
-Retained scene, list and collision checks passed. The combined change awaits
-gameplay confirmation. The game is uninstalled.
+Retained scene, list and collision checks passed. The
+[1.0.4 payload refresh](Docs/release.md#release-104-refresh--december-17-2026)
+is published. The game is uninstalled and gameplay confirmation remains pending.
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record the hand-merges, including the partial #43 and #45 adoptions. PR #44

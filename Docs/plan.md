@@ -31,6 +31,12 @@ checked the collision and interaction endpoints. The game is uninstalled.
 Evidence and reproduction commands are in `Analysis/FFX/BesaidFilter-20261217`
 outside the source tree.
 
+The verified payload was published as the requested same-version replacement.
+The release record identifies the replacement commit, exact ZIP and original
+tag. The scoped list change is complete. The previous gameplay report for the
+W42 interaction remains a separate confirmation item.
+[1.0.4 refresh](release.md#release-104-refresh--december-17-2026).
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47
