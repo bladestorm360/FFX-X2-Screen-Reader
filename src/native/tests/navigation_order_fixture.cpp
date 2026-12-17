@@ -47,6 +47,7 @@ unsigned said(const Replay& r,int id) {unsigned n=0;for(const int s:r.spoken) n+
 int main() {
     {
         static ffx::nav::Scene scene;
+        scene.workers[0].part=scene.workers[1].part=0;
         scene.count=2;scene.workers[0].local=37;scene.workers[1].local=39;
         ffx::Entity door;door.worker=0;door.category=L"Exit";door.zone.shape=2;
         door.zone.valid=door.zone.crossing=true;door.zone.end.x=10;
