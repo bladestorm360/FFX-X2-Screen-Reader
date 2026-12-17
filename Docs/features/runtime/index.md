@@ -12,6 +12,14 @@ gameplay support. `profile*.cpp`, `profile_extensions_data.hpp` and
 masked original bodies; a similar function name or blanket address delta is
 insufficient. Preserve complete body/caller/operand qualification when extending.
 
+With `FFX2_SUPPORT=1`, an exact FFX-2.exe name and SHA-256 select a separate
+startup path before FFX extension resolution. The input update, keyboard
+updater, window messages and both load boundaries form one required batch.
+Map callbacks invalidate speech generations even while disabled. The input
+owner reads mode after a map load, when the startup byte distinguishes Last
+Mission even if the story value is zero. F8 uses the shared speech settings
+and text plans without reading FFX bindings, locale or field state.
+
 The native owner captures ready scalars/encoded data. `hooks.cpp`, `hook_calls.cpp`
 and `native_action.hpp` preserve original argument stacks, registers, return and
 callee cleanup; handlers do not reconstruct arbitrary guessed native prototypes.

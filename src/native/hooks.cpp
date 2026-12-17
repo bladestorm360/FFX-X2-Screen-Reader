@@ -4,6 +4,9 @@
 #include "resource_reset.hpp"
 #include "hook_calls.hpp"
 #include "mod_state.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include <MinHook.h>
 #include <memory>
 #include <map>
@@ -57,6 +60,11 @@ std::atomic<bool> dispatchEnabled{false};
 constexpr unsigned InputBoundary=0x225930;
 bool resourceCall(unsigned rva) { return rva==0x46fed0 || rva==0x5093b0 || rva==map_transition::Initialize; }
 bool requiredHook(unsigned rva) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2)
+        return resourceCall(rva) || rva==InputBoundary || rva==0x22d770 ||
+            (rva>=0xffff0000 && rva<=0xffff0003);
+#endif
     // The update owner, native menu gates and ATEL allocation lifecycle are
     // shared dependencies. Partial support must keep their observations intact.
     return resourceCall(rva) || rva==InputBoundary || rva==0x4aa0b0 || rva==0x4aad20 || rva==0x4aaad0 ||

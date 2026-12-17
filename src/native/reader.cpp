@@ -3,6 +3,9 @@
 #include "build_version.hpp"
 #include "utilities.hpp"
 #include "profile.hpp"
+#if FFX2_SUPPORT
+#include "x2_boot.hpp"
+#endif
 #include "puzzle_solver.hpp"
 #include "settings.hpp"
 #include "nav_audio.hpp"
@@ -105,6 +108,12 @@ void toggleOnOwner(unsigned requests) {
 unsigned initializeReader(bool& initializedHooks) {
     if (!FfxNative_SpeechReady()) { recordLog("native readers unavailable: speech initialization failed"); return 0; }
     wchar_t exe[MAX_PATH]{}; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+#if FFX2_SUPPORT
+    if(ffx2Executable(exe)) {
+        if(configureNativeProfile() && nativeProfile==NativeProfile::Ffx2) startFfx2(initializedHooks);
+        return 0; // No FFX reader feature bits, extension scans or caption hooks.
+    }
+#endif
     const auto leaf = wcsrchr(exe, L'\\');
     const bool movieOnly=_wcsicmp(leaf ? leaf+1:exe,L"FFX&X-2_Will.exe")==0;
     if (!movieOnly && _wcsicmp(leaf ? leaf + 1 : exe, L"FFX.exe") != 0) {
