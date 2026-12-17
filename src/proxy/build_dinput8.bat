@@ -4,6 +4,8 @@ set "PROXY_DIR=%~dp0"
 set "REPO_ROOT=%~dp0..\.."
 set "DEV_DEFINE=/DFFX_DEV_UTILITIES"
 set "BUILD_FLAVOR="
+set "FFX2_FLAG="
+set "FFX2_DEFINE="
 set "DO_DEPLOY="
 :arguments
 if "%~1"=="" goto configured
@@ -11,11 +13,14 @@ if /I "%~1"=="--deploy" set "DO_DEPLOY=1"
 if /I "%~1"=="--no-deploy" set "DO_DEPLOY="
 if /I "%~1"=="--release" set "BUILD_FLAVOR=--release"
 if /I "%~1"=="--test-build" set "BUILD_FLAVOR=--test-build"
+rem Both flags select only the basic reader until experimental groups land.
+if /I "%~1"=="--ffx2" set "FFX2_FLAG=--ffx2"
+if /I "%~1"=="--ffx2-experimental" set "FFX2_FLAG=--ffx2-experimental"
 shift /1
 goto arguments
 :configured
 if defined CODEX_BUILD_JOB_NAME goto budgeted
-python "%REPO_ROOT%\tools\run-build.py" -- cmd.exe /d /c call "%~f0" %BUILD_FLAVOR%
+python "%REPO_ROOT%\tools\run-build.py" -- cmd.exe /d /c call "%~f0" %BUILD_FLAVOR% %FFX2_FLAG%
 if errorlevel 1 exit /b %ERRORLEVEL%
 if not defined DO_DEPLOY exit /b 0
 call "%PROXY_DIR%deploy.bat"
@@ -29,6 +34,7 @@ if defined DO_DEPLOY (
 "%CODEX_BUILD_PYTHON%" "%REPO_ROOT%\tools\run-build.py" --verify
 if errorlevel 1 exit /b 1
 if defined BUILD_FLAVOR set "DEV_DEFINE="
+if defined FFX2_FLAG set "FFX2_DEFINE=/DFFX2_SUPPORT=1"
 call "%REPO_ROOT%\tools\env.bat"
 if errorlevel 1 exit /b 1
 
@@ -52,7 +58,7 @@ if not "%BUILD_RC%"=="0" exit /b %BUILD_RC%
 rc /nologo /fo "%REPO_ROOT%\install\native\version.res" "%PROXY_DIR%version.rc"
 if errorlevel 1 exit /b 1
 pushd "%REPO_ROOT%\install\native"
-cl /nologo /W4 /O2 /std:c++17 /EHa /MT /LD %DEV_DEFINE% /I"%HOOK_ROOT%\include" /I"%SDL3_SOURCE%\include" /Fe:dinput8.dll "%PROXY_DIR%dinput8_proxy.cpp" "%PROXY_DIR%..\native\*.cpp" audio_assets.res version.res /link /MAP:dinput8.map /DEF:"%PROXY_DIR%dinput8.def" "%HOOK_ROOT%\bin\MinHook.x86.lib" user32.lib gdi32.lib dxguid.lib advapi32.lib
+cl /nologo /W4 /O2 /std:c++17 /EHa /MT /LD %DEV_DEFINE% %FFX2_DEFINE% /I"%HOOK_ROOT%\include" /I"%SDL3_SOURCE%\include" /Fe:dinput8.dll "%PROXY_DIR%dinput8_proxy.cpp" "%PROXY_DIR%..\native\*.cpp" audio_assets.res version.res /link /MAP:dinput8.map /DEF:"%PROXY_DIR%dinput8.def" "%HOOK_ROOT%\bin\MinHook.x86.lib" user32.lib gdi32.lib dxguid.lib advapi32.lib
 set "BUILD_RC=%ERRORLEVEL%"
 popd
 if not "%BUILD_RC%"=="0" exit /b %BUILD_RC%
