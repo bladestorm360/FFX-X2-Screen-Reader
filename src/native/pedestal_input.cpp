@@ -3,6 +3,8 @@
 // The configured push action supplies consent; original scripts own movement.
 #include "pedestal.hpp"
 #include "pedestal_rvas.hpp"
+#include "camera_direction.hpp"
+#include "text_plan.hpp"
 #include "auto_walk.hpp"
 #include "nav_audio.hpp"
 #include "movement_keys.hpp"
@@ -28,7 +30,9 @@ struct Session {
     bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
     uintptr_t signal=0,pawn=0;
     uint64_t previous=0,progress=0;
-    Point last,lastPlayer;
+    Point last,lastPlayer,pushFrom;
+    bool ended=false;
+    unsigned shortPushes=0;
 
 } active;
 std::atomic<bool> armed{false},manual{false};
@@ -62,6 +66,19 @@ void stop(const char* reason,bool announce=false) {
     armed=false;manual=false;active={};injected=published=0;publishPedestalConsent(0);
     // Only the fixed target/plan and qualified eight-character script carrier
     // remain. Resetting this Native-owned session needs no container retirement.
+}
+void stalledApproach(const PedestalPlan& live,Point position) {
+    Point forward,right;
+    const bool camera=cameraBasis(forward,right);
+    const auto goal=live.moves.empty()?position:live.moves.front().goal;
+    const Point side{position.x-goal.x,0,position.z-goal.z};
+    stop("approach made no net progress");
+    TextPlan cue;prepareTextPlan(cue,"pedestal-push",false);
+    cue.headline=planLiteral(cue,L"Pedestal assistance stopped. No progress toward the push position. Walk into the pedestal from the ");
+    const auto direction=camera && distanceXZ(position,goal)>.1?cameraDirectionLabel(side,forward,true):L"announced";
+    cue.headline=planConcat(cue,cue.headline,planLiteral(cue,direction));
+    cue.headline=planConcat(cue,cue.headline,planLiteral(cue,L" side to push it manually."));
+    commitTextPlan(cue);
 }
 bool context() {
     if(!setting(Setting::AutoWalk) || !gameFocused() || scene || inBattle() || modMenuActive() || utilityConsoleActive()) return false;
@@ -130,6 +147,7 @@ void disabled(Event& e) {
         // The same interpreter reads its direction immediately after disabling
         // control. Replace approach input before that read, not next frame.
         if(active.target.pushControl<=2) {
+            active.pushFrom=active.last;active.ended=false;
             suppress(pedestalInputMask(0xf000)|active.consent);
             inject(active.directions[active.segment]);
         }
@@ -156,7 +174,8 @@ void finishing(Event& e) {
     using Worker=uintptr_t(__cdecl*)(int);
     const auto worker=reinterpret_cast<Worker>(address(0x46a7c0))(static_cast<int>(e.args[0]));
     e.before[0]=read<uintptr_t>(worker+4); e.before[1]=read<uint16_t>(worker+0x2e,0xffff);
-    e.before[2]=read<uint16_t>(read<uintptr_t>(worker+0x90)+8,0xffff);
+    e.before[3]=read<uintptr_t>(worker+0x90);
+    e.before[2]=read<uint16_t>(static_cast<uintptr_t>(e.before[3])+8,0xffff);
 }
 void finished(Event& e) {
     if(!armed || !active.started || active.epoch!=generation() || static_cast<uintptr_t>(e.before[0])!=active.script.chunk) return;
@@ -164,6 +183,8 @@ void finished(Event& e) {
     if(active.target.pushControl==7 && active.plan.phase==1 && local==38 && entry==15 && !active.committed) {
         active.started=active.owned=false; active.signal=0; return;
     }
+    if(active.target.pushControl<=2 && active.signal && local==active.plan.producer && entry==active.plan.entry &&
+        static_cast<uintptr_t>(e.before[3])==active.signal) active.ended=true;
     const bool motion=active.target.pushControl==4 && local==1 && (entry==10 || entry==12);
     const bool once=(active.target.pushControl==5 || active.target.pushControl==6 || active.target.pushControl==7) &&
         local==active.plan.producer && entry==active.plan.entry;
@@ -305,7 +326,11 @@ void updatePedestalInput() {
         if(distanceXZ(snapshot.position,active.last)>.1) { active.last=snapshot.position; active.progress=now; }
         const auto player=playerPosition();
         if(distanceXZ(player,active.lastPlayer)>.1) { active.lastPlayer=player; active.progress=now; }
-        if(now-active.progress>15000) { stop("no progress",true); return; }
+        if(now-active.progress>15000) {
+            if(active.target.pushControl<=2 && !active.started && !active.owned) stalledApproach(live,snapshot.position);
+            else stop("no progress",true);
+            return;
+        }
         if(live.complete && active.target.pushControl<=3) {
             output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return;
         }
@@ -321,6 +346,7 @@ void updatePedestalInput() {
             if(active.segment+1==active.plan.moves.size()) {
                 output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return;
             }
+            active.shortPushes=0;active.ended=false;
             ++active.segment; active.started=active.stopping=active.contact=active.approaching=false; injected=0;
             freshTarget(snapshot.position);
             active.target.zone.valid=false;
@@ -336,6 +362,18 @@ void updatePedestalInput() {
             return;
         }
         if(!fieldControl()) { stop("player control unavailable"); return; }
+        // Count one qualified producer completion once control has returned.
+        // A release, a stray touch or a duplicate field poll cannot spend a try.
+        if(active.ended) {
+            active.ended=false;active.signal=0;
+            const auto travel=distanceXZ(snapshot.position,active.pushFrom);
+            if(travel>=1.5) active.shortPushes=0;
+            else if(++active.shortPushes>=3) {
+                output(travel<.3?L"Pedestal push did not start. Walk into the pedestal from the push side by hand.":
+                    L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand.",false,"pedestal-push");
+                stop("push stopped short");return;
+            }
+        }
         if(active.started && move.mode==PushMode::Scripted) return;
         freshTarget(snapshot.position);
         if(active.waitingShape) return; // Only synthetic assistance waits for copied facts; original processing continues.

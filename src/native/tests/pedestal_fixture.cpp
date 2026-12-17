@@ -1,6 +1,7 @@
 #include <atomic>
 // Isolated native input/script callbacks. Never launches or attaches to the game.
 #include "../pedestal.hpp"
+#include "../text_plan.hpp"
 #include "../nav_audio.hpp"
 #include "../settings.hpp"
 #include "../input_device.hpp"
@@ -45,6 +46,11 @@ std::array<unsigned,16> remap{};
 struct Listener { Handler before,after; };
 std::map<unsigned,std::vector<Listener>> hooks;
 std::vector<std::wstring> spoken;
+std::vector<std::wstring> cueParts;
+void prepareTextPlan(TextPlan&,const char*,bool) {cueParts.clear();cueParts.emplace_back();}
+TextRef planLiteral(TextPlan&,const wchar_t* text) {cueParts.emplace_back(text);return static_cast<TextRef>(cueParts.size()-1);}
+TextRef planConcat(TextPlan&,TextRef a,TextRef b) {cueParts.push_back(cueParts.at(a)+cueParts.at(b));return static_cast<TextRef>(cueParts.size()-1);}
+bool commitTextPlan(const TextPlan& plan) {spoken.push_back(cueParts.at(plan.headline));return true;}
 std::vector<Point> route;
 int __cdecl mode() { return dialogue; }
 uint16_t __cdecl nativeRemap(unsigned,unsigned,uint16_t raw) {
@@ -278,6 +284,24 @@ int main() {
         check(pedestalRecessTarget(push,worker(push.pushLocal),recess) && !recess.pushControl && recess.zone.talk &&
             !recess.inactive && recess.name==L"Pedestal sphere recess","integral sphere sockets retain separate ordinary Confirm destinations");
         armPedestal(recess); check(frame(0x20)==0x20,"sphere recess preserves ordinary Confirm without claiming push assistance");
+    }
+    for(double stride:{0.0,.6}) {
+        auto test=setup(1,7,{-14,40,-65});values[0x5c0000cc]=1;ready(test);frame();
+        const auto actor=read<uintptr_t>(worker(7)+0x9c);
+        for(unsigned i=1;i<=3;++i) {
+            disable(7,4,0x12ab);position(actor,{-14,40,-65-stride*i});
+            complete(7,4);restore();frame();frame();
+            check(capturePedestalNavigationState().armed==(i<3),"only completed short pushes count toward manual recovery");
+        }
+        check(!spoken.empty() && spoken.back().find(stride?L"Pedestal push keeps stopping":L"Pedestal push did not start")==0,
+            "distinguish no movement from repeated short pushes");
+    }
+    {
+        auto test=setup(1,7,{-14,40,-65});values[0x5c0000cc]=1;ready(test);frame();
+        for(unsigned i=0;i<31;++i) {pedestalTestClock+=500;frame();}
+        check(!capturePedestalNavigationState().armed && !spoken.empty() &&
+            spoken.back().find(L"from the north side to push it manually.")!=std::wstring::npos,
+            "existing approach progress cap names the manual push side");
     }
     auto target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
     check(pedestalConsentKey(0x39) && pedestalConsentKey(0x2c) && !pedestalConsentKey(0x1c) && pedestalConsentButtons()==pad::bit(pad::East),"configured Space/alternate push and physical B publish consent separately from Confirm");
