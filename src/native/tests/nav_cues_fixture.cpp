@@ -253,6 +253,52 @@ void djoseStandBeforeTurn() {
         "a guide walk to a push stand names the pedestal side instead of an empty push text");
     clearNavRoute();fixturePedestal=L"Fixture push action";
 }
+// Field camera cuts without a route: a short cue, plus the last spoken target's
+// new camera-relative direction. The bearing needs the target in the room's
+// current native entity list; there is no elapsed-time window.
+void cutWithoutRoute() {
+    nativeOwner=true;cameraForward={0,0,1};captureNavCamera();cameraForward={1,0,0};captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+}
+void cameraCueFixtures() {
+    resetNavAudio();++epoch;player={0,0,0};
+    Entity chest;chest.name=L"Chest";chest.worker=9;chest.id=4;chest.position={0,0,20};fixtureTarget=chest;pump();said.clear();
+    cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"cut without a route or spoken target says only Camera changed");
+    nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    check(said.size()==1,"unchanged camera outside a route stays quiet");
+    for(unsigned i=1;i<=12;++i) {
+        const auto angle=i*10*3.14159265358979323846/180;cameraForward={std::cos(angle),0,std::sin(angle)};
+        nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    }
+    check(said.size()==1,"slow pan outside a route never counts as a cut");
+    noteNavCameraTarget(chest);said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now west."},"cut names the last spoken target from the new camera");
+    chest.position={20,0,0};fixtureTarget=chest;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"cut uses the target's current observed position");
+    player=chest.position;said.clear();cutWithoutRoute();player={0,0,0};
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a target at the player position adds no direction");
+    Entity other;other.name=L"Other";other.worker=2;other.id=1;other.position={5,0,5};fixtureTarget=other;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a spoken target missing from the native entity list adds no direction");
+    fixtureTarget=chest;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"the target returning to the native list names its bearing again");
+    said.clear();
+    for(unsigned gate=0;gate<5;++gate) {
+        if(gate==0) battle=true;if(gate==1) menu=true;if(gate==2) dialogue=1;if(gate==3) focused=false;
+        if(gate==4) {auto& push=sceneFacts.pedestal;push.armed=push.held=true;push.epoch=epoch;push.control=3;push.worker=9;pump();}
+        cutWithoutRoute();
+        battle=menu=false;dialogue=0;focused=true;sceneFacts.pedestal=PedestalNavigationState{};pump();
+        nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    }
+    check(said.empty(),"battle, menus, dialogue, focus loss and a held pedestal push keep the field camera cue quiet");
+    Entity goal;goal.name=L"Camera goal";goal.worker=3;goal.id=21;goal.position={45,0,5};
+    fixtureRouteNavAudio({player,goal.position},goal);said.clear();cutWithoutRoute();
+    check(said.size()==1 && said.back().find(L"Camera changed")==std::wstring::npos,"an active route keeps its own hint instead of the short cue");
+    resetNavAudio();pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a cleared route falls back to the cue without a stale target");
+    noteNavCameraTarget(chest);fixtureTarget=chest;pump();++epoch;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a room change forgets the spoken target");
+    resetNavAudio();
+}
 void dynamicGateFixtures() {
     // Connected two-row floor: the middle lower cell is a native mutable gate.
     // Closing it leaves a real detour through the upper row, with a fixed goal.
@@ -515,5 +561,6 @@ int main(int argc,char**) {
     chargingWallCoastFixture();
     djoseRecessCoastFixtures();
     djoseCarryFixtures();
+    cameraCueFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

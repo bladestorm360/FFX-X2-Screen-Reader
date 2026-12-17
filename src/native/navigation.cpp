@@ -195,6 +195,7 @@ void announce(const Pending& event,bool interrupt=true,bool index=true) {
     // Totals wait until the room's destination set and reachability verdicts have settled.
     if(index && s.list.totals(setting(Setting::HideUnreachable)!=0,ownedReachabilityChecking()))
         text+=menuIndex(s.selected,static_cast<unsigned>(rows.size()));
+    noteNavCameraTarget(target);
     emit(event,std::move(text),"navigation-selection",interrupt);
 }
 void intent(const Pending& event,const Entity& target,nav::Intent kind) {

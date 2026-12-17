@@ -48,6 +48,9 @@ void resetNavAudio();
 void clearNavRoute();
 void loseNavRoute(const wchar_t* reason);
 void captureNavCamera();
+// Preparation owner only: the target whose direction was just spoken, so a
+// later field camera cut can say where it now is.
+void noteNavCameraTarget(const Entity&);
 void refreshNavCollision();
 bool navRouteKnown();
 void refreshSelectedBeacon();
