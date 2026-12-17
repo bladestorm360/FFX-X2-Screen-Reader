@@ -2,6 +2,9 @@
 #include "menu_list_text.hpp"
 
 namespace ffx {
+inline constexpr wchar_t controllerMenuHelp[] =
+    L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. "
+    L"South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.";
 struct ContextHelpText {
     const wchar_t *label, *settings, *planner, *reels, *naming, *battle, *grid,
         *menu, *cloister, *via, *gagazet, *field, *sensor, *shop, *review, *footer, *repeat;

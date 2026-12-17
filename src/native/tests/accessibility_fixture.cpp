@@ -194,15 +194,29 @@ void contextHelpChecks() {
     if(repeatShortcutAvailable()) check(said.back().find(L"L repeats the last game")!=std::wstring::npos,"field help advertises available repeat");
     // A controller as the last used device switches mod key names to the saved bindings.
     inputDeviceMark.store(1);
+    const auto field=help();
+    check(field.find(L"D-pad left previous destination")!=std::wstring::npos &&
+        field.find(L"D-pad down next category")!=std::wstring::npos && field.find(L"Right stick click unreachable filter")!=std::wstring::npos &&
+        field.find(L"View, then West face gil")!=std::wstring::npos && field.find(L"View, then North face map name")!=std::wstring::npos &&
+        field.find(L"View, then Menu or Start mod menu")!=std::wstring::npos && field.find(L"Brackets")==std::wstring::npos,
+        "controller field help names the saved field and View layer commands");
+    trialPresent=true;const auto trialHelp=help();trialPresent=false;
+    check(trialHelp.find(L"View, then South face previous step")!=std::wstring::npos &&
+        trialHelp.find(L"View, then East face next step")!=std::wstring::npos && trialHelp.find(L"Right trigger route")!=std::wstring::npos,
+        "controller trial help speaks step bindings and the route command");
     check(modKeyName(ModKey::Route)==L"Right trigger" && modKeyName(ModKey::PuzzleStep)==L"View, then South face" &&
-        modKeyName(ModKey::PuzzlePath)==L"View, then East face","controller mod key names");
+        modKeyName(ModKey::PuzzlePath)==L"View, then East face" && modKeyName(ModKey::ModMenu)==L"View, then Menu or Start","controller mod key names");
     check(deviceKeyText(L"Then press F10. Shift F10 and F100 stay. Backslash walks; F9 goes back.")==
         L"Then press View, then East face. Shift F10 and F100 stay. Right trigger walks; View, then South face goes back.","controller key text swaps whole-word keys only");
     check(help().find(L"Backslash")==std::wstring::npos && help().find(L"Right trigger")!=std::wstring::npos,"controller field help names the route binding");
     {
         std::array<int,pad::CountCommands> unbound{};std::copy(std::begin(pad::defaults),std::end(pad::defaults),unbound.begin());unbound[pad::Route]=-1;publishSpokenControllerBindings(unbound);
         check(modKeyName(ModKey::Route)==L"backslash on the keyboard","unassigned controller command falls back to the keyboard key");
+        unbound[pad::PreviousTarget]=pad::RB;unbound[pad::Beacon]=-1;
         unbound[pad::Route]=pad::RB;publishSpokenControllerBindings(unbound);
+        const auto rebound=help();
+        check(rebound.find(L"Right shoulder previous destination")!=std::wstring::npos && rebound.find(L"beacon")==std::wstring::npos,
+            "field help uses a changed destination binding and omits an unassigned beacon");
         check(deviceKeyText(L"Backslash gives directions.",true,1)==L"Right shoulder gives directions." &&
             deviceKeyText(L"Backslash and Shift+Backslash guide from the cursor.",true,1,true)==
                 L"Right trigger and Left trigger guide from the cursor.","Field rebind does not change Sphere Grid's fixed triggers");
@@ -307,6 +321,10 @@ int main() {
     pressForTest(VK_F8,false);
     check(modMenuActive() && captured,"spoken menu captures game narration");
     check(said.back()==L"Accessibility mod menu. Speech: On, 1 of 7","main menu preserves the original row order and adds Help before Close");
+    inputDeviceMark.store(1);selectRow(L"Help");menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"D-pad up and down select")!=std::wstring::npos && said.back().find(L"East face returns")!=std::wstring::npos,
+        "controller menu help names D-pad and face controls");
+    inputDeviceMark.store(0);
     fixtureMenuLanguage=2;selectRow(L"Aide");
     menuKeyForTest(VK_RETURN);
     check(said.back().find(L"Menu du mod.")==0 && said.back().find(L"Exploration.")!=std::wstring::npos && modMenuActive(),
