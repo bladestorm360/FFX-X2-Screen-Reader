@@ -470,7 +470,7 @@ bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned 
     if(!part.guideReady || part.span.chunk!=s.primary || partBinding(part,0x0c000009)!=14) return false;
     const auto region=sceneInteractionZone(w,8,0);
     if(!region.valid) return false;
-    Entity target;target.name=L"Rail pedestal call point";target.category=L"Object";
+    Entity target;target.name=BevelleCallPointName;target.category=L"Object";
     target.worker=index;target.id=BevelleCallPointId;target.position=region.center;target.distance=distanceXZ(s.player,region.center);
     // Enabled W53 reports channel 5 (0x20) with entry 5.
     target.zone=region;target.zone.worker=index;target.inactive=!(channels&0x28);

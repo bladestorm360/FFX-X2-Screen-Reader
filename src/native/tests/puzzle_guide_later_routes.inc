@@ -176,7 +176,9 @@ void guideTargetNameFixture() {
             const auto name=text.substr(8,text.find(L'.')-8);
             const auto target=navigationTarget(catalog,step.worker);
             check(target && target->label,"guide target worker has a navigation row");
-            const std::wstring row=target->category==4?L"Treasure Chest":target->label;
+            std::wstring row=target->category==4?L"Treasure Chest":target->label;
+            // Step 13 approaches the synthetic W53 call point before boarding.
+            if(!std::strcmp(route.script,"bvyt1100") && &step==&route.steps[12]) row=BevelleCallPointName;
             if(target->category==4) check(row==target->label,"trial catalog uses a type-only chest label");
             if(row!=name || name!=step.label)
                 std::printf("%s worker %u: guide target \"%ls\", label \"%ls\", list row \"%ls\"\n",route.script,step.worker,name.c_str(),step.label,row.c_str());
