@@ -92,6 +92,11 @@ int main() {
     put<uint16_t>(0x2100002,1);put<uintptr_t>(0xf26ae8,address(0x2400000));put<uint8_t>(0x2400000,2);
     put<uintptr_t>(0x1f11430,address(0x2402000));put<float>(0x2402040,1);put<float>(0x2402048,0);
     surface();installWallCues();setWallCueWakeForTest(workWake);
+    for(const auto room:std::array<uint16_t,3>{23,0x15c,0x15d}) {
+        put<uint16_t>(0xd2ca90,room);capture();
+        check(!copies && !wallCuesReadyForTest(),"title and attract rooms never capture background geometry for wall tones");
+    }
+    put<uint16_t>(0xd2ca90,24);
     std::array<uint8_t,32> rejectedBuffer{};
     check(!copyReadyRegion(address(0x2200000),rejectedBuffer.data(),64,32) &&
         !copyReadyRegion(address(0x2200000),rejectedBuffer.data(),1,0x800001) &&
