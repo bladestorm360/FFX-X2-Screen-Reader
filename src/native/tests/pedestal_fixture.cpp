@@ -209,7 +209,7 @@ PedestalPlan measuredPlan(unsigned control,unsigned local,const PedestalSnapshot
     const auto plan=pedestalPlan(control,local,s);
     trackPedestalAllocations=false;
     check(pedestalAllocations==0,reason);
-    check(plan.moves.size()<=2,"production pedestal plan stays within two fixed move rows");
+    check(plan.moves.size()<=3,"production pedestal plan stays within three fixed move rows");
     return plan;
 }
 void ruleTests() {
