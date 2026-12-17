@@ -1,5 +1,8 @@
 // Consume the game's actual DirectInput reads; no input polling is added.
 #include "events.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <atomic>
@@ -79,6 +82,9 @@ void deviceState(Event& e) {
     held = keys;
     seedState=false;
     if(!enabled) return;
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
     autoWalkKeyboard(keys.data());
     for(unsigned scan=0;scan<keys.size();++scan) if(keys[scan]!=held[scan]) write<uint8_t>(e.args[2]+scan,keys[scan]);
 }
@@ -218,7 +224,11 @@ void observeDirectInput(uintptr_t) {
 }
 void installDirectInputKeyboard() {
     japaneseScanCodes=GetKeyboardType(0)==7;
-    hook(0x22d770,keyboardUpdating,nullptr);hook(0x22db80,padUpdating,nullptr);
+    hook(0x22d770,keyboardUpdating,nullptr);
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
+    hook(0x22db80,padUpdating,nullptr);
 }
 // Seed both native input streams without orphaning a release for a captured press.
 void resetDirectInput() {seedState=seedData=true;}

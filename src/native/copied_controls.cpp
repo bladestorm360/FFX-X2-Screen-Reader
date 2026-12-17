@@ -1,6 +1,9 @@
 #include "copied_controls.hpp"
 #include "input_device.hpp"
 #include "events.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "process_storage.hpp"
 #include <atomic>
 namespace ffx {
@@ -59,6 +62,10 @@ OwnedTextContext copiedControlContext(const CopiedControls& p) {
     return c;
 }
 void prepareCopiedControlSnapshot(CopiedControls& p) {
+#if FFX2_SUPPORT
+    // Speech settings use no FFX button mappings or translation state.
+    if(nativeProfile==NativeProfile::Ffx2) {p={};p.bindings.fill(128);return;}
+#endif
     p.controller=nativeInputUsesController();p.swap=read<unsigned>(address(0x859554))==1;
     p.polish=textEncodingSnapshot()==1;p.bindings.fill(128);
     const auto config=read<uintptr_t>(address(0x1efb504));
