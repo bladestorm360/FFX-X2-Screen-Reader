@@ -118,6 +118,14 @@ PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot
     }
     return plan;
 }
+// The ramp changes the camera between reading the guide and reaching W1.
+// For the first two ice mounds use the launch controls verified at the stand.
+// World goals still own routing. Live camera changes still own push updates.
+static unsigned moundLaunch(const PedestalPlan& plan) {
+    if(plan.producer!=29 || plan.entry!=1 || plan.phase>1 || plan.moves.size()!=1 ||
+        plan.moves.front().mode!=PushMode::Scripted) return 0;
+    return plan.moves.front().held;
+}
 std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const std::wstring& action) {
     if(!plan.blocked.empty()) return std::wstring(plan.blocked);
     if(plan.complete) return L"This push is complete.";
@@ -125,7 +133,9 @@ std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const 
     std::vector<std::wstring> parts;
     for(const auto& m:plan.moves) {
         const Point delta{m.goal.x-position.x,0,m.goal.z-position.z};
-        const auto bearing=distanceXZ(position,m.goal)>.1?direction(delta):L"toward the wall";
+        const auto launch=moundLaunch(plan);
+        const std::wstring bearing=launch==0x2000?L"east":launch==0x1000?L"north":
+            distanceXZ(position,m.goal)>.1?direction(delta):L"toward the wall";
         if(m.mode==PushMode::Single || m.mode==PushMode::Scripted || m.mode==PushMode::Crossing)
             parts.push_back(bearing+L" once");
         else if(distanceXZ(position,m.goal)>.1)
@@ -152,6 +162,9 @@ std::wstring describePedestalSide(Point pedestal,Point player) {
     return L"You are on the "+side+L" side of the pedestal.";
 }
 std::wstring describePedestalApproach(const PedestalPlan& plan,Point pedestal,Point player) {
+    const auto launch=moundLaunch(plan);
+    if(launch==0x2000) return L"Push from the west side.";
+    if(launch==0x1000) return L"Push from the south side.";
     auto text=describePedestalSide(pedestal,player);
     if(plan.complete || !plan.blocked.empty() || plan.moves.empty() || plan.moves.front().mode==PushMode::Single) return text;
     const auto goal=plan.moves.front().goal;

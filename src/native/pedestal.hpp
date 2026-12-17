@@ -67,6 +67,10 @@ InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius)
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot&);
 std::wstring describePedestalPlan(const PedestalPlan&,Point,const std::wstring& action=L"push control");
 std::wstring pedestalConsentName(const PedestalPlan&);
+inline std::wstring heldPushControl(const std::wstring& binding,bool controller) {
+    if(binding.empty()) return L"the configured push control";
+    return controller?binding:binding+L" on the keyboard";
+}
 std::wstring describePedestalSide(Point pedestal,Point player);
 // Guide text for a push step whose plan does not match the step: empty when
 // the normal plan text applies. stepDone is the step's own script signal.

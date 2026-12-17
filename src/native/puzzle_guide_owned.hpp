@@ -16,6 +16,8 @@ std::wstring puzzleGuideOwned(OwnedGuideAction,const nav::Scene&,const Mesh&,con
 // Guide text for a pushable pedestal target when the selected guide step uses
 // that pedestal without pushing it (a sphere socket). Empty otherwise.
 std::wstring ownedGuidePedestalStep(const nav::Scene&,const Entity& target);
+// Worker only. Guide, route and arrival share the same saved push controls.
+std::wstring ownedPedestalInstruction(const nav::Scene&,const Entity&,const PedestalPlan&);
 // The pedestal face (unit X vector) a selected Djose sphere step needs.
 // True when the selected guide step puts a sphere in or takes one out of this
 // pedestal. face is the socket side to approach, or zero for any side.

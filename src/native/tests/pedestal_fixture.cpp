@@ -249,8 +249,9 @@ void ruleTests() {
     const int phases[]={0,1,3,5}; const unsigned input[]={0x2000,0x1000,0x2000,0x8000};
     for(unsigned i=0;i<4;++i) { s.values[0x0c0000a3]=phases[i]; p=measuredPlan(4,1,s,"Macalania production plan allocates no heap"); check(p.moves.size()==1 && p.moves[0].held==input[i] && p.moves[0].mode==PushMode::Scripted,"Macalania preserves native stage/camera input"); }
     s.values[0x0c0000a3]=0; p=pedestalPlan(4,1,s);
-    check(describePedestalApproach(p,s.position,{s.position.x+4,s.position.y,s.position.z}).find(L"Push from the south side.")!=std::wstring::npos,
-        "Macalania approach uses world motion rather than its differently mapped raw input direction");
+    check(describePedestalApproach(p,s.position,{-.699,.105,-149.253}).find(L"Push from the west side.")!=std::wstring::npos &&
+        describePedestalPlan(p,s.position,L"X").find(L"Push east once.")==0,
+        "Macalania first mound uses the launch view even from the lower floor");
     s.values[0x0c0000a3]=2; check(!pedestalPlan(4,1,s).blocked.empty(),"wrong Macalania branch cannot become first-mound success");
     for(unsigned local=56;local<=60;++local) { s=snapshot({},{{0x0c0000de+local-56,0}}); p=pedestalPlan(5,local,s); check(p.moves.size()==1 && p.moves[0].mode==PushMode::Single,"each upper Djose pedestal uses one original Confirm"); }
     for(unsigned local=44;local<=47;++local) { s=snapshot({},{{0x0c000021,0}}); check(pedestalPlan(6,local,s).moves[0].mode==PushMode::Single,"each Zanarkand pedestal activates its pattern once"); }

@@ -4,6 +4,8 @@ uintptr_t __cdecl verifiedKeyName(unsigned id) {
     constexpr const char* names[]={"Up","Down","Left","Right","Enter","Escape","E","Tab",
         "Q","R","Z","C","Space","Backspace"};
     if(id<28 || id>=128) return 0;
+    if(id==51) return reinterpret_cast<uintptr_t>("X");
+    if(id==78) return reinterpret_cast<uintptr_t>("Backspace");
     glyphBinding=id<42?names[id-28]:"Key "+std::to_string(id);
     return reinterpret_cast<uintptr_t>(glyphBinding.c_str());
 }
@@ -49,6 +51,47 @@ void buttonGlyphFixtures() {
     check(buttonGlyph(0x21)==L"Key 42" && buttonGlyph(0x22)==L"Key 43" && buttonGlyph(0x20)==L"Key 44","extra keyboard glyphs use native38/36/37 actions rather than stick fallback");
     CopiedControls ctb;prepareCopiedControlSnapshot(ctb);prepareCopiedControlNames();
     const auto ctbContext=copiedControlContext(ctb);
+    {
+        static nav::Scene pushScene;
+        Entity target;target.position={34,39,12};target.pushControl=4;
+        PedestalSnapshot facts;facts.position=target.position;facts.values={{0x0c0000a3,0},{0x0c0000c6,4}};
+        const auto plan=pedestalPlan(4,1,facts);
+        auto& pushControls=pushScene.controls;pushControls=ctb;pushControls.swap=true;
+        pushControls.bindings[5]=51;pushControls.bindings[54]=78;
+        const auto owner=testStatusOwner;testStatusOwner=false;
+        nav::CameraScope camera({1,0,0},{0,0,-1},true);
+        const auto prompt=[&] {return ownedPedestalInstruction(pushScene,target,plan);};
+        check(prompt().find(L"Hold X or Backspace on the keyboard")!=std::wstring::npos,
+            "owned Macalania guide names both saved push keys independent of the Confirm swap");
+        const auto launch=[&](Point player,Point forward,unsigned phase) {
+            nav::CameraScope view(forward,{forward.z,0,-forward.x},true);
+            pushScene.player=player;facts.values[0x0c0000a3]=phase;facts.values[0x0c000096]=4;
+            return ownedPedestalInstruction(pushScene,target,pedestalPlan(4,1,facts));
+        };
+        const auto guide=launch({-.699,.105,-149.253},{0,0,1},0);
+        const auto arrival=launch({33.095,39.994,3.488},{-1,0,0},0);
+        check(guide==arrival && guide.find(L"Push from the west side. Push east once.")!=guide.npos,
+            "Macalania guide and arrival use the first mound launch view across the ramp camera change");
+        facts.position=target.position={34,39.994,52};
+        const auto second=launch({34,39.994,43},{-1,0,0},1);
+        check(second.find(L"Push from the south side. Push north once.")!=second.npos && second.find(L"west side")==second.npos,
+            "second mound instruction gives only the required side after the first push");
+        facts.position=target.position={34,39,12};
+        pushControls.bindings[5]=128;pushControls.bindings[54]=89;
+        check(prompt().find(L"Hold Key 89 on the keyboard")!=std::wstring::npos,
+            "owned Macalania arrival names a remapped secondary-only key once");
+        pushControls.bindings[5]=89;
+        check(prompt().find(L"Hold Key 89 on the keyboard")!=std::wstring::npos,
+            "identical push slots speak one key per instruction");
+        pushControls.bindings[5]=pushControls.bindings[54]=128;
+        check(prompt().find(L"Hold the configured push control")!=std::wstring::npos,
+            "unassigned push slots do not invent a physical key");
+        pushControls.controller=true;pushControls.bindings[19]=13;
+        const auto padPrompt=prompt();
+        check(padPrompt.find(L"Hold B button")!=std::wstring::npos && padPrompt.find(L"keyboard")==std::wstring::npos,
+            "controller push names only its assigned physical button");
+        testStatusOwner=owner;
+    }
     check(ctbContext.glyphs[0x21]==L"Key 42" && ctbContext.glyphs[0x22]==L"Key 43","owned Help decoding preserves the displayed CTB keyboard keys");
     check(buttonGlyph(0x33)==L"Tab","connected controller cannot turn keyboard glyph speech into Y");
     constexpr const wchar_t* keyboard[]={L"E",L"Enter",L"Escape",L"Tab",L"Q",L"Z",L"R",L"C",L"Space",L"Backspace"};
