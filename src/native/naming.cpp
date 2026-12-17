@@ -144,6 +144,10 @@ void glyph(Event& e) {
 }
 void resetNaming() { active=pending=false;entered={};cursor=-1;session.fetch_add(1,std::memory_order_release); }
 bool namingReadbackAvailable() {return active && epoch==generation();}
+bool airshipPasswordActive(bool requireEmpty) {
+    return namingReadbackAvailable() && entered.password && entered.count &&
+        (!requireEmpty || !entered.cells[0]);
+}
 bool readEnteredName() {
     if(!namingReadbackAvailable()) return false;
     auto packet=entered;send(packet,epoch);
