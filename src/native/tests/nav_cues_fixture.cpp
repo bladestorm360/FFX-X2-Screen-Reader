@@ -220,6 +220,21 @@ void socketCoastFixtures() {
             "one distinct subsequent stationary pose announces each socket face once");
         clearNavRoute();
     }
+    {
+        Entity npc;npc.worker=1;npc.name=L"Villager";
+        auto& z=npc.zone;z.valid=z.talk=true;z.shape=1;z.range=10;z.height=5;
+        player={20,0,0};fixtureRouteNavAudio({player,{5,0,0}},npc);
+        const auto before=arrivals;NavLeg approach;
+        player={5,0,0};pump();
+        check(navLeg(approach) && !approach.arrived && approach.pendingObservation && arrivals==before,
+            "a moving player cannot claim a talk-zone arrival");
+        player={-12,0,0};pump();
+        check(navLeg(approach) && !approach.arrived && !approach.pendingObservation && inInteractionZone(z,approach.final),
+            "coasting past a talk zone schedules a connected correction");
+        player=approach.final;pump();pump();
+        check(navLeg(approach) && approach.arrived && arrivals==before+1,"a settled correction announces one arrival");
+        clearNavRoute();
+    }
     // A guide walk copies no list-row push text; the face still names its side.
     fixturePedestal.clear();said.clear();
     Entity socket;socket.worker=1;socket.name=L"Pedestal";
