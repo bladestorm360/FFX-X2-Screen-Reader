@@ -109,6 +109,10 @@ void previewNavAudio(bool) { ++previews; }
 bool inBattle() { return fixtureBattle; }
 std::wstring lightningDodgeControls() { return L"Dodge: fixture control."; }
 bool puzzleArmed() { return false; }
+namespace nav {
+bool fixtureWaiting=false;
+bool navigationDataPending() {return fixtureWaiting;}
+}
 std::wstring puzzleAction; bool trialPresent=false,viaPresent=false;
 bool fixtureGagazet=false; std::wstring gagazetAction;
 bool fixtureSin=false,sinArmedFixture=false; std::wstring sinAction;
@@ -597,7 +601,16 @@ int main() {
     menuKeyForTest(VK_ESCAPE);
     pressForTest(VK_F8,false); selectRow(L"Navigation, submenu"); menuKeyForTest(VK_RETURN); ++epoch; menuKeyForTest(VK_DOWN);
     check(!modMenuActive() && !captured,"a generation change closes submenus and releases capture");
-    trialPresent=false; const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
+    trialPresent=false;nav::fixtureWaiting=true;
+    check(contexts[VK_F9]() && contexts[VK_F10]() && contexts[VK_F11]() && !contexts[VK_F11|0x100](),
+        "the first pending field snapshot reserves guide keys ahead of the no-guide chord");
+    pressForTest(VK_F9,false);check(puzzleAction==L"previous","waiting F9 asks the guide");
+    pressForTest(VK_F10,false);check(puzzleAction==L"next","waiting F10 asks the guide");
+    pressForTest(VK_F11,false);check(puzzleAction==L"step","waiting F11 reads the guide instead of repeating");
+    pressForTest(VK_F11,true);check(puzzleAction==L"expected","waiting Shift F11 asks the guide for expected progress");
+    fixtureEsc=true;check(!contexts[VK_F9]() && !contexts[VK_F10](),"pending field does not take guide keys in Escape");fixtureEsc=false;
+    nav::fixtureWaiting=false;
+    const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
     check(repeats==beforeRepeat,"F11 is handed back on the ordinary field after leaving a trial");
     check(keys.count(VK_F11|0x100)!=0,"Shift F11 registers its ordinary-field guide explanation chord");
     const auto beforeNoGuide=said.size();
