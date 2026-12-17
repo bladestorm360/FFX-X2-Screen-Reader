@@ -4,6 +4,7 @@
 #include "../navigation_scene.hpp"
 #include "../settings.hpp"
 #include "../navigation_observations.hpp"
+#include "../navigation_order.hpp"
 #ifdef FFX_NAVIGATION_SERVICE_TEST
 #define deferNativeAction fixtureComponentDefer
 #endif
@@ -41,6 +42,8 @@ std::vector<std::string> navigationProducers;
 uintptr_t __cdecl nameTableGetter(unsigned) {if(!nativeOwner) ++foreignReads;return reinterpret_cast<uintptr_t>(&nameTableSize);}
 uintptr_t __cdecl areaNameGetter(unsigned,unsigned) {if(!nativeOwner) ++foreignReads;++areaGetterCalls;return reinterpret_cast<uintptr_t>(areaBytes.data());}
 uintptr_t __cdecl personGetter(unsigned) {if(!nativeOwner) ++foreignReads;return reinterpret_cast<uintptr_t>(personBytes.data());}
+unsigned __cdecl languageGetter() {if(!nativeOwner) ++foreignReads;return 1;}
+int __cdecl messageModeGetter() {if(!nativeOwner) ++foreignReads;return 0;}
 uint8_t __cdecl priorityGetter(unsigned,unsigned) {if(!nativeOwner) ++foreignReads;return 0;}
 uint16_t __cdecl interactionGetter(unsigned,unsigned channel,uintptr_t) {if(!nativeOwner) ++foreignReads;++nativeEntries;return static_cast<uint16_t>(huntFixture && channel==2?4:channel+1);}
 void setScene() {
@@ -78,6 +81,8 @@ uintptr_t address(unsigned rva) {
     if(rva==0x4b7f10) return reinterpret_cast<uintptr_t>(&nameTableGetter);
     if(rva==0x46c3c0) return reinterpret_cast<uintptr_t>(&areaNameGetter);
     if(rva==0x385070) return reinterpret_cast<uintptr_t>(&personGetter);
+    if(rva==0x241290) return reinterpret_cast<uintptr_t>(&languageGetter);
+    if(rva==0x46c840) return reinterpret_cast<uintptr_t>(&messageModeGetter);
     if(rva==0x4767e0) return reinterpret_cast<uintptr_t>(&priorityGetter);
     if(rva==0x476360) return reinterpret_cast<uintptr_t>(&interactionGetter);
     return fixtureUtilityAddress(rva);
@@ -135,6 +140,54 @@ void acceptScene(const ffx::speechq::Header&,const ffx::nav::SceneObservation& s
     ffx::nav::navigationWaitingForData(false);
 }
 void resetObserver(unsigned) {}
+void besaidProgressionFixture() {
+    using namespace ffx;
+    auto& part=sceneCapture.parts[0];
+    check(part.guideReady,"Besaid scene has the original progression declarations");
+    const auto state=[&](unsigned binding,int value) {
+        auto end=part.bindings.rows.begin()+part.bindings.count;
+        const auto fact=std::find_if(part.bindings.rows.begin(),end,[&](const nav::SceneValue& row){return row.binding==binding;});
+        check(fact!=end,"Besaid gate is copied from a qualified native declaration");
+        fact->value=value;
+    };
+    std::vector<Entity> rows;
+    const auto scan=[&] {
+        rows.clear();
+        const auto name=[](int){return std::wstring{};};
+        check(nav::scanNavigationScene(sceneCapture,rows,name,name),"scan the retained Besaid script");
+    };
+    const auto listed=[&](int worker,bool filter,bool guide=false) {
+        const auto row=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==worker;});
+        check(row!=rows.end(),"the original Besaid row exists for filtering");
+        return !nav::hiddenAsUnreachable(*row,filter,guide);
+    };
+    constexpr unsigned entry=0x5c0000ec,corridor=0x5c0000d4,door=0x5c0000d8,recess=0x5c0000dc,symbols=0x5c0000e4;
+    for(unsigned gate:{entry,corridor,door,recess,symbols}) state(gate,0);
+    const auto closed=nav::roomStateToken(sceneCapture.parts,sceneCapture.partCount);
+    scan();
+    check(listed(37,true),"entry glyph stays available at the start");
+    for(int worker:{38,39,40,41,42,43,44,45,46}) {
+        check(!listed(worker,true,true) && listed(worker,false),"the closed trial hides only under the optional filter");
+    }
+    state(entry,1);scan();
+    check(listed(38,true) && !listed(39,true) && !listed(42,true),"the entry glyph exposes only the next gated action");
+    state(corridor,1);scan();
+    check(listed(39,true) && listed(40,true) && !listed(41,true) && !listed(42,true),"the corridor exposes the sphere and sealed-door recess");
+    state(door,1);scan();
+    check(listed(41,true) && listed(42,true) && listed(45,true) && !listed(43,true),"opening the sphere door exposes the hidden recess before its reward");
+    check(std::any_of(rows.begin(),rows.end(),[](const Entity& row){return row.worker==42 && row.name==L"Hidden sphere recess";}),
+        "the revealed row retains the authored recess name");
+    check(nav::roomStateToken(sceneCapture.parts,sceneCapture.partCount)!=closed,"the same map produces fresh reachability context after opening a gate");
+    state(recess,1);scan();
+    check(listed(43,true) && !listed(46,true),"the Destruction Sphere appears after its own interaction");
+    state(symbols,1);scan();
+    check(listed(46,true),"the wall symbols expose the Besaid Sphere recess independently");
+    state(entry,0);state(corridor,0);state(door,0);state(recess,0);state(symbols,0);scan();
+    check(nav::roomStateToken(sceneCapture.parts,sceneCapture.partCount)==closed && !listed(42,true),"a new trial's cleared state restores its closed gates");
+    state(door,-1);scan();
+    check(listed(42,true),"an unresolved or invalid gate value cannot hide a row");
+    std::puts("PASS: retained Besaid script changes destination visibility at each verified gate, with filter-off and revisit coverage.");
+}
 }
 #ifndef FFX_NAVIGATION_REAL_QUEUE_TEST
 int main() {try {
@@ -149,6 +202,7 @@ int main() {try {
         nativeOwner=false;std::vector<Entity> entities;
         check(nav::scanNavigationScene(sceneCapture,entities,[](int) {return std::wstring(L"Copied native area");},[](int) {return std::wstring(L"Copied native person");}),"owned scene proof and labels ready");
         check(nav::scenePersonName(sceneCapture,0,OwnedTextContext{}).empty(),"copied native empty person name remains empty");
+        if(!std::strcmp(name,"bsyt0100")) besaidProgressionFixture();
         if(!std::strcmp(name,"djyt0600")) {
             auto scanLift=[&]() {
                 entities.clear();

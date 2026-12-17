@@ -1,3 +1,36 @@
+## December17 Besaid destination filter
+
+The owner approved hiding destinations until their native prerequisites open
+when Hide unreachable destinations is enabled. The current checkpoint covers
+the Besaid entry glyph, door glyph, corridor, sphere door and hidden recess,
+plus their gated sphere and treasure rows. With the setting off, the same rows
+remain available under normal list rules. The puzzle guide retains its own
+current-step instructions. The full set of paths and progression gates in
+other maps remains outside this checkpoint.
+
+The retained `bsyt0100` script binds the entry glyph to W37, the corridor
+door to W38, the sealed sphere door to W40 and the hidden wall recess to W42.
+The last three transitions open native collision groups 48, 49 and 50.
+W45 and W46 reveal the Besaid Sphere recess and the Destruction Sphere chest.
+The collector already captures each corresponding room flag. The scene
+builder gates the qualified destination by its own prerequisite. Navigation
+retains the row and computes ordinary route information from the live mesh.
+The optional list filter applies the gate even if the guide currently names
+the target. A room-state or activation change retires old matching verdicts.
+
+The x86 destination-order and scene replays passed. The scene replay tests
+the retained script's real worker identities against controlled state changes,
+with the setting off, with a guide target selected and on trial re-entry. The
+retained 979-triangle bake and production route dispatcher reached the door
+recess from two positions after wall 48 opened and the modeled W42 interaction
+box from both native return positions after wall 49 opened. The route to the
+Destruction Sphere became available after wall 50 opened. The earlier report
+of failed W42 interaction guidance is still pending a player-side replay of
+its exact pose and live interaction state. The test modeled the talk range and
+checked the collision and interaction endpoints. The game is uninstalled.
+Evidence and reproduction commands are in `Analysis/FFX/BesaidFilter-20261217`
+outside the source tree.
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47

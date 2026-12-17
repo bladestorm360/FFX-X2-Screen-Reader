@@ -36,7 +36,8 @@ struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, wo
     unsigned butterflyEpoch=0; bool swimApproach=false,swimDepth=false,swimReady=true; double swimClearance=0; uintptr_t swimChunk=0;
     // A staged field passage keeps the selected name and stable identity.
     // The route uses the prerequisite's native geometry and action instead.
-    const wchar_t* onwardInstruction=nullptr; };
+    const wchar_t* onwardInstruction=nullptr;
+    bool progressionBlocked=false; }; // A verified native gate for the optional destination filter.
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
 struct NativeInteractionRows {

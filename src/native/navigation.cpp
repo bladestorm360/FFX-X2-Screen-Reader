@@ -128,8 +128,8 @@ Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
     const auto& s=owned();
     if(s.category && e.category!=categories[s.category]) return false;
-    if(!e.unreachable || !setting(Setting::HideUnreachable)) return true;
-    return !nav::hiddenAsUnreachable(e,true,ownedGuideStepTarget(s.observation,e));
+    if((!e.unreachable && !e.progressionBlocked) || !setting(Setting::HideUnreachable)) return true;
+    return !nav::hiddenAsUnreachable(e,true,!e.progressionBlocked && ownedGuideStepTarget(s.observation,e));
 }
 std::vector<const Entity*> filtered() {
     std::vector<const Entity*> rows;for(const auto& e:owned().entities) if(visible(e)) rows.push_back(&e);

@@ -112,11 +112,20 @@ flags are evaluated against the real geometry; unsupported/unready data stays
 unresolved instead of becoming passable. `reachability_capture.cpp` and
 `reachability_worker.cpp` keep context/target identities with each result. The
 default-Off Hide unreachable filter uses completed reachability results.
-Inactive destinations, interaction controls and the current guide target stay
-listed so the player can find upcoming actions. Pending or unknown data also
-remains listed. Matching committed results survive a
-compatible refreshed scene, while changed geometry, pose, gate or epoch retires
-them. An empty/no-path result must propagate to every route consumer.
+Pending or unknown data, interaction controls and the current guide target
+normally stay listed. A verified closed Besaid gate can hide its destination
+while the setting is on. The next field command uses fresh room state to show
+targets behind an opened gate. Matching results survive a compatible refresh.
+A change in native activation, geometry, pose, gate or epoch invalidates the
+applicable old result. The puzzle guide can still be consulted separately.
+An empty/no-path result must propagate to every route consumer.
+
+The Besaid entry glyph enables the door glyph. The door glyph opens the sphere
+corridor. The sealed sphere door then exposes the hidden recess. Using that recess
+exposes the Destruction Sphere. Wall symbols and the treasure chest have their
+own native prerequisites. Only the verified `bsyt0100` script receives these
+additional list gates. This uses copied room flags that the guide already reads.
+[Besaid filter checkpoint](../../plan.md#december17-besaid-destination-filter).
 
 Water/depth routing is a three-dimensional transition problem. `swimming_route.cpp`,
 `swimming_navigation.cpp` and generated Gagazet cross-water links join verified

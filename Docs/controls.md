@@ -523,8 +523,10 @@ them, such as **7 north, bear left, 4 north**.
 Once in range,
 Backslash says which way to face, such as **Face west**.
 North means ahead relative to the camera. With Auto walk off, turn and confirm
-manually. Inactive destinations and the current puzzle-guide target stay listed
-when Hide unreachable destinations is on. Inactive rows say “currently
+manually. With Hide unreachable destinations on, Besaid Cloister targets behind
+verified closed gates appear as those gates open. The entry glyph and other
+available actions can be selected as the trial progresses. Turning the setting
+off shows the full destination list. Listed inactive rows say “currently
 inactive.” Repeated inactive rows for the same native object are listed once.
 During an active route, a camera cut of more than 45 degrees re-announces the
 next leg using the new camera direction. Slow camera pans do not repeat guidance.

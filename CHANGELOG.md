@@ -2,6 +2,7 @@
 
 ## 1.0.4 — 2026-12-16
 
+- December 17 refresh. With Hide unreachable destinations on, Besaid Cloister targets appear as their native walls and recesses open. The list drops stale unreachable results when a destination's activation changes.
 - The Zanarkand guide names the next permitted floor panel and routes around other active panels. Besaid revisits start with the room steps, and the Macalania guide can route to both reset tiles.
 - Direct Bevelle chest collection returns control after the reward and preserves the later rail sequence.
 - Free Search reads the axes, sign and three-decimal precision shown by the game. Airship destination help reads the visible prompt, declining travel rereads the current row, and password editing announces the remaining text.

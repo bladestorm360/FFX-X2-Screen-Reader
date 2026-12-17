@@ -373,6 +373,21 @@ int partBinding(const PartFact& part,unsigned low,int fallback=-1) {
     if(!part.bindingsReady) return fallback;
     for(unsigned i=0;i<part.bindings.count;++i) if(part.bindings.rows[i].binding==low) return part.bindings.rows[i].value;return fallback;
 }
+bool besaidTargetGateClosed(const PartFact& part,unsigned worker) {
+    // W37 reveals W38. W38 and W40 open walls 48 and 49. W42, W45
+    // and W46 reveal the sphere, the source recess and the chest respectively.
+    // Only an observed zero proves a closed gate. The room keeps these flags
+    // across ordinary sphere edits and resets them on a new trial visit.
+    switch(worker) {
+    case 38: return partBinding(part,0x5c0000ec)==0;
+    case 39: case 40: return partBinding(part,0x5c0000d4)==0;
+    case 7: case 41: case 42: case 44: case 45: return partBinding(part,0x5c0000d8)==0;
+    case 43: return partBinding(part,besaidHiddenOpened)==0;
+    case 46: return partBinding(part,0x5c0000e4)==0;
+    case 16: return partBinding(part,0x5c0000e8)==0;
+    default: return false;
+    }
+}
 InteractionZone touchZone(const Scene& s,const WorkerFact& w) {
     InteractionZone zone;if(w.actor<0) return zone;const auto& actor=s.actors[w.actor];const auto& player=s.actors[s.playerIndex];
     zone.shape=1;zone.height=-1;zone.worker=w.global;zone.center=w.position;
@@ -426,6 +441,7 @@ void butterflyTarget(const Scene& s,const WorkerFact& w,const OwnedRow& row,cons
 }
 void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     auto& context=*static_cast<BuildContext*>(opaque);const auto& s=context.scene;const auto& script=view.script;const auto catalog=navigationCatalog(script);const auto course=butterflyCourse(script);
+    const bool besaid=catalog && script.name=="bsyt0100";
     const wchar_t* categories[]={L"",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"NPC",L"Object",L"Shop"};
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
@@ -476,6 +492,7 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             if(result.exit && w.type!=1) {e.category=e.name=L"Exit";room=result.room;}
             else if(result.interactive) {e.category=categories[navigationEntityCategory(nullptr,model,bound)];e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
         } else continue;
+        if(besaid) e.progressionBlocked=besaidTargetGateClosed(s.parts[w.part],index);
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
         e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&

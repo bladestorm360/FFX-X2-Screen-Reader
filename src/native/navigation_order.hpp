@@ -25,19 +25,20 @@ template<class Key> void orderEntities(std::vector<Entity>& found,const std::vec
 template<class Key> void keepVerdicts(std::vector<Entity>& found,const std::vector<Entity>& previous,Key key,bool sameRoomState=true) {
     // After a room state change the old verdicts are stale; rows stay listed until checked again.
     if(!sameRoomState) {for(auto& e:found) e.unreachable=false;return;}
-    std::set<decltype(key(Entity{}))> hidden;
-    for(const auto& e:previous) if(e.unreachable) hidden.insert(key(e));
-    for(auto& e:found) e.unreachable=hidden.count(key(e))!=0;
+    auto verdictKey=[&](const Entity& e) {return std::make_tuple(key(e),e.inactive,e.progressionBlocked);};
+    std::set<decltype(verdictKey(Entity{}))> hidden;
+    for(const auto& e:previous) if(e.unreachable) hidden.insert(verdictKey(e));
+    for(auto& e:found) e.unreachable=hidden.count(verdictKey(e))!=0;
 }
 // Hide unreachable trusts a background check over the modelled walk mesh. In Besaid that check
 // hid trial recesses, a glyph, the chest and the pedestal that Auto walk then reached, so rows
 // the player has to interact with (authored trial controls, pedestals, chests, save spheres)
 // stay listed and are only described as possibly unreachable. Other rows are still hidden.
 inline bool interactionRow(const Entity& e) {return e.pushControl || e.authoredTrialControl || e.category==L"Treasure Chest" || e.category==L"Save Sphere";}
-// Keep inactive rows available for planning. Their native action can become
-// available as the player advances. The guide's target stays listed as well.
+// A verified closed gate takes precedence over the approximate mesh verdict
+// and the guide exception. The guide itself still owns its instructions.
 inline bool hiddenAsUnreachable(const Entity& e,bool hideUnreachable,bool guideTarget=false) {
-    return hideUnreachable && e.unreachable && !e.inactive && !guideTarget && !interactionRow(e);
+    return hideUnreachable && (e.progressionBlocked || (e.unreachable && !guideTarget && !interactionRow(e)));
 }
 // A row is the guide step's target when it comes from the step's worker in the guide's script
 // part, and is a push row exactly when the step pushes (the guide's own target lookup rule).

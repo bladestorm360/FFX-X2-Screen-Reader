@@ -215,15 +215,18 @@ int main() {
         ffx::Entity trigger;trigger.name=L"Event";trigger.category=L"Event";
         ffx::Entity story=trigger;story.name=L"Tidus talks to Wakka";
         ffx::Entity recess;recess.name=L"Hidden sphere recess";recess.category=L"Object";recess.authoredTrialControl=true;
-        check(!hiddenAsUnreachable(seal,true) && !hiddenAsUnreachable(exit,true),
-            "inactive seals and exits stay listed even after an unreachable verdict");
-        exit.inactive=false;
-        check(hiddenAsUnreachable(exit,true),"a newly active exit uses ordinary reachability filtering");
+        check(hiddenAsUnreachable(seal,true) && hiddenAsUnreachable(exit,true),
+            "ordinary unreachable destinations can be filtered whether active or inactive");
         check(!hiddenAsUnreachable(trigger,true) && !hiddenAsUnreachable(story,true) && !hiddenAsUnreachable(recess,true),
             "valid events and recesses remain listed regardless of their name or actor");
         trigger.unreachable=true;
         check(!hiddenAsUnreachable(trigger,true,true) && hiddenAsUnreachable(trigger,true),
             "an unreachable generic event remains listed when it is the current guide target");
+        recess.progressionBlocked=true;
+        check(hiddenAsUnreachable(recess,true,true) && !hiddenAsUnreachable(recess,false,true),
+            "only the optional filter enforces a proved gate, even for the current guide target");
+        recess.progressionBlocked=false;
+        check(!hiddenAsUnreachable(recess,true),"opening the gate permits the same recess to return immediately");
     }
     {
         // Room state is the trial's script values (sphere inserted, wall destroyed). Verdicts from
@@ -243,6 +246,9 @@ int main() {
         auto same=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(same,earlier,[](const ffx::Entity& e) {return e.actor;});
         auto changed=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;},false);
         check(same[0].unreachable && !changed[0].unreachable,"a room state change drops carried verdicts until the next check");
+        earlier[0].inactive=true;earlier[1].progressionBlocked=true;earlier[1].unreachable=true;
+        ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;});
+        check(!changed[0].unreachable && !changed[1].unreachable,"native activation or an opening gate rejects an old verdict for the same row");
     }
     // Battle resume: the fresh scan finds the walked destination again by its facts.
     {
