@@ -153,7 +153,12 @@ std::wstring arrivalDetail(const State& s) {
 }
 // A moving player can cross a precise interaction zone between field poses.
 bool interactionSettled(State& s) {
-    if(!setting(Setting::AutoWalk) || !s.target.zone.preciseTalk) return true;
+    const auto& target=s.target;
+    const auto& zone=target.zone;
+    // Ordinary talk zones can also be crossed during the last movement poll.
+    // Preserve immediate trigger, swim, hunt and held-push handoffs.
+    if(!setting(Setting::AutoWalk) || (!zone.preciseTalk && (!zone.valid || !zone.talk || zone.crossing ||
+        target.swimDepth || target.butterfly || target.butterflyStart || target.pushControl || target.panelLocal))) return true;
     // One subsequent native pose at rest proves the coast has stopped. Worker
     // refreshes of the same captured pose cannot finish the handoff.
     if(s.awaitingRest && s.observationSerial!=s.settleObservation &&
