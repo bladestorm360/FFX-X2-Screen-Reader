@@ -32,4 +32,5 @@ inline const BevelleStop* bevelleStop(int node,int pedestal) {
 // W53 call point. Kept outside the boarding range 0xb100-0xb1ff: entering
 // it takes control (the call ride), which is an arrival, not a boarding.
 constexpr unsigned BevelleCallPointId=0xb235u;
+inline constexpr wchar_t BevelleCallPointName[]=L"Rail pedestal call point";
 }
