@@ -85,7 +85,7 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:puzzle_guide_progress_fixture.exe "%
 if not "%errorlevel%"=="0" goto failed
 puzzle_guide_progress_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:zanarkand_guide_fixture.exe "%TEST_SRC%zanarkand_guide_fixture.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\nav_geometry.cpp"
+cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:zanarkand_guide_fixture.exe "%TEST_SRC%zanarkand_guide_fixture.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp" "%TEST_SRC%..\nav_geometry.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\zanarkand_guide_fixture.exe
 if not "%errorlevel%"=="0" goto failed
