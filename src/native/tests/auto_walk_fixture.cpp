@@ -1,6 +1,7 @@
 #include <atomic>
 // Synthetic owner/input events only; never launches or connects to the game.
 #include "../auto_walk.hpp"
+#include "../pedestal.hpp"
 #include "../nav_audio.hpp"
 #include "../movement_keys.hpp"
 #include "../settings.hpp"
@@ -61,6 +62,9 @@ bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return console; }
 bool consent=false;
+PedestalNavigationState fixturePush{};
+PedestalNavigationState capturePedestalNavigationState() {return fixturePush;}
+void cancelPedestal() {fixturePush={};}
 bool exitSignal=false;
 bool navigationExitCallback(const Event&,int) {return exitSignal;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
@@ -168,6 +172,10 @@ int main() {
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(memory!=0,"isolated native keyboard configuration");
     installAutoWalk();
+    begin();stopAutoWalk();fixturePush.armed=true;known=false;speech.clear();startAutoWalk();
+    check(!autoWalkActive() && !fixturePush.armed && speech.size()==1 &&
+        speech.back()==L"Auto walk unavailable: the route changed. Request the path again.",
+        "a refused start clears idle consent and gives the next action");
     Event loss;
     const auto exitWalk=[] {begin();stopAutoWalk();leg.target.fieldExit=true;startAutoWalk();speech.clear();};
     exitWalk();hooks.at(0x471980)(loss);

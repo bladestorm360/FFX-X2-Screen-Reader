@@ -257,8 +257,19 @@ void startAutoWalk() {
     resumePhase=ResumeNone;resumeCancel=false;
     stop("new route",L"new route");
     NavLeg leg;
-    if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
+    const auto unsafe=unsafeReason();
+    if(unsafe || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
+        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) {
+        // ArmAndStart can lose the route between validation and this second read.
+        // Retire an idle arm, but leave a held approach to its native owner.
+        const auto push=capturePedestalNavigationState();
+        if(!push.held) {
+            if(push.armed) cancelPedestal();
+            if(unsafe) announceStop(unsafe);
+            else output(L"Auto walk unavailable: the route changed. Request the path again.",false,"auto-walk");
+        }
+        return;
+    }
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);
