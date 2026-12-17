@@ -12,6 +12,7 @@
 #include "settings.hpp"
 #include "pedestal.hpp"
 #include "auto_walk.hpp"
+#include "bevelle_rail.hpp"
 #include <cmath>
 namespace ffx {
 namespace {
@@ -23,7 +24,8 @@ void timingEnter(Event& e) {
     UtilityScript script;int value=0;if(!captureUtilityScript(script) || script.chunk!=chunk || script.name!="bvyt1100" || !captureCurrentTrial(script) || !captureUtilityWorker(script,0,script.worker)) return;
     script.header=read<uintptr_t>(script.worker);if(captureUtilityValue(script,0x0c00002c,1,0,value)) e.before[0]=value!=1;
 }
-void timingLeave(Event& e) {if(e.before[0]) utilityReply(L"Bevelle rail junction active. Confirm a turn now; if you miss it, use the next circuit.");}
+// With Auto walk on, bevelle_rail.cpp confirms the turn itself.
+void timingLeave(Event& e) {if(e.before[0] && !bevelleRailAutoActive()) utilityReply(L"Bevelle rail junction active. Confirm a turn now; if you miss it, use the next circuit.");}
 }
 void resetPuzzleGuide() {resetOwnedPuzzleGuide();}
 std::wstring puzzleGuide(std::wstring_view action) {

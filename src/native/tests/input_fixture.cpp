@@ -26,6 +26,7 @@ bool inBattle() { return false; }
 void pauseNavAudio() {}
 void updateAutoWalk() {}
 void updatePedestalInput() {}
+void updateBevelleRail() {}
 void autoWalkPlayerInput(unsigned) {}
 void autoWalkKeyboard(uint8_t*) {}
 void autoWalkReaderModifier(bool) {}
