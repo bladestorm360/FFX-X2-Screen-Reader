@@ -11,6 +11,7 @@
 #include "../battle_hud.hpp"
 #include "../airship_search.hpp"
 #include "../events.hpp"
+#include "../esc_details.hpp"
 #include "../copied_text.hpp"
 #include "../profile.hpp"
 #include "../profile_extensions_data.hpp"
@@ -168,7 +169,8 @@ bool output(const std::wstring& s,bool interrupt,const char*) {
     if(!s.empty()) said.emplace_back(s,interrupt && !protectedSpeech && !speechq::domainsProtectSpeech(h));return true;
 }
 bool outputDialogue(const std::wstring& s,bool interrupt,const char* producer,bool) { return output(s,interrupt,producer); }
-unsigned generation() { return 1; }
+unsigned readerEpoch=1;
+unsigned generation() { return readerEpoch; }
 void log(const char*, ...) {}
 }
 #define drainSpeechDomainsForTest fixtureDrainDomains

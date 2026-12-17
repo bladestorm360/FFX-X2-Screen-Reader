@@ -282,7 +282,13 @@ void installEscDetails() {
 }
 void resetEscDetails() {
     focusing=false;page=row=-1;bindingHelp=false;popupOwner=0;popupEpoch=0;popupYes=false;popupText={};popupYesText={};popupNoText={};
-    resumeFocus={};escOpeningInput.released();retireResume();resetEscCapture();
+    // The Esc movie can survive a field load without a new focus event.
+    // Carry only that same movie's Resume identity into the new generation.
+    const auto menu=read<uintptr_t>(address(0x8cc868));
+    if(menu && menu==resumeFocus.menu && resumeFocus.movie && read<uintptr_t>(menu+0x6c)==resumeFocus.movie)
+        resumeFocus.epoch=generation();
+    else resumeFocus={};
+    escOpeningInput.released();retireResume();resetEscCapture();
 }
 int escVideoFieldIndex(unsigned field) {
     if(page!=111) return -1;
