@@ -52,14 +52,11 @@ void installConfirmations() {}
 void installEscSettings() {}
 void installEscDetails() {}
 void resetEscDetails() {}
-void installNaming() {}
-void resetNaming() {}
 bool announceEscSetting(uintptr_t) {return false;}
 bool escMenuActive() {return false;}
 bool readEscControls() {return false;}
 bool readHelpControls() {return false;}
 uintptr_t airshipRowHelpSource() {return 0;}
-bool readEnteredName() {return false;}
 bool readBattleSummonDetail() {return false;}
 bool readSphereDescription() {return false;}
 bool statusReviewAvailable() {return false;}
@@ -222,6 +219,32 @@ void indexing() {
     }
     uiLanguage=1;
 }
+uintptr_t __cdecl namingDescriptor() {return address(0x2105100);}
+void passwordGrid() {
+    scene=14;set<int>(0xf30804,382);
+    stub(0x4c4f60,namingDescriptor);set<uint16_t>(0x2105102,10);
+    set<int>(win+0x28,4);set<uint8_t>(win+0x41,0);
+    set<int>(0x146a218,-1);set<unsigned>(0x146a240,0);
+    event(0x4c3560,address(win));
+}
+void passwordRejection() {
+    passwordGrid();setSetting(Setting::UnavailableCue,1);
+    auto reject=[] {event(0x486de0,0x80000003,{},0x4c3560);};
+    auto n=said.size();reject();
+    check(said.size()==n+1 && said.back().first==L"Unavailable" && said.back().second,
+        "Backspace rejection on an empty password speaks the menu cue once");
+    n=said.size();
+    event(0x4c3560,address(win));event(0x486de0,0x80000001,{},0x4c3560);
+    event(0x486de0,0x80000003,{},0x464180);
+    setSetting(Setting::UnavailableCue,0);reject();setSetting(Setting::UnavailableCue,1);
+    encoded(0x146a240,L"A");event(0x4c3560,address(win));reject();
+    check(said.size()==n,"idle, unrelated sounds, disabled cues and nonempty passwords stay silent");
+    set<unsigned>(0x146a240,0);event(0x4c3560,address(win));
+    expect(L"Password is empty","successful last deletion keeps password readback");
+    set<int>(0x146a218,0);event(0x4c3560,address(win));n=said.size();reject();
+    check(said.size()==n,"ordinary naming in the airship room does not own password rejections");
+    setSetting(Setting::UnavailableCue,0);
+}
 void availability() {
     setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);
     items(1);auto n=said.size();
@@ -277,6 +300,7 @@ int main(int argc,char** argv) {
     if(mode=="all" || mode=="yes-no") yesNo();
     if(mode=="all" || mode=="index") indexing();
     if(mode=="all" || mode=="availability") availability();
+    if(mode=="all" || mode=="password") passwordRejection();
     std::printf("PASS: menu speech (%s), %u checks; synthetic fixtures only\n",mode.c_str(),checks);
     VirtualFree(reinterpret_cast<void*>(testBase),0,MEM_RELEASE);return 0;
 }
