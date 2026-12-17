@@ -3,6 +3,7 @@
 #include "game_bindings.hpp"
 #include "esc_capture.hpp"
 #include "esc_opening_input.hpp"
+#include "naming.hpp"
 #include <cstring>
 
 namespace ffx {
@@ -95,7 +96,10 @@ void escVisibilityBefore(Event& e) {
     const auto menu=read<uintptr_t>(address(0x8cc868));
     if(!menu || e.ecx!=menu) return;
     const bool showing=static_cast<uint8_t>(e.args[0])!=0;
-    if(showing!=(read<uint8_t>(menu+0x70)!=0)) e.before[0]=showing?1:2;
+    if(showing!=(read<uint8_t>(menu+0x70)!=0)) {
+        e.before[0]=showing?1:2;
+        e.before[1]=read<intptr_t>(menu+0x6c);
+    }
 }
 void escVisibilityAfter(Event& e) {
     if(!e.before[0] || e.epoch!=generation() || e.ecx!=read<uintptr_t>(address(0x8cc868))) return;
@@ -103,14 +107,33 @@ void escVisibilityAfter(Event& e) {
     const bool showing=e.before[0]==1;
     if(showing!=(read<uint8_t>(e.ecx+0x70)!=0)) return;
     retireResume();
-    if(!showing) {escOpeningInput.closed();return;}
+    const auto movie=read<uintptr_t>(e.ecx+0x6c);
+    const bool sameResume=movie && resumeFocus.menu==e.ecx && resumeFocus.epoch==e.epoch && resumeFocus.movie==movie;
+    if(!showing) {
+        resetEscCapture();
+        // Escape can hide the entire movie from a submenu. Its visibility
+        // transition owns the close cue independently of the selected row.
+        bindingHelp=false;page=row=-1;
+        resetSelectionDetail();
+        if(movie && movie==static_cast<uintptr_t>(e.before[1])) {
+            EscPacket packet;prepareEscPacket(packet,EscCaptureKind::ResumeClosed);
+            commitEscPacket(packet);
+        }
+        if(!sameResume || resumeFocus.page<0) resumeFocus={};
+        escOpeningInput.closed();return;
+    }
     // Qualify an already-held physical key once, at the native open event.
     // Input adapters retire the claim on release. New Escape presses still
     // interrupt normally and pass through to the game.
     escOpeningInput.opened(gameFocused() && (GetAsyncKeyState(VK_ESCAPE)&0x8000)!=0);
-    if(resumeFocus.menu==e.ecx && resumeFocus.epoch==e.epoch && resumeFocus.movie &&
-        resumeFocus.movie==read<uintptr_t>(e.ecx+0x6c) && !bindingHelp && !popupOwner)
-        replayedResume=queueResume(EscCaptureKind::ResumeOpening);
+    if(!movie || bindingHelp || popupOwner) return;
+    if(!sameResume) {
+        // The password grid can open Escape without a preceding focus callback.
+        // Leave the row unknown until the movie supplies its actual focus tags.
+        if(!airshipPasswordActive()) return;
+        resumeFocus={e.ecx,movie,e.epoch};
+    }
+    replayedResume=queueResume(EscCaptureKind::ResumeOpening);
 }
 bool observeResumeFocus(uintptr_t entry) {
     if(bindingHelp || read<unsigned>(entry)!=ResumeHelp) {
@@ -118,15 +141,21 @@ bool observeResumeFocus(uintptr_t entry) {
         return false;
     }
     const auto menu=read<uintptr_t>(address(0x8cc868));
-    if(!menu || !read<uint8_t>(menu+0x70)) return false;
+    if(!menu) return false;
     const auto movie=read<uintptr_t>(menu+0x6c);
     const auto epoch=generation();
     const int focusPage=read<int16_t>(entry+4,-1),focusRow=read<int16_t>(entry+6,-1);
+    if(!read<uint8_t>(menu+0x70)) {
+        // onEscClose resets the home selection. Remember its actual tags for
+        // the next opening without speaking over the close or retiring it.
+        if(movie) resumeFocus={menu,movie,epoch,focusPage,focusRow};
+        return true;
+    }
     if(!movie) {
         resumeFocus={};retireResume();return false;
     }
     const bool duplicate=replayedResume && menu==resumeFocus.menu && movie==resumeFocus.movie &&
-        epoch==resumeFocus.epoch && focusPage==resumeFocus.page && focusRow==resumeFocus.row;
+        epoch==resumeFocus.epoch && (resumeFocus.page<0 || (focusPage==resumeFocus.page && focusRow==resumeFocus.row));
     if(duplicate) replayedResume=false;
     else if(replayedResume) retireResume();
     resumeFocus={menu,movie,epoch,focusPage,focusRow};
@@ -167,7 +196,7 @@ void focusValue(Event& e) {
 void focusAfter(Event&) {
     focusing=false;
     if(row<0) return;
-    if(resumeFocus.menu && (page!=resumeFocus.page || row!=resumeFocus.row)) {resumeFocus={};retireResume();}
+    if(resumeFocus.menu && resumeFocus.page>=0 && (page!=resumeFocus.page || row!=resumeFocus.row)) {resumeFocus={};retireResume();}
     // Native68E730 sends page12 through702650's Special Features table.
     // It is not a controller binding page; its queued help callback owns focus.
     // Extracted EscPage.as identifies1120=Keyboard and1121=Controller.
@@ -285,7 +314,9 @@ void resetEscDetails() {
     // The Esc movie can survive a field load without a new focus event.
     // Carry only that same movie's Resume identity into the new generation.
     const auto menu=read<uintptr_t>(address(0x8cc868));
-    if(menu && menu==resumeFocus.menu && resumeFocus.movie && read<uintptr_t>(menu+0x6c)==resumeFocus.movie)
+    // A password opening alone has no observed focus to carry across a load.
+    if(menu && menu==resumeFocus.menu && resumeFocus.page>=0 && resumeFocus.row>=0 &&
+        resumeFocus.movie && read<uintptr_t>(menu+0x6c)==resumeFocus.movie)
         resumeFocus.epoch=generation();
     else resumeFocus={};
     escOpeningInput.released();retireResume();resetEscCapture();
