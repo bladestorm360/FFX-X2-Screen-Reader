@@ -220,8 +220,8 @@ void pathfind(const Pending& event,bool assist=false) {
     if(!s.mesh.events.ready) {resetNavAudio();emit(event,L"Navigation data is unavailable. Waiting for the field to become ready.","navigation-data-unavailable");return;}
     if(!assist) {
         const auto& o=s.observation;
-        if(const auto refusal=nav::routeStartRefusal(setting(Setting::AutoWalk)!=0,o.allowed,o.control,o.controlled,o.message)) {
-            recordLog("auto walk refused before route: window=%d message=%d allowed=%d control=%d controlled=%d battle=%d age-ms=%llu",o.window,o.message?1:0,o.allowed?1:0,o.control?1:0,o.controlled?1:0,o.battle?1:0,GetTickCount64()-o.capturedAt);
+        if(const auto refusal=nav::routeStartRefusal(setting(Setting::AutoWalk)!=0,o.allowed,o.control,o.controlled,o.message,o.visibleMessage)) {
+            recordLog("auto walk refused before route: window=%d message=%d visible-message=%d allowed=%d control=%d controlled=%d battle=%d age-ms=%llu",o.window,o.message?1:0,o.visibleMessage?1:0,o.allowed?1:0,o.control?1:0,o.controlled?1:0,o.battle?1:0,GetTickCount64()-o.capturedAt);
             emit(event,refusal,"navigation-action-refused");return;
         }
     }
@@ -473,7 +473,7 @@ void pathKey(bool shift) {
     if(inBattle()) output(L"Field navigation is unavailable in battle",true,"navigation-path");
     else if(!interested.load(std::memory_order_acquire) && !nav::navigationDataPending()) output(L"No entity selected",true,"navigation-path");
     else if(scene && setting(Setting::AutoWalk))
-        output(nav::routeStartRefusal(true,false,false,false,false),true,"navigation-action-refused");
+        output(nav::routeStartRefusal(true,false,false,false,false,false),true,"navigation-action-refused");
     else enqueue(nav::Query::Path,shift,true);
 }
 void gilKey(bool) {using Getter=unsigned(__cdecl*)();const auto value=reinterpret_cast<Getter>(address(0x384f40))();TextPlan plan;prepareTextPlan(plan,"current-gil");plan.headline=planConcat(plan,planInteger(plan,value),planLiteral(plan,L" Gil"));commitTextPlan(plan);}
