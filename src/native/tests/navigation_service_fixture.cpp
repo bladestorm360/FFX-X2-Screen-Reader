@@ -39,7 +39,7 @@ bool deferNativeAction(NativeAction action) {
     if(ready) {action.invoke(action);++actions;}else ++refusals;
     if(action.complete) action.complete(action,ready);if(action.retire) action.retire(action);return true;
 }
-void installAutoWalk() {}void installPedestal() {}
+void installAutoWalk() {}void installPedestal() {}void installBevelleRail() {}
 void stopAutoWalk() {++manualInputRevision;}
 void startAutoWalk() {check(nativeOwner,"approved start stays Native");++starts;}
 void cancelPedestal() {}

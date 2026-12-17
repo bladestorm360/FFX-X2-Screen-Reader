@@ -124,7 +124,7 @@ void bevelleGuideRouteFixture() {
         {"take Destruction Sphere",{bevelleSphere(5,9,0),bevelleSphere(5,1,1)},9},
         {"insert Destruction Sphere in former Glyph recess",{bevelleSphere(5,1,0),bevelleSphere(5,7,1),{0x0c000026,1}},10},
         {"retrieve lower power recess sphere",{bevelleSphere(3,8,0),bevelleSphere(3,1,1)},11},
-        {"open Destruction treasure",{{0x01000a70,16}},12},
+        {"open Destruction treasure",{{0x0c000008,64},{0x0c000009,14},{0x01000a70,16}},12},
         // w54 (the chest edge) turns on w53. Stepping into w53 calls the
         // pedestal (1cd48 0x09=15) before any push. w38 entry 16 then puts
         // the push zone beside it at z 263.1 for 0x09 14 or 15.
@@ -144,7 +144,7 @@ void bevelleGuideRouteFixture() {
     // The treasure flag is permanent save data, but the room resets on each
     // entry. A collected treasure must not skip the room steps.
     walkGuideRoute("bvyt1100",{{"room reset after treasure",{bevelleSphere(1,2,1),bevelleSphere(2,4,1),bevelleSphere(3,6,1),bevelleSphere(4,7,1),bevelleSphere(5,9,1),{0x01000a70,16}},1}});
-    walkGuideRoute("bvyt1100",{{"late start after treasure",{{0x0c000025,1},bevelleSphere(4,11,1),{0x0c000026,1},{0x01000a70,16}},12}});
+    walkGuideRoute("bvyt1100",{{"late start after treasure",{{0x0c000025,1},bevelleSphere(4,11,1),{0x0c000026,1},{0x0c000008,64},{0x0c000009,14},{0x01000a70,16}},12}});
     // A Bevelle Sphere put back in its source place asks for the pickup again.
     walkGuideRoute("bvyt1100",{
         {"entry",{bevelleSphere(1,2,1),bevelleSphere(2,4,1),bevelleSphere(3,6,1),bevelleSphere(4,7,1),bevelleSphere(5,9,1)},1},
@@ -176,7 +176,9 @@ void guideTargetNameFixture() {
             const auto name=text.substr(8,text.find(L'.')-8);
             const auto target=navigationTarget(catalog,step.worker);
             check(target && target->label,"guide target worker has a navigation row");
-            const std::wstring row=target->category==4?L"Treasure Chest":target->label;
+            std::wstring row=target->category==4?L"Treasure Chest":target->label;
+            // Step 13 approaches the synthetic W53 call point before boarding.
+            if(!std::strcmp(route.script,"bvyt1100") && &step==&route.steps[12]) row=BevelleCallPointName;
             if(target->category==4) check(row==target->label,"trial catalog uses a type-only chest label");
             if(row!=name || name!=step.label)
                 std::printf("%s worker %u: guide target \"%ls\", label \"%ls\", list row \"%ls\"\n",route.script,step.worker,name.c_str(),step.label,row.c_str());

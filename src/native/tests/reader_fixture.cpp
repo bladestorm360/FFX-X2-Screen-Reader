@@ -117,6 +117,7 @@ void installAutoWalk() {}
 void armPedestal(const Entity&) {}
 void cancelPedestal() {}
 void installPedestal() {}
+void installBevelleRail() {}
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }
 bool nativeReaderResourcesReady() noexcept {return true;}

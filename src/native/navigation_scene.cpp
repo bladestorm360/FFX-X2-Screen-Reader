@@ -3,6 +3,7 @@
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
 #include "interaction_region.hpp"
+#include "bevelle_boarding.hpp"
 #include "camera_direction.hpp"
 #include "exit_labels.hpp"
 #include "field_controls.hpp"
@@ -439,6 +440,42 @@ void butterflyTarget(const Scene& s,const WorkerFact& w,const OwnedRow& row,cons
     Entity e;e.name=blue?L"Blue butterfly":L"Red butterfly";e.category=L"Object";e.butterfly=true;e.hazardous=red;e.worker=w.global;e.actor=w.actor;e.id=0xb000u+w.local;
     e.zone=touchZone(s,w);if(!e.zone.valid && blue) return;e.position=e.zone.center;e.distance=distanceXZ(s.player,e.position);e.usefulEntries=EntryMask(1u<<4);out.push_back(std::move(e));
 }
+// bvyt1100 identity verified for the W38/W53 stop tables below.
+bool bevelleRailScript(const AtelScript& script) {return script.name=="bvyt1100" && script.codeLength==118582 && script.checksum==0x751a06ec;}
+// Publish the same stop identity and narrow arrival zone on every scene scan.
+// W38 has no actor. Its ordinary field-list row may be absent altogether.
+bool boardingTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned channels,std::vector<Entity>& entities) {
+    const auto& part=s.parts[w.part];
+    if(!part.guideReady || part.span.chunk!=s.primary || w.type!=3 || !(channels&8)) return false;
+    if((partBinding(part,0x0c00001f)!=1 && partBinding(part,0x0c000020)!=1) || partBinding(part,0x0c000024)!=0) return false;
+    const auto stop=bevelleStop(partBinding(part,0x0c000008),partBinding(part,0x0c000009));
+    if(!stop || w.interactions.entries[3]!=stop->entry) return false;
+    const auto region=sceneInteractionZone(w,8,0);
+    if(!region.valid || region.height<=0 || !region.width || !region.depth ||
+        distanceXZ(region.center,stop->center)>.1 || std::abs(region.center.y-stop->center.y)>.1) return false;
+    Point stand{stop->standX,region.center.y,stop->standZ?stop->standZ:region.center.z};
+    // Keep the complete arrival zone in both the live shape and the X band.
+    for(double dx:{-.5,.5}) for(double dz:{-.5,.5})
+        if(!inInteractionZone(region,{stand.x+dx,stand.y,stand.z+dz})) return false;
+    Entity target;target.name=L"Rail pedestal boarding position";target.category=L"Object";
+    target.worker=index;target.id=stop->targetId();target.position=stand;target.distance=distanceXZ(s.player,stand);
+    target.zone.valid=true;target.zone.shape=3;target.zone.worker=index;target.zone.center=stand;
+    target.zone.width=target.zone.depth=.5;target.zone.height=region.height;
+    entities.push_back(std::move(target));return true;
+}
+// W53 (catalog has no row) calls the empty pedestal from stop 14 to the
+// upper platform stop 15 (E6 1cd00). W54 E6 enables it at the chest.
+bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned channels,std::vector<Entity>& entities) {
+    const auto& part=s.parts[w.part];
+    if(!part.guideReady || part.span.chunk!=s.primary || partBinding(part,0x0c000009)!=14) return false;
+    const auto region=sceneInteractionZone(w,8,0);
+    if(!region.valid) return false;
+    Entity target;target.name=BevelleCallPointName;target.category=L"Object";
+    target.worker=index;target.id=BevelleCallPointId;target.position=region.center;target.distance=distanceXZ(s.player,region.center);
+    // Enabled W53 reports channel 5 (0x20) with entry 5.
+    target.zone=region;target.zone.worker=index;target.inactive=!(channels&0x28);
+    entities.push_back(std::move(target));return true;
+}
 void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     auto& context=*static_cast<BuildContext*>(opaque);const auto& s=context.scene;const auto& script=view.script;const auto catalog=navigationCatalog(script);const auto course=butterflyCourse(script);
     const bool besaid=catalog && script.name=="bsyt0100";
@@ -448,6 +485,8 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
         if(course && index==course->first-1 && !s.parts[w.part].butterflyExiting && partBinding(s.parts[w.part],0x0c000041)==1)
             context.activeHuntStarter=static_cast<int>(i);
+        if(index==38 && bevelleRailScript(script) && boardingTarget(s,w,i,row.channels,context.entities)) continue;
+        if(index==53 && bevelleRailScript(script) && callPointTarget(s,w,i,row.channels,context.entities)) continue;
         if(catalog && script.name=="djyt0600" && index==63) {
             Entity lift;
             if(djoseLiftTarget(s,w.part,lift)) context.entities.push_back(std::move(lift));
@@ -477,8 +516,13 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         // is inactive, like trial controls. A missing prerequisite must not
         // silently remove one of the six seals from the player's list.
         const bool region=target && target->identity==3 && w.type==6;
-        if(activeEntries.empty() && !trial && !region && !presence) continue;
-        Entity e;e.worker=i;e.inactive=activeEntries.empty();e.swimApproach=catalog && script.name=="stbv0000" && (index==16 || index==17 || index==25 || index==26);
+        // Bevelle W16 has no talk entry: W54 opens it when the player touches
+        // it after the final ascent (g26==1). List it until collected.
+        const auto& chestPart=s.parts[w.part];
+        const bool contactChest=model==0x5002 && index==16 && script.name=="bvyt1100" && chestPart.guideReady &&
+            partBinding(chestPart,0x0c000026)==1 && !(partBinding(chestPart,0x01000a70,16)&16);
+        if(activeEntries.empty() && !trial && !region && !presence && !contactChest) continue;
+        Entity e;e.worker=i;e.inactive=activeEntries.empty() && !contactChest;e.swimApproach=catalog && script.name=="stbv0000" && (index==16 || index==17 || index==25 || index==26);
         e.usefulEntries=useful;e.authoredTrialControl=trial;
         e.resetTile=trial && script.name=="djyt0600" && index==67;
         if(bound && (!field<uint16_t>(s.actors[w.actor].bytes,2) || field<unsigned>(s.actors[w.actor].bytes,0x824)==0xcdcdcdcd)) continue;
@@ -495,6 +539,7 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(besaid) e.progressionBlocked=besaidTargetGateClosed(s.parts[w.part],index);
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
+        if(contactChest) {e.zone=touchZone(s,w);e.inactive=!e.zone.valid;}
         e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
             ((index>=48 && index<=55) || index==61 || index==62 || index==64);
         // Macalania's reset tiles reference worker 0 (the player's worker), not -1.
