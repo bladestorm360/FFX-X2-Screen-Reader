@@ -51,6 +51,7 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
     native.position=source.position; native.pushControl=source.pushControl;
     native.pushLocal=source.pushLocal; native.inactive=source.inactive;
     native.butterfly=source.butterfly; native.swimDepth=source.swimDepth; native.resetTile=source.resetTile;
+    native.fieldExit=source.category==L"Exit" && !source.swimDepth;
     native.swimChunk=source.swimChunk;
     copyInteractionShape(static_cast<const InteractionShape&>(source.zone),
                          static_cast<InteractionShape&>(native.zone));

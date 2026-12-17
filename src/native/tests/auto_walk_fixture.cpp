@@ -61,6 +61,12 @@ bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return console; }
 bool consent=false;
+bool exitSignal=false;
+bool navigationExitCallback(const Event&,int) {return exitSignal;}
+#ifndef FFX_NAV_CUES_INTEGRATION_TEST
+bool crossedExitBoundary(const InteractionShape&,Point,Point) {return false;}
+bool inInteractionZone(const NativeInteractionZone&,Point) {return false;}
+#endif
 bool pedestalConsentKey(unsigned scan) { return consent && scan==0x1c; }
 bool pedestalConsentVk(unsigned vk) { return consent && vk==VK_RETURN; }
 uint64_t pedestalConsentButtons() { return consent?pad::bit(pad::South):0; }
@@ -162,6 +168,18 @@ int main() {
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(memory!=0,"isolated native keyboard configuration");
     installAutoWalk();
+    Event loss;
+    const auto exitWalk=[] {begin();stopAutoWalk();leg.target.fieldExit=true;startAutoWalk();speech.clear();};
+    exitWalk();hooks.at(0x471980)(loss);
+    check(!autoWalkActive() && !keyboard()[0xc8] && speech.empty(),"exit candidate immediately releases steering");
+    hooks.at(0x46fed0)(loss);frames(2);
+    check(speech.empty(),"same-update map transfer retires the exit silently");
+    exitWalk();exitSignal=true;hooks.at(0x471980)(loss);exitSignal=false;frames(2);
+    check(!autoWalkActive() && speech.empty(),"a matching script exit is silent without a map request");
+    exitWalk();hooks.at(0x471980)(loss);frames(2);
+    check(speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled","unmatched takeover speaks once on the next update");
+    begin();player=leg.final;speech.clear();hooks.at(0x471980)(loss);frames(2);
+    check(!autoWalkActive() && speech.empty(),"an event at the last point owns its message");
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: dialogue" && !lastInterrupt,"dialogue stop speaks its reason once without interrupting");
     begin();speech.clear();player={100,0,0};updateAutoWalk();updateAutoWalk();

@@ -4,6 +4,7 @@
 // same-poll manual priority, 250 ms stale mask, 600 ms interrupted field gap,
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
+#include "map_transition.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
 #include "mod_menu.hpp"
@@ -47,7 +48,8 @@ uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collis
 int octant=-1;
 bool unstickRight=false,approachPressed=false;
 double best=-1;
-Point last,approachFrom,approachPrevious;
+std::atomic<bool> pendingExitLoss{false},exitWalk{false};
+Point last,lastMoveFrom,approachFrom,approachPrevious;
 FieldControlsSnapshot messageGuard;
 std::array<unsigned,4> scans{0xc8,0xcb,0xd0,0xcd};
 unsigned diveScan=0; int diveButton=-1;
@@ -184,9 +186,41 @@ void textOpened(Event& e) {
 }
 // Common 005E is also used by normal exits and authored events. Its owner
 // cancels immediately. Queue the reason without interrupting the native message.
-void controlDisabled(Event&) {
-    if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
-    stop("native player control disabled",ControlDisabled);
+void mapTransfer(Event&) {
+    // The map request can invalidate the route before a control-disable event.
+    // Resource callbacks may run off-owner. Use only the published walk kind.
+    pendingExitLoss=false;
+    if(autoWalkActive() && exitWalk.load()) requestStop("exit transfer");
+}
+bool destinationTookControl() {
+    NavLeg leg;
+    if(!navLeg(leg)) return false;
+    if(leg.target.resetTile) clearNavRoute();
+    // An exit can fire before the worker publishes arrival. Test the
+    // actual entry region or final point, never an intermediate waypoint.
+    const auto player=playerPosition();
+    const auto& zone=leg.target.zone;
+    // The interpreter can take control on either side of the movement update.
+    // Keep just the segment that delivered the current pose.
+    if(leg.target.fieldExit && std::abs(player.y-leg.final.y)<=8) {
+        const auto from=distanceXZ(last,player)>.1?last:lastMoveFrom;
+        if(crossedExitBoundary(zone,from,player)) return true;
+    }
+    if(!zone.talk && (leg.arrived || (zone.valid && inInteractionZone(zone,player)))) return true;
+    return distanceXZ(leg.goal,leg.final)<.01 && std::abs(leg.goal.y-leg.final.y)<.01 &&
+        distanceXZ(player,leg.final)<=1.0 && std::abs(player.y-leg.final.y)<=8;
+}
+void stopForControlLoss() {
+    if(autoWalkActive() && destinationTookControl()) stop("arrived");
+    else stop("native player control disabled",ControlDisabled);
+}
+void controlDisabled(Event& event) {
+    if(!autoWalkActive() || !walking.fieldExit || epoch!=generation()) {stopForControlLoss();return;}
+    if(navigationExitCallback(event,walking.worker) || destinationTookControl()) {stop("exit transfer");return;}
+    // A map request can follow this hook in the same field update. Drop
+    // steering now. Only an unmatched loss needs a cue on the next update.
+    pendingExitLoss=true;
+    if(!stop("native player control disabled")) pendingExitLoss=false;
 }
 void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattle()) resumePhase=ResumeNone;}
 // Battle completion can run without intervening field-input updates. Confirm
@@ -219,6 +253,7 @@ void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 unsigned autoWalkInputRevision() {return manualRevision.load(std::memory_order_acquire);}
 bool autoWalkActive() { return engaged && !cancel; }
 void startAutoWalk() {
+    pendingExitLoss=false;
     resumePhase=ResumeNone;resumeCancel=false;
     stop("new route",L"new route");
     NavLeg leg;
@@ -234,13 +269,13 @@ void startAutoWalk() {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
     if(leg.panelRevision && !panelMovementFresh(leg.panelRevision,leg.panelCapturedAt,GetTickCount64())) {output(noSafePanelRoute,false,"auto-walk");return;}
-    walking=leg.target;resumeRoom=currentRoom();
+    walking=leg.target;resumeRoom=currentRoom();exitWalk=walking.fieldExit;
     maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
     panelDrain=PanelDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
     panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
     epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
+    lastMoveFrom=last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
     scans=movementKeys();
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walking to "),planLiteral(announcement,leg.target.name.data()));
@@ -270,6 +305,7 @@ void serviceResume() {
     recordLog("auto walk resume after battle: %s",handler && handler(walking)?"requested":"unavailable");
 }
 void updateAutoWalk() {
+    if(pendingExitLoss.exchange(false) && epoch==generation()) announceStop(ControlDisabled);
     if(!engaged) serviceResume();
     if(engaged && epoch!=generation()) {stop("map changed",L"map changed");return;}
     if(!messageAllowsAssist()) {mask=0;return;}
@@ -352,7 +388,7 @@ void updateAutoWalk() {
 
     }
     if(!leg.target.swimDepth) {
-        if(delta>.1) { last=player; movingSince=now; }
+        if(delta>.1) { lastMoveFrom=last;last=player; movingSince=now; }
         const double distance=distanceXZ(player,leg.final);
         if(best<0 || distance<best-1) { best=distance; improved=now; }
         else if(now-improved>=15000) { stop("no progress",L"no progress"); return; }
@@ -533,6 +569,8 @@ void installAutoWalk() {
     // Inspect the installed source after the native language selection.
     // The native dialogue/control guard already blocks injection mid-call.
     hook(0x4b8980,nullptr,textOpened);
+    hook(0x46fed0,mapTransfer,nullptr);
+    hook(map_transition::Initialize,mapTransfer,nullptr);
     hook(0x471980,controlDisabled,nullptr); // verified native player-control disable
     hook(0x471a50,nullptr,controlRestored); // Common 005D ends a nonbattle takeover
     hook(0x382730,battleFinished,nullptr); // verified native battle completion

@@ -106,6 +106,10 @@ int main() {
     nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");
     nativeOwner=true;check(!keyboard()[0xc8],"a recovered worker route does not re-enable the pre-gap mask");
     updateAutoWalk();check(keyboard()[0xc8],"fresh native steering resumes after the target returns");
+    InteractionShape exitLine{};
+    exitLine.valid=true;exitLine.shape=2;exitLine.height=2;exitLine.center={-5,0,0};exitLine.end={5,0,0};
+    check(crossedExitBoundary(exitLine,{0,0,-2},{0,0,2}) && !crossedExitBoundary(exitLine,{6,0,-2},{6,0,2}) &&
+        !crossedExitBoundary(exitLine,{0,3,-2},{0,3,2}),"exit crossing requires the actual segment and floor");
     socketArrivalFixtures();
     // Feed the two recorded poses through the ordinary (height-sensitive)
     // waypoint owner. The log does not contain the intervening movement.
