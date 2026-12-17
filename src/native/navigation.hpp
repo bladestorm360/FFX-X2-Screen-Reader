@@ -56,7 +56,7 @@ struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};
     unsigned id=0,pushControl=0,pushLocal=0;int actor=-1,worker=-1;
     Point position;NativeInteractionZone zone;
-    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false;uintptr_t swimChunk=0;
+    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false,fieldExit=false;uintptr_t swimChunk=0;
 };
 static_assert(std::is_trivially_copyable_v<NativeRouteTarget> && std::is_trivially_destructible_v<NativeRouteTarget>);
 std::vector<unsigned> interactionEntries(uintptr_t worker,EntryMask entryMask,unsigned* channels=nullptr);
@@ -75,6 +75,8 @@ double actorContactRadius(uintptr_t actor,uintptr_t player);
 std::wstring pedestalInstruction(const Entity&);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
+bool navigationExitCallback(const Event&,int worker);
+bool crossedExitBoundary(const InteractionShape&,Point from,Point to);
 // A small walk-in circle on a floor tile whose own entry region is unusable.
 InteractionZone guideTileZone(const Entity& tile);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);

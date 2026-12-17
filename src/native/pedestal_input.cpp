@@ -203,6 +203,15 @@ PedestalNavigationState capturePedestalNavigationState() {
     if(active.segment>active.plan.moves.size()) return {};
     s.plan=active.plan;s.plan.moves.erase(s.plan.moves.begin(),s.plan.moves.begin()+active.segment);return s;
 }
+bool navigationExitCallback(const Event& event,int worker) {
+    if(event.parentRva!=pedestal_rva::Interpreter || !interpreter || interpreterEpoch!=generation() || worker<0) return false;
+    const auto controller=read<uintptr_t>(address(0xf26ae8));
+    if(!controller || worker>=read<uint16_t>(controller+0xc)) return false;
+    using Getter=uintptr_t(__cdecl*)(int);
+    if(reinterpret_cast<Getter>(address(0x46a7c0))(worker)!=interpreter || read<uint8_t>(read<uintptr_t>(interpreter))!=2) return false;
+    const auto signal=read<uintptr_t>(interpreter+0x90);
+    return signal && read<uint16_t>(signal+8,0xffff)==4;
+}
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&
