@@ -15,6 +15,7 @@
 #include "wakka.hpp"
 #include "auto_walk.hpp"
 #include "pedestal.hpp"
+#include "bevelle_rail.hpp"
 #include "lightning.hpp"
 #include "esc_details.hpp"
 #include "esc_opening_input.hpp"
@@ -120,6 +121,7 @@ void inputEvent(Event&) {
     pumpUtilities();
     updateAutoWalk();
     updatePedestalInput();
+    updateBevelleRail();
     if (!utilityConsoleActive() && !modMenuActive()) pumpPuzzleSolver();
 }
 void inputBefore(Event&) { if(observeGameThread()) { updateUtilityContext(); pumpController(); } }

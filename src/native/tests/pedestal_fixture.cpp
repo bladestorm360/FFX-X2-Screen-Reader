@@ -223,6 +223,9 @@ void ruleTests() {
         L"You are on the north side of the pedestal. Push from the north side.",
         "correct push-side guidance agrees with original Besaid motion");
     s.values[0x5c0000cc]=0; check(!pedestalPlan(1,7,s).blocked.empty(),"Besaid final push requires inserted sphere");
+    s=snapshot({90.1,-453.1,263.1},{{0x0c000007,0},{0x0c000008,64},{0x0c000029,1},{0x0c00001f,1},{0x0c000020,0},{0x0c000024,0}}); p=measuredPlan(7,13,s,"Bevelle stop-14 plan allocates no heap");
+    check(p.moves.empty() && std::wstring(p.blocked).find(L"call point")!=std::wstring::npos,"empty Bevelle pedestal at stop 14 directs to the call point instead of a push");
+    s.position.x=-18.7; check(measuredPlan(7,13,s,"Bevelle stop-15 plan allocates no heap").moves.size()==1,"called Bevelle pedestal at stop 15 keeps the original optional push");
     s=snapshot({.2215,-10,144.1042},{{0x0c00005a,1},{0x0c000064,0}}); p=measuredPlan(2,6,s,"Kilika production plan allocates no heap");
     check(p.moves.size()==2 && p.moves[0].goal.x>50 && p.moves[1].goal.z>196,"Kilika turns before crossing original depression edge");
     check(describePedestalApproach(p,s.position,{s.position.x+4,s.position.y,s.position.z}).find(L"Push from the west side.")!=std::wstring::npos,

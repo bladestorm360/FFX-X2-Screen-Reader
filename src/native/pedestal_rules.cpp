@@ -111,6 +111,9 @@ PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot
             if(plan.complete) break;
             if(s.get(0x0c000029)!=1 || (s.get(0x0c00001f)!=1 && s.get(0x0c000020)!=1) || s.get(0x0c000024))
                 plan.blocked=L"Power the optional upper-platform recess and finish the current rail ride first.";
+            // W38 E14 at stop 14 (x 90.1) is empty: the pedestal cannot be
+            // boarded there. W53 calls it to stop 15 (x -18.7), boarded with Left (E15).
+            else if(p.x>40) plan.blocked=L"This pedestal cannot be pushed from here. Walk into the Rail pedestal call point to call it to the upper platform stop, then board it there.";
             else move(plan,{p.x,p.y,203.59248},0x8000,PushMode::Scripted);
         }
         break;
