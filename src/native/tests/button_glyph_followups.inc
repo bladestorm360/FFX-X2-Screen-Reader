@@ -63,6 +63,20 @@ void buttonGlyphFixtures() {
         const auto prompt=[&] {return ownedPedestalInstruction(pushScene,target,plan);};
         check(prompt().find(L"Hold X or Backspace on the keyboard")!=std::wstring::npos,
             "owned Macalania guide names both saved push keys independent of the Confirm swap");
+        const auto launch=[&](Point player,Point forward,unsigned phase) {
+            nav::CameraScope view(forward,{forward.z,0,-forward.x},true);
+            pushScene.player=player;facts.values[0x0c0000a3]=phase;facts.values[0x0c000096]=4;
+            return ownedPedestalInstruction(pushScene,target,pedestalPlan(4,1,facts));
+        };
+        const auto guide=launch({-.699,.105,-149.253},{0,0,1},0);
+        const auto arrival=launch({33.095,39.994,3.488},{-1,0,0},0);
+        check(guide==arrival && guide.find(L"Push from the west side. Push east once.")!=guide.npos,
+            "Macalania guide and arrival use the first mound launch view across the ramp camera change");
+        facts.position=target.position={34,39.994,52};
+        const auto second=launch({34,39.994,43},{-1,0,0},1);
+        check(second.find(L"Push from the south side. Push north once.")!=second.npos && second.find(L"west side")==second.npos,
+            "second mound instruction gives only the required side after the first push");
+        facts.position=target.position={34,39,12};
         pushControls.bindings[5]=128;pushControls.bindings[54]=89;
         check(prompt().find(L"Hold Key 89 on the keyboard")!=std::wstring::npos,
             "owned Macalania arrival names a remapped secondary-only key once");
