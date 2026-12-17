@@ -209,7 +209,7 @@ PedestalPlan measuredPlan(unsigned control,unsigned local,const PedestalSnapshot
     const auto plan=pedestalPlan(control,local,s);
     trackPedestalAllocations=false;
     check(pedestalAllocations==0,reason);
-    check(plan.moves.size()<=2,"production pedestal plan stays within two fixed move rows");
+    check(plan.moves.size()<=3,"production pedestal plan stays within three fixed move rows");
     return plan;
 }
 void ruleTests() {
@@ -224,10 +224,12 @@ void ruleTests() {
         "correct push-side guidance agrees with original Besaid motion");
     s.values[0x5c0000cc]=0; check(!pedestalPlan(1,7,s).blocked.empty(),"Besaid final push requires inserted sphere");
     s=snapshot({.2215,-10,144.1042},{{0x0c00005a,1},{0x0c000064,0}}); p=measuredPlan(2,6,s,"Kilika production plan allocates no heap");
-    check(p.moves.size()==2 && p.moves[0].goal.x>50 && p.moves[1].goal.z>196,"Kilika turns before crossing original depression edge");
-    check(describePedestalApproach(p,s.position,{s.position.x+4,s.position.y,s.position.z}).find(L"Push from the west side.")!=std::wstring::npos,
-        "Kilika alignment begins on the west side before the northbound turn");
+    check(p.moves.size()==3 && p.moves[0].goal.z==170 && p.moves[1].goal.x>50 && p.moves[2].goal.z>196,"Kilika clears the diagonal boundary north before pushing east");
+    check(describePedestalApproach(p,s.position,{s.position.x+4,s.position.y,s.position.z}).find(L"Push from the south side.")!=std::wstring::npos,
+        "Kilika first push begins from the south side");
     s.position.x=50.01099; p=measuredPlan(2,6,s,"Kilika segmented production plan allocates no heap");
+    for(int sphere:{1,2,3}) {s.values[0x0c00005a]=sphere;check(pedestalPlan(2,6,s).blocked.empty(),"all native Kilika sphere values are accepted");}
+    s.values[0x0c00005a]=4;check(!pedestalPlan(2,6,s).blocked.empty(),"Glyph Sphere cannot authorize a Kilika push");s.values[0x0c00005a]=1;
     check(describePedestalApproach(p,s.position,{s.position.x-4,s.position.y,s.position.z}).find(L"Push from the south side.")!=std::wstring::npos,
         "Kilika side guidance changes after the original alignment segment");
     s=snapshot({0,-18,24},{{0x0c000099,1},{0x0c00009a,1},{0x0c00009b,0},{0x0c00009d,0},{0x0c00009e,0},{0x0c0000a1,1},{0x0c0000d9,0},{0x0c0000db,0}});
@@ -299,9 +301,9 @@ int main() {
         "starting already touching routes outward to clear native contact before re-entry");
     position(playerActor(),route.back()); walking=false; frame();
     check(pedestalActiveContact(target) && walking,"holding Space re-enters only after reaching the outside stage");
-    target=setup(2,6,{.2215,-10,144.1042}); values[0x0c00005a]=1; ready(target);
+    target=setup(2,6,{.2215,-10,170}); values[0x0c00005a]=1; ready(target);
     const auto pedestal=read<uintptr_t>(worker(6)+0x9c);
-    position(pedestal,{49.1,-10,144.1042}); target.position={49.1,-10,144.1042};
+    position(pedestal,{49.1,-10,170}); target.position={49.1,-10,170};
     refreshTargetZone(target,worker(6),1);
     check(target.zone.approach.x== -1 && target.zone.approach.z==0,
         "armed current segment keeps its west-side approach at .9 residual despite live plan threshold");
