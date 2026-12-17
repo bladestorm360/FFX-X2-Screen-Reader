@@ -28,7 +28,7 @@ constexpr unsigned MissingObservations=2;
 struct RouteCapture {OwnedNavTarget target;std::array<Point,PointLimit> points;unsigned count=0,epoch=0,revision=0,collisionSerial=0;};
 enum : unsigned {RoutePacket,TargetPacket,CameraPacket};
 struct Packet {unsigned kind=RoutePacket,slot=0,ticket=0;};
-struct CameraCapture {unsigned kind=CameraPacket;nav::CopiedCamera camera;unsigned revision=0,serial=0,audioContext=0,collisionSerial=0,epoch=0;};
+struct CameraCapture {unsigned kind=CameraPacket;nav::CopiedCamera camera;unsigned revision=0,serial=0,audioContext=0,collisionSerial=0,epoch=0;Point player;};
 std::atomic<unsigned> cameraSerial{0};
 async::AtomicSnapshot<CameraCapture> latestCamera;
 ProcessStorage<std::array<RouteCapture,Slots>> captures;
@@ -70,12 +70,16 @@ struct State {
     unsigned missing=0;
     speechq::Header header{};
     nav::CopiedCamera camera;
+    // Target whose direction was last spoken. A camera cut names its new bearing
+    // only while this room's native entity list still holds it; no elapsed window.
+    Entity spokenTarget;std::wstring spokenTargetName;unsigned spokenTargetEpoch=0;
 } ;
 ProcessStorage<State> state;
 State& owned() {return state.get();}
 void release(unsigned slot,unsigned ticket) {if(slot<Slots) tickets[slot].compare_exchange_strong(ticket,0,std::memory_order_release,std::memory_order_relaxed);}
 void clearOwned() {
     auto& s=owned();s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=s.activationContact=false;
+    s.spokenTargetName.clear();s.spokenTargetEpoch=0;
     s.revision=clearRevision.load(std::memory_order_acquire);known=false;publishEmpty();navRouteObservationPending=false;
 }
 bool current() {return state.ready() && owned().epoch==generation() && owned().revision==clearRevision.load(std::memory_order_acquire);}
@@ -119,6 +123,9 @@ bool sameHeldStand(const State& s,const Entity& target) {
     return s.heldPushWorker>=0 && target.worker==s.heldPushWorker && target.pushControl==3 && !target.zone.talk &&
         target.worker==s.target.worker && target.pushControl==s.target.pushControl && target.id==s.target.id && target.actor==s.target.actor;
 }
+void noteSpokenTarget(const Entity& target) {
+    auto& s=owned();s.spokenTarget=target;s.spokenTargetName=target.name.empty()?target.category:target.name;s.spokenTargetEpoch=generation();
+}
 void setRoute(const std::vector<Point>& points,const Entity& target,bool newRoute=false) {
     reconcile();auto& s=owned();if(!sameHeldStand(s,target)) s.arrivalReported=false;
     if(s.collision.panels.required || target.panelLocal) {
@@ -136,7 +143,7 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
         (target.name.empty()?target.category:target.name);
     s.target=target;known=!s.destination.empty();publishLeg();
     navRouteObservationPending=false;
-    if(newRoute) navRouteStopReported=false;
+    if(newRoute) {navRouteStopReported=false;if(known) noteSpokenTarget(target);}
 }
 bool passedLegEndpoint(Point start,Point goal,Point player) {
     const auto x=goal.x-start.x,z=goal.z-start.z,length=std::hypot(x,z);
@@ -232,13 +239,29 @@ void process(const speechq::Header& header,const std::wstring& bytes) {
         cut.camera=latest.camera;
         auto& s=owned();
         if(header.generation!=generation() || cut.revision!=clearRevision.load(std::memory_order_acquire) ||
-            cut.serial!=cameraSerial.load(std::memory_order_acquire) || cut.audioContext!=navAudioContextSerial() || cut.collisionSerial!=navCollisionSerial() ||
-            !s.ready || !s.allowed || s.collisionSerial!=cut.collisionSerial || s.audioContext!=cut.audioContext ||
-            s.routeEpoch!=s.epoch || s.arrived || s.missing || s.nextLeg>=s.legs.size()) return;
-        s.camera=cut.camera;s.header=header;
-        const auto goal=s.legs[s.nextLeg];const Point delta{goal.x-s.player.x,0,goal.z-s.player.z};
-        if(distanceXZ(s.player,goal)>.1) emit(routeSegmentText(distanceXZ(s.player,goal)/11.13,
-            cameraDirectionLabel(delta,s.camera.forward,s.camera.valid),setting(Setting::PartialSteps)!=0),"navigation-camera-cut");
+            cut.serial!=cameraSerial.load(std::memory_order_acquire) || cut.audioContext!=navAudioContextSerial() || cut.collisionSerial!=navCollisionSerial()) return;
+        const bool route=s.ready && s.allowed && s.collisionSerial==cut.collisionSerial && s.audioContext==cut.audioContext &&
+            s.routeEpoch==s.epoch && !s.arrived && !s.missing && s.nextLeg<s.legs.size();
+        if(route) {
+            s.camera=cut.camera;s.header=header;
+            const auto goal=s.legs[s.nextLeg];const Point delta{goal.x-s.player.x,0,goal.z-s.player.z};
+            if(distanceXZ(s.player,goal)>.1) emit(routeSegmentText(distanceXZ(s.player,goal)/11.13,
+                cameraDirectionLabel(delta,s.camera.forward,s.camera.valid),setting(Setting::PartialSteps)!=0),"navigation-camera-cut");
+            return;
+        }
+        // A route that is only briefly unusable stays silent; the cue is for a field without one.
+        if(known && !s.arrived) return;
+        // A native pedestal push held in this room speaks its own direction.
+        if(s.ready && s.epoch==header.generation && s.heldPushWorker>=0) return;
+        std::wstring text=L"Camera changed.";
+        if(s.spokenTargetEpoch==header.generation && !s.spokenTargetName.empty() && s.ready && s.epoch==header.generation) {
+            const auto live=std::find_if(s.live.begin(),s.live.end(),[&](const Entity& e) {return e.actor==s.spokenTarget.actor && e.worker==s.spokenTarget.worker && e.id==s.spokenTarget.id;});
+            if(live!=s.live.end()) {
+                const auto direction=cameraDirectionLabel({live->position.x-cut.player.x,0,live->position.z-cut.player.z},cut.camera.forward,cut.camera.valid);
+                if(std::wcscmp(direction,L"here") && std::wcscmp(direction,L"unknown")) text+=L" "+s.spokenTargetName+L" now "+direction+L".";
+            }
+        }
+        emit(std::move(text),"navigation-camera-cut");
         return;
     }
     if(kind>TargetPacket || bytes.size()*sizeof(wchar_t)!=sizeof(Packet)) return;Packet packet;std::memcpy(&packet,bytes.data(),sizeof(packet));
@@ -297,18 +320,21 @@ void captureNavCamera() {
     static nav::CopiedCamera previous;static unsigned previousRevision=0,previousEpoch=0;
     const auto revision=clearRevision.load(std::memory_order_acquire),epoch=generation();
     nav::CopiedCamera camera;
-    if(navRouteKnown() && !navRouteObservationPending.load(std::memory_order_acquire) && gameFocused() && !scene && nativeReaderResourcesReady() &&
+    // Sampled in the whole field, route or not. The first valid sample of a room is only the baseline.
+    if(gameFocused() && !scene && nativeReaderResourcesReady() &&
         !inBattle() && !modMenuActive() && !utilityConsoleActive() && !nativeFieldControlReason()) camera.valid=cameraBasis(camera.forward,camera.right);
     if(!camera.valid && !previous.valid) return;
     if(!camera.valid) cameraSerial.fetch_add(1,std::memory_order_acq_rel);
     const bool cut=previousRevision==revision && previousEpoch==epoch && nav::cameraCut(previous,camera);
     if(cut) cameraSerial.fetch_add(1,std::memory_order_acq_rel);
-    const CameraCapture sample{CameraPacket,camera,revision,cameraSerial.load(std::memory_order_acquire),navAudioContextSerial(),navCollisionSerial(),epoch};
+    CameraCapture sample{CameraPacket,camera,revision,cameraSerial.load(std::memory_order_acquire),navAudioContextSerial(),navCollisionSerial(),epoch};
+    if(cut) sample.player=playerPosition();
     latestCamera.publish(sample);
     if(cut) speechq::captureDomain(Domain,sample,epoch);
     previous=camera;previousRevision=revision;previousEpoch=epoch;
 }
 void resetNavAudio() {pauseNavAudio();clearNavRoute();publishPositionalCue(0,0,false,generation());}
+void noteNavCameraTarget(const Entity& target) {if(onOwner() && state.ready() && !(target.name.empty() && target.category.empty())) noteSpokenTarget(target);}
 void refreshNavCollision() {nav::requestNavigationScene();captureWallCues();}
 void routeNavAudio(const std::vector<Point>& points,const Entity& target) {
     if(!onOwner()) {if(!captureRoute(RoutePacket,points,target)) output(L"Navigation busy. Press again.",false,"navigation-pressure");nav::requestNavigationScene();return;}
