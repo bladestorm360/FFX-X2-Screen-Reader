@@ -176,16 +176,7 @@ void guideTargets(const nav::Scene& observation,std::vector<Entity>& found) {
 std::wstring instruction(const Entity& target) {
     if(auto guided=ownedGuidePedestalStep(owned().observation,target);!guided.empty()) return guided;
     auto& s=owned();PedestalPlan plan;if(!nav::scenePedestalPlan(s.observation,target,plan)) return L"The current pedestal state is unavailable.";
-    auto controls=s.observation.controls;controls.swap=false;const auto context=copiedControlContext(controls);
-    const bool single=!plan.moves.empty() && plan.moves.front().mode==PushMode::Single;
-    const unsigned raw=single?s.observation.confirmMask:0x40;
-    static constexpr unsigned masks[]={0x10,0x20,0x40,0x80,4,8,1,2,0x800,0x100};
-    std::vector<std::wstring> names;for(unsigned i=0;i<_countof(masks);++i) if(raw&masks[i]) {const auto& name=context.glyphs[0x30+i];if(!name.empty() && name!=L"unassigned control") names.push_back(name);}
-    for(unsigned i=0;i<4;++i) if(raw&(0x1000u<<i)) {const auto& name=context.glyphs[0x40+(1u<<i)];if(!name.empty() && name!=L"unassigned control") names.push_back(name);}
-    const auto binding=join(names,L" or ");
-    const auto action=binding.empty() || binding==L"unassigned control"?single?L"Confirm":L"the configured push control":binding;
-    const auto side=describePedestalApproach(plan,target.position,s.observation.player);
-    return (side.empty()?L"":side+L" ")+describePedestalPlan(plan,target.position,action);
+    return ownedPedestalInstruction(s.observation,target,plan);
 }
 void announce(const Pending& event,bool interrupt=true,bool index=true) {
     auto& s=owned();const auto rows=filtered();if(rows.empty()) return;if(s.selected>=rows.size()) s.selected=0;

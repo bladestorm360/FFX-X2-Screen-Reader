@@ -38,11 +38,13 @@ std::wstring pedestalConsentName(const PedestalPlan& plan) {
     for(unsigned i=0;i<_countof(nativeMasks);++i) if(nativeMasks[i]&mask) {
         for(unsigned action:{pad?i+14:i,pad?i+14:i+49}) {
             const auto name=nativeBindingName(action,pad);
-            if(!name.empty()) names.push_back(name);
+            if(!name.empty() && (names.empty() || names.back()!=name)) names.push_back(name);
             if(pad) break;
         }
     }
-    return names.empty()?single?L"Confirm":L"the configured push control":join(names,L" or ");
+    const auto binding=join(names,L" or ");
+    if(single) return binding.empty()?L"Confirm":binding;
+    return heldPushControl(binding,pad);
 }
 bool publishPedestalConsent(unsigned mask) {
     epoch=0; buttons=0; for(auto& key:keys) key=0; for(auto& key:movementKeys) key=0;
