@@ -31,6 +31,19 @@ Ordinary builds stage by default. `--no-deploy` also stages only. Developer
 deployment requires the guarded deploy script or the explicit `--deploy` flag
 after verification. `--release` and `--test-build` exclude the developer utilities.
 
+### Opt-in FFX-2 startup
+
+Add `--ffx2` to the proxy build to enable English startup and keyboard
+speech settings on the verified FFX-2 executable. For example, run
+`src\proxy\build_dinput8.bat --release --ffx2 --no-deploy`. The default
+build keeps the FFX and Will readers. `--ffx2-experimental` currently enables
+the same foundation. No experimental readers are included.
+
+F8 opens speech settings. Use Up and Down to move, Enter to open a submenu,
+Left and Right to change a setting, I for its description and Escape to
+return. F8 closes settings. Ctrl+Shift+F12 toggles the mod. Game menus,
+gameplay and Last Mission narration are outside this build.
+
 ## Test
 
 Run the same public native checks as Windows CI from Command Prompt.
@@ -38,6 +51,9 @@ Run the same public native checks as Windows CI from Command Prompt.
 ```bat
 python tools\run-build.py -- cmd.exe /d /c call src\native\tests\run_tests.bat --public
 ```
+
+The native suite includes synthetic X-2 startup, input and settings checks.
+Use `src\native\tests\run_tests.bat --ffx2` to run just those fixtures.
 
 Run the public installer checks from PowerShell.
 
