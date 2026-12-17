@@ -44,6 +44,18 @@ reach::Target target(const Entity& e,bool ownedFacts=false) {
         std::copy(e.zone.competing.begin(),e.zone.competing.end(),t.competing.begin()); }
     return t;
 }
+// Native contact heights depend on the animated body even at a fixed floor
+// pose. Compare each refresh to the original request, never to the last bob.
+// The worker cache and native-owner verdict checks still use exact targets.
+bool matchesOwnedRequest(const reach::Target& requested,reach::Target observed) {
+    constexpr double idleTolerance=.1;
+    if(requested.contactRadius>0 && observed.minY<=observed.maxY &&
+        std::abs(requested.minY-observed.minY)<=idleTolerance &&
+        std::abs(requested.maxY-observed.maxY)<=idleTolerance) {
+        observed.minY=requested.minY;observed.maxY=requested.maxY;
+    }
+    return reach::sameTarget(requested,observed);
+}
 void cancel(bool clear=true) {
     reach::latest.fetch_add(1,std::memory_order_release);stage=Stage::Idle;request=committed=0;
     if(clear && owner) {
@@ -89,12 +101,12 @@ void requestOwnedReachability(const nav::Scene& observation,std::vector<Entity>&
     if(nativeGameThread() || !ownedRequest.ready()) return;
     auto& previous=ownedRequest.get();
     // A command refreshes the entity vector before selecting from it. Reuse
-    // verdicts for the exact same copied context/targets, including an in-flight
+    // verdicts for the same copied context and targets, including an in-flight
     // prefix; clearing them on every refresh made the filter appear disabled.
     bool same=setting(Setting::HideUnreachable) && observation.geometryValid && previous.request &&
         previous.epoch==observation.epoch && previous.count==entities.size() &&
         previous.request==reach::latest.load(std::memory_order_acquire) && reach::sameContext(previous.context,observation.geometry);
-    if(same) for(unsigned i=0;i<previous.count;++i) if(!reach::sameTarget(previous.targets[i],target(entities[i],true))) {same=false;break;}
+    if(same) for(unsigned i=0;i<previous.count;++i) if(!matchesOwnedRequest(previous.targets[i],target(entities[i],true))) {same=false;break;}
     if(same) {
         for(unsigned i=0;i<previous.count;++i) entities[i].unreachable=i<previous.committed && previous.unreachable[i];
         (void)applyOwnedReachability(observation,entities);return;
@@ -120,7 +132,7 @@ bool applyOwnedReachability(const nav::Scene& observation,std::vector<Entity>& e
     reach::ResultBatch batch;if(!reach::results.tryRead(batch) || batch.request!=pendingRequest.request || batch.count>pendingRequest.count || batch.count>entities.size() || batch.count<=pendingRequest.committed) return false;
     bool changed=false;
     for(;pendingRequest.committed<batch.count;++pendingRequest.committed) {
-        auto& entity=entities[pendingRequest.committed];const bool hide=batch.unreachable[pendingRequest.committed] && reach::sameTarget(pendingRequest.targets[pendingRequest.committed],target(entity,true));
+        auto& entity=entities[pendingRequest.committed];const bool hide=batch.unreachable[pendingRequest.committed] && matchesOwnedRequest(pendingRequest.targets[pendingRequest.committed],target(entity,true));
         changed=changed || hide!=entity.unreachable;entity.unreachable=hide;pendingRequest.unreachable[pendingRequest.committed]=hide;
     }
     return changed;

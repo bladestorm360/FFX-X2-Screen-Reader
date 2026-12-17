@@ -1,5 +1,6 @@
 #include "external_fixture.hpp"
 #include "../reachability.hpp"
+#include "../navigation_scene.hpp"
 #include "../reachability_shared.hpp"
 #include "../settings.hpp"
 #include <algorithm>
@@ -84,6 +85,33 @@ bool destinationUnreachable(const Mesh& mesh,Point p,const Entity& e) {
 }
 }
 #include "collision_native_fixture.inc"
+// Model repeated eligible scene observations before the route worker runs.
+// The body bobs while the player's actual floor pose stays fixed.
+void idleContactBandFixture() {
+    static nav::Scene observation;
+    observation.epoch=epoch;observation.geometryValid=true;
+    observation.geometry.player={2,0,2};observation.geometry.floor=0;
+    observation.geometry.geometry.epoch=epoch;observation.geometry.geometry.scale=1;
+    observation.geometry.geometry.count=2;observation.geometry.geometry.vertexCount=6;
+    observation.triangles[0]={{0,1,2},{-1,-1,-1},0};observation.triangles[1]={{3,4,5},{-1,-1,-1},0};
+    observation.vertices[1]={{10,0,0,0}};observation.vertices[2]={{0,0,10,0}};
+    observation.vertices[3]={{20,0,20,0}};observation.vertices[4]={{30,0,20,0}};observation.vertices[5]={{20,0,30,0}};
+    std::vector<Entity> rows(1);auto& target=rows.front();target.worker=3;target.position={22,0,22};
+    target.zone.contactRadius=2;
+    const auto refresh=[&](double bob) {
+        target.zone.contactMinY=-10+bob;target.zone.contactMaxY=10-bob;
+        requestOwnedReachability(observation,rows);
+    };
+    refresh(0);const auto request=reach::latest.load();
+    for(unsigned i=1;i<=1193;++i) refresh(.01*(i%6));
+    check(ownedReachabilityChecking() && reach::latest.load()==request,"idle contact bob does not restart the outstanding Besaid scan");
+    drainReachabilityForTest();refresh(.02);
+    check(!ownedReachabilityChecking() && target.unreachable,"idle refresh accepts the complete verdict so list totals can resume");
+    refresh(.25);
+    check(ownedReachabilityChecking() && reach::latest.load()!=request && !target.unreachable,"a real change to the band starts a fresh scan");
+    drainReachabilityForTest();retireOwnedReachability();
+    std::puts("PASS: 1193 idle contact refreshes finish one owned reachability request without restarts.");
+}
 int main() {
     nativeOwner=GetCurrentThreadId();entered=CreateEventW(nullptr,TRUE,FALSE,nullptr);release=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     check(entered && release,"fixture synchronization");
@@ -187,6 +215,7 @@ int main() {
     resetReachability();besaidCollisionFixtures(list);
     put<uintptr_t>(0xf00740,0);pump();check(!reachabilityChecking(),"control loss retires request");
     resetReachability();stop=true;worker.join();CloseHandle(entered);CloseHandle(release);
+    std::thread idle(idleContactBandFixture);idle.join();
     check(!wrongThread && changes,"worker never reads native memory and filter commits on owner");
     std::puts("PASS: async reachability, blocked worker, pressure, cache, floor/gate/resource/epoch invalidation and unknown exit retention.");
 }
