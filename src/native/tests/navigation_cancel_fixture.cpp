@@ -91,8 +91,9 @@ int main() {
         nativeOwner=true;begin();check(autoWalkActive(),"real route starts real Auto walk");speech.clear();
         nativeOwner=nativeClear;clearNavRoute();
         nativeOwner=true;updateAutoWalk();
-        check(speech.empty() && !autoWalkActive(),"clearNavRoute then updateAutoWalk before explicit stop stays silent");
         stopAutoWalk();
+        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: route lost",
+            "route cleared before explicit cancellation still reports one stop");
     }
     nativeOwner=false;speechq::Header header{};header.generation=epoch;
     updateOwnedNavAudio(observation,mesh,{target},header,L"");
@@ -128,5 +129,5 @@ int main() {
         clearNavRoute();nativeOwner=true;
     }
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
-    std::puts("PASS: production route-clear/Auto walk interleaving stays silent for native and worker cancellation.");
+    std::puts("PASS: production route-clear/Auto walk interleaving reports one stop for native and worker cancellation.");
 }

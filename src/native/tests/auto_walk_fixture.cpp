@@ -6,6 +6,7 @@
 #include "../settings.hpp"
 #include "../text_plan.hpp"
 #include "../field_controls.hpp"
+#include "../speech_domains.hpp"
 #include "ready_speech_adapter.hpp"
 #include <map>
 #include <cstdio>
@@ -15,7 +16,8 @@ namespace ffx {
 std::atomic<int> scene{0};
 uint64_t clockValue=1000;
 unsigned epoch=1,replans=0;
-bool focused=true,battle=false,menu=false,console=false,known=true,enabled=true,camera=true;
+GameFocusState focus=GameFocusState::Game;
+bool battle=false,menu=false,console=false,known=true,enabled=true,camera=true;
 bool swimmingHud=false,hudPending=false;
 bool depthActive=true,padOwned=false;
 bool nativeOwner=true;
@@ -53,7 +55,8 @@ FieldControlsSnapshot fieldControlsForSource(unsigned slot,uintptr_t source) {
 FieldControlsClassification classifyFieldControls(const FieldControlsSnapshot&) {
     return hudPending?FieldControlsClassification::Pending:swimmingHud?FieldControlsClassification::Nonblocking:FieldControlsClassification::Blocking;
 }
-bool gameFocused() { return focused; }
+GameFocusState gameFocusState() {return focus;}
+bool gameFocused() {return focus==GameFocusState::Game;}
 bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return console; }
@@ -64,7 +67,7 @@ uint64_t pedestalConsentButtons() { return consent?pad::bit(pad::South):0; }
 void pedestalKeyboardInput(const uint8_t*) {}
 void pedestalControllerInput(const pad::State&) {}
 void pedestalPlayerInput(unsigned) {}
-int setting(Setting s) { return s==Setting::AutoWalk && enabled; }
+int setting(Setting s) { return s==Setting::Speech || (s==Setting::AutoWalk && enabled); }
 unsigned generation() { return epoch; }
 Point playerPosition() { return player; }
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
@@ -83,7 +86,10 @@ void resetNavAudio() {}
 void clearNavRoute() { known=false; }
 void refreshNavCollision() { ++replans; }
 #endif
-bool output(const std::wstring& text,bool interrupt,const char*) { lastInterrupt=interrupt;speech.push_back(text); return true; }
+bool output(const std::wstring& text,bool interrupt,const char* producer) {
+    if(menu && !speechq::modProducer(producer)) return false;
+    lastInterrupt=interrupt;speech.push_back(text);return true;
+}
 // Semantic-only fixture adapter: it checks bounded Literal/Concat recipes and
 // emits synchronously through the fake output. It provides no queue, worker,
 // Native heap, thread, or production latency evidence.
@@ -143,7 +149,7 @@ void check(bool value,const char* reason) { if(!value) { std::fprintf(stderr,"FA
 std::array<uint8_t,256> keyboard() { std::array<uint8_t,256> keys{}; autoWalkKeyboard(keys.data()); return keys; }
 void begin(Point destination={0,0,100}) {
     navRouteStopReported=false;
-    stopAutoWalk(); player={}; forward={0,0,1}; known=camera=focused=enabled=true;
+    stopAutoWalk(); player={}; forward={0,0,1}; known=camera=enabled=true;focus=GameFocusState::Game;
     menu=console=battle=false;resourcesReady=true; scene=dialogue=0; clockValue+=1000;
     *reinterpret_cast<uintptr_t*>(address(0xf26ae8))=address(0x1000000);
     *reinterpret_cast<uint8_t*>(address(0x1000000))=2;
@@ -161,14 +167,26 @@ int main() {
     begin();speech.clear();player={100,0,0};updateAutoWalk();updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: player relocated","relocation stop speaks once");
     begin();speech.clear();++epoch;updateAutoWalk();updateAutoWalk();
-    check(speech.empty(),"map transition leaves speech to the map announcement");
-    begin();speech.clear();stopAutoWalk();updateAutoWalk();check(speech.empty(),"explicit toggle cancellation stays silent");
+    check(speech.size()==1 && speech.back()==L"Auto walk stopped: map changed","a map transition reports the stop without stale destination data");
+    for(bool onNative:{true,false}) {
+        begin();speech.clear();nativeOwner=onNative;stopAutoWalk();stopAutoWalk();nativeOwner=true;updateAutoWalk();
+        check(speech.empty() && !autoWalkActive(),"internal handoffs retire a walk silently on either owner");
+        begin();speech.clear();nativeOwner=onNative;suspendAutoWalk();nativeOwner=true;updateAutoWalk();
+        check(speech.size()==1 && speech.back()==L"Auto walk stopped: field reset","field reset announces once on either owner");
+        begin();speech.clear();nativeOwner=onNative;releaseAutoWalk();nativeOwner=true;updateAutoWalk();
+        check(speech.size()==1 && speech.back()==L"Auto walk stopped: route lost","route retirement reports an unclaimed loss");
+        begin();speech.clear();check(claimNavRouteStopSpeech(),"route worker claims the reason");
+        nativeOwner=onNative;releaseAutoWalk();nativeOwner=true;updateAutoWalk();
+        check(speech.empty() && !autoWalkActive(),"route retirement cannot duplicate a claimed loss");
+    }
+    begin();speech.clear();startAutoWalk();
+    check(speech.size()==2 && speech.front()==L"Auto walk stopped: new route" && autoWalkActive(),"replacement has one stop reason and one new start");
     // Backslash during a walk stops it and says so, without reading or restarting the route.
     begin();speech.clear();check(toggleAutoWalkOff(),"Backslash during a walk is taken as the stop toggle");updateAutoWalk();updateAutoWalk();
-    check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped","the toggle stops the walk once and says Auto walk stopped");
+    check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped: cancelled","the toggle reports cancellation exactly once");
     speech.clear();check(!toggleAutoWalkOff() && speech.empty(),"with no walk active Backslash keeps its route command");
     begin();speech.clear();autoWalkPlayerInput(VK_ESCAPE);updateAutoWalk();
-    check(speech.empty() && !autoWalkActive(),"manual player-input cancellation stays silent");
+    check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: player input","manual input announces its cancellation");
     begin();speech.clear();known=false;updateAutoWalk();updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: route lost" && !claimNavRouteStopSpeech(),"unavailable route speaks one specific stop and claims worker retirement feedback");
     stopAutoWalk(); check(!autoWalkActive(),"manual revision checks start with autowalk stopped");
@@ -318,22 +336,28 @@ int main() {
     {
         auto* control=reinterpret_cast<uint8_t*>(address(0x1000000));
         begin();speech.clear();*control=0;hooks.at(0x471980)(e);
-        check(!autoWalkActive() && !keyboard()[0xc8] && speech.empty(),"the native takeover event cancels without competing with the game");
-        ++epoch;updateAutoWalk();check(speech.empty(),"the map change owns subsequent speech");
+        check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled" && !lastInterrupt,
+            "native takeover reports the reason without interrupting the game");
+        ++epoch;updateAutoWalk();check(speech.size()==1,"the map change cannot repeat an earlier stop");
         begin();speech.clear();*control=0;updateAutoWalk();
-        check(!autoWalkActive() && speech.empty(),"an already disabled controller also cancels silently on the native update");
+        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled","polled control loss reports its reason");
         *control=2;
-        updateAutoWalk();check(!keyboard()[0xc8] && speech.empty(),"restored control does not resume a retired walk");
+        updateAutoWalk();check(!keyboard()[0xc8] && speech.size()==1,"restored control does not resume a retired walk");
     }
     begin(); *reinterpret_cast<uint8_t*>(address(0x1000000))=0;
     check(!keyboard()[0xc8],"already disabled native field control cannot receive synthetic input");
-    for(unsigned context=0;context<7;++context) {
+    for(unsigned context=0;context<9;++context) {
         begin();speech.clear();
-        if(context==0) focused=false; if(context==1) battle=true; if(context==2) menu=true;
+        if(context==0) focus=GameFocusState::Foreign; if(context==1) battle=true; if(context==2) menu=true;
         if(context==3) console=true; if(context==4) scene=3; if(context==5) dialogue=1; if(context==6) enabled=false;
+        if(context==7) focus=GameFocusState::Unavailable; if(context==8) focus=GameFocusState::InputDialog;
         check(!keyboard()[0xc8],"context blocks injection in the same device poll"); updateAutoWalk();
-        if(context==2 || context==3 || context==6) check(speech.empty(),"menu, console and disabled-setting cancellation stay silent");
-        focused=enabled=true; menu=console=battle=false; scene=dialogue=0;
+        const wchar_t* reasons[]={L"focus lost",L"battle started",L"menu opened",L"input console opened",L"field unavailable",
+            L"dialogue",L"setting disabled",L"game focus unavailable",L"input dialog opened"};
+        updateAutoWalk();
+        check(speech.size()==1 && speech.back()==std::wstring(L"Auto walk stopped: ")+reasons[context] && !lastInterrupt,
+            "each unsafe context reports its failed check once without interrupting");
+        focus=GameFocusState::Game;enabled=true; menu=console=battle=false; scene=dialogue=0;
         check(!keyboard()[0xc8],"context cancellation requires a fresh destination command");
     }
     begin(); ++epoch; check(!keyboard()[0xc8],"map generation cancels stale input");
