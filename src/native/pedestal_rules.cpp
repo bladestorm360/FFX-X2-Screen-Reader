@@ -136,6 +136,8 @@ std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const 
         position=m.goal;
     }
     if(parts.empty()) return L"The pedestal is in position.";
+    if(plan.moves.front().mode==PushMode::Crossing)
+        return L"Push "+join(parts,L", then ")+L". Walk onto the entrance track. With Auto walk on, request the path to start the ride.";
     const bool single=plan.moves.front().mode==PushMode::Single;
     return L"Push "+join(parts,L", then ")+L". "+(single?L"Press "+action+L" once. ":L"Hold "+action+L" and move in the announced direction. ")+
         L"With Auto walk on, hold "+action+L" to push into position.";

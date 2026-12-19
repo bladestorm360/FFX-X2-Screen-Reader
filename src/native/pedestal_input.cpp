@@ -24,6 +24,8 @@ struct Session {
     UtilityScript script;
     PedestalPlan plan;
     unsigned epoch=0,segment=0,consent=0;
+    bool railWalk=false;
+    unsigned railInput=0;
     std::array<unsigned,2> directions{};
     bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
     uintptr_t signal=0,pawn=0;
@@ -175,7 +177,9 @@ void finished(Event& e) {
 bool approach() {
     const auto player=playerPosition();
     if(!active.target.zone.crossing && inInteractionZone(active.target.zone,player)) {
-        stopAutoWalk(); active.approaching=false; faceNavigationTarget(active.target); return true;
+        stopAutoWalk();
+        if(active.railWalk) active.railInput=autoWalkInputRevision();
+        active.approaching=false; faceNavigationTarget(active.target); return true;
     }
     if(!autoWalkActive() && !active.approaching) active.approaching=requestNavigationAssistRoute();
     active.approaching=active.approaching || autoWalkActive(); return false;
@@ -217,7 +221,7 @@ bool pedestalActivePlan(const Entity& target,PedestalPlan& plan) {
         target.pushLocal!=active.target.pushLocal || target.worker!=active.target.worker || target.id!=active.target.id) return false;
     plan=active.plan; plan.moves.erase(plan.moves.begin(),plan.moves.begin()+active.segment); return true;
 }
-void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& script,const PedestalPlan& plan) {
+static void armTarget(const NativeRouteTarget& target,const UtilityScript& script,const PedestalPlan& plan,bool walk) {
     if(!nativeGameThread()) return;
     stop("new target");
     observedCancel=cancelRevision.load(std::memory_order_acquire);
@@ -226,6 +230,10 @@ void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
         const auto consent=plan.moves.empty()?0:plan.moves.front().mode==PushMode::Single?pedestalConfirmMask():0x40;
         if(plan.complete || !plan.blocked.empty() || plan.moves.empty() || !target.zone.valid || target.inactive || !consent) return;
         active.target=target;active.script=script;active.plan=plan; active.epoch=generation(); active.consent=consent;
+        // Only an explicit entrance walk authorizes crossing W39. W38
+        // boarding and all other scripted pushes keep their held input.
+        active.railWalk=walk && target.pushControl==7 && plan.moves.front().mode==PushMode::Crossing;
+        if(active.railWalk) active.railInput=autoWalkInputRevision();
         unsigned index=0;for(const auto& move:plan.moves) {
             const auto bits=pedestalInputMask(move.held);
             if(move.held && pedestalLogicalInput(bits)!=move.held) {stop("invalid inverse input mapping");return;}
@@ -237,9 +245,12 @@ void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
         active.last=target.position; active.lastPlayer=playerPosition(); armed=true;
     }catch(...) {stop("unavailable verified state");}
 }
+void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& script,const PedestalPlan& plan) {
+    armTarget(target,script,plan,true);
+}
 void armPedestal(const Entity& target) {
     UtilityScript script;if(!pedestalScript(target.pushControl,script)) {stop("new target");return;}
-    try {OwnedNavTarget copied;if(!captureOwnedNavTarget(target,copied)) return;const auto plan=currentPedestalPlan(target);armPedestalOwned(copied.native,script,plan);}catch(...) {stop("unavailable verified state");}
+    try {OwnedNavTarget copied;if(!captureOwnedNavTarget(target,copied)) return;const auto plan=currentPedestalPlan(target);armTarget(copied.native,script,plan,false);}catch(...) {stop("unavailable verified state");}
 }
 void updatePedestalOwnedTarget(const NativeRouteTarget& target) {
     if(!nativeGameThread() || !armed || active.epoch!=generation() || target.worker!=active.target.worker || target.id!=active.target.id || target.pushControl!=active.target.pushControl || target.pushLocal!=active.target.pushLocal) return;
@@ -280,7 +291,8 @@ void updatePedestalInput() {
     const auto drained=drain; drain&=raw; if(drained) suppress(drained);
     if(!armed) return;
     const bool wasHeld=active.held;
-    active.held=(raw&active.consent)!=0;
+    if(active.railWalk && active.railInput!=autoWalkInputRevision()) {stop("walk command canceled");return;}
+    active.held=active.railWalk || (raw&active.consent)!=0;
     if(atDjoseGap() && (active.committed || !active.held)) {
         if(observeDjoseGap()) return;
         if(active.committed) {stop("native gap push ended");return;}
@@ -313,6 +325,9 @@ void updatePedestalInput() {
             output(live.blocked.data(),false,"pedestal-push");stop("state guard changed");return;
         }
         const bool walking=autoWalkActive();
+        if(active.railWalk && !wasHeld && !walking && !inInteractionZone(active.target.zone,player)) {
+            stop("entrance walk did not start",true);return;
+        }
         if((logical&0xf000) && !walking && !active.approaching) { stop("manual directional input"); return; }
         auto& move=active.plan.moves[active.segment];
         if(move.mode==PushMode::Slide && distanceXZ(snapshot.position,move.goal)<.8) {

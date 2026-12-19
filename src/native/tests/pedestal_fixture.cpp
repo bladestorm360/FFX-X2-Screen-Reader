@@ -104,7 +104,9 @@ Mesh readMesh() { Mesh mesh; mesh.openPlane=true; mesh.fixedHeight=true; mesh.pl
 bool faceNavigationTarget(const Entity&) { ++faces; return true; }
 bool faceNavigationTarget(const NativeRouteTarget&) {++faces;return true;}
 bool autoWalkActive() { return walking; }
-void stopAutoWalk() { walking=false; }
+unsigned inputRevision=0;
+unsigned autoWalkInputRevision() {return inputRevision;}
+void stopAutoWalk() { walking=false;++inputRevision; }
 void startAutoWalk() { walking=true; ++starts; }
 void routeNavAudio(const std::vector<Point>& points,const Entity&) { route=points; }
 // Semantic immediate handback adapter: production scheduling/data-age is
@@ -447,6 +449,30 @@ int main() {
     refreshTargetZone(target,worker(13),1);
     check(target.zone.crossing && target.zone.shape==2,"live target refresh preserves the consented entrance crossing");
     request(39,6); check(frame()==0 && !walking,"native Bevelle entrance ride ends injected walking and drains consent");
+    refreshTargetZone(target,worker(13),1);
+    position(playerActor(),{-20.255,-459.998,-217.67});
+    OwnedNavTarget rail;check(captureOwnedNavTarget(target,rail),"copy entrance pedestal");
+    const auto entrancePlan=currentPedestalPlan(target);
+    armPedestalOwned(rail.native,script,entrancePlan);startAutoWalk();
+    check(frame(0)==0 && walking && !capturePedestalNavigationState().crossing,"rail walk approaches without held input");
+    position(playerActor(),target.zone.center);
+    const auto entrances=starts;
+    check(frame(0)==0 && walking && starts==entrances+1 && capturePedestalNavigationState().crossing,
+        "Backslash alone hands the staged Bevelle walk to the crossing");
+    check(frame(0)==0 && starts==entrances+1,"hands-off crossing starts only once");
+    request(39,6);
+    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed,"W39 takes the hands-off walk without another request");
+    check(describePedestalPlan(currentPedestalPlan(target),target.position).find(L"hold")==std::wstring::npos,
+        "the automatic entrance never asks the player to hold a key");
+    armPedestalOwned(rail.native,script,entrancePlan);pedestalPlayerInput(VK_LEFT);
+    check(frame(0)==0 && !capturePedestalNavigationState().armed && starts==entrances+1,"manual movement cancels before another crossing");
+    armPedestalOwned(rail.native,script,entrancePlan);startAutoWalk();stopAutoWalk();
+    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed && starts==entrances+2,
+        "a canceled entrance cannot resume on the next input frame");
+    position(playerActor(),{-20.255,-459.998,-217.67});
+    armPedestalOwned(rail.native,script,entrancePlan);
+    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed && starts==entrances+2,
+        "a refused entrance walk cannot start a replacement approach");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1;
     write<unsigned>(base+0x1600000+0x60+5*4,29); ready(target);
     check(!pedestalConsentKey(0xc8),"movement-overlapping push never disables manual movement priority");

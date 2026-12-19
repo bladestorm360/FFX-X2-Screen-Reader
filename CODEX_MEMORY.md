@@ -1,5 +1,9 @@
 # FFX current memory — December16
 
+The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
+the track without a held push key. Verify step 1 separately from the
+optional call and boarding at step 13.
+
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record the hand-merges, including the partial #43 and #45 adoptions. PR #44
 passed exact-route and timing comparisons on two retained large floors.

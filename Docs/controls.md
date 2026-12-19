@@ -607,6 +607,12 @@ announce the actual configured key or controller button. With **Auto walk On**,
 select **Pedestal**, press **Backslash**, then **hold the announced push control**.
 Release it or use manual movement to cancel assistance. Each scripted animation
 stops assistance after that action; request the next push separately.
+
+At the Bevelle entrance with **Auto walk On**, select **Rail pedestal**
+and press **Backslash** once. Leave the push and direction keys released.
+The walk crosses the entrance track. The optional upper-platform call
+and boarding at step 13 keep their separate instructions.
+
 Sphere placement and removal use the separate
 **Pedestal sphere recess** destination. Upper Djose and Zanarkand one-shot
 animations remain distinct from held push actions. Bevelle rail turns and

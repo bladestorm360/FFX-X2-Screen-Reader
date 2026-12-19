@@ -11,6 +11,11 @@ Airship Cid identification and offline verification are **complete**; guarded de
 The Baaj report is closed by user gameplay confirmation: Besaid correctly remains inactive without its treasure, and every eligible seal works. Final door opening with all six prerequisites was not tested in this save. See [Baaj evidence and confirmation](baaj_seals_20261020.md).
 ## Identification and observations
 
+The Bevelle entrance walk authorizes the W39 crossing until entry 6
+takes control. A canceled walk or a changed rail binding ends that
+assistance. Only the junction reader samples rotating arrow phases.
+W38 boarding at the optional platform still requires a held direction.
+
 `navigation.cpp::installNavigation` connects query input, native movement/actor/
 interaction events, owned observations, reachability, pedestal and Auto walk.
 `navigation_observations.cpp` captures the native scene; `navigation_scene.cpp`
