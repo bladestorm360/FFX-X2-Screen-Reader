@@ -34,6 +34,7 @@ void refreshButterflyTarget(Entity&) {check(false,"legacy affine butterfly refre
 void refreshButterflyStarter(Entity&) {check(false,"legacy affine starter refresh entered");}
 void hotkey(unsigned vk,void(*fn)(bool)) {navigationKeys[vk]=fn;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+bool nativeResourceLoading() noexcept {return false;}
 bool deferNativeAction(NativeAction action) {
     check(nativeOwner,"intent stays on Native action owner");bool ready=action.prepare(action);
     if(ready) {action.invoke(action);++actions;}else ++refusals;
@@ -41,8 +42,13 @@ bool deferNativeAction(NativeAction action) {
 }
 void installAutoWalk() {}void installPedestal() {}void installBevelleRail() {}
 void stopAutoWalk() {++manualInputRevision;}
+void suspendAutoWalk() {stopAutoWalk();}
+void releaseAutoWalk() {stopAutoWalk();}
+bool toggleAutoWalkOff() {return false;}
+bool autoWalkResumePending() {return false;}
+void setAutoWalkResume(AutoWalkResume) {}
 void startAutoWalk() {check(nativeOwner,"approved start stays Native");++starts;}
-void cancelPedestal() {}
+void cancelPedestal() {fixturePedestal={};}
 void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&) {check(nativeOwner,"arming stays Native");++arms;}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {check(nativeOwner,"POD assistance handback stays Native");}
 bool faceNavigationTarget(const NativeRouteTarget&) {check(nativeOwner,"facing stays Native");++faces;return true;}
@@ -63,6 +69,37 @@ void work() {nativeOwner=false;ffx::drainSpeechDomainsForTest();ffx::drainReacha
 void key(unsigned vk,bool shift=false) {nativeOwner=true;navigationKeys.at(vk)(shift);}
 void fresh(unsigned events=3) {for(unsigned i=0;i<events;++i) {ownerEvent();work();}}
 ffx::Entity selected() {ffx::Entity target;nativeOwner=false;check(ffx::navigationSelectedForTest(target),"owned command selection available");nativeOwner=true;return target;}
+void railIntentFixture() {
+    using namespace ffx;
+    prepare("bvyt1100");setScene();
+    check(nav::captureNavigationScene(sceneCapture,nav::navigationObservationRevision(),false),"capture Bevelle entrance");
+    Entity rail;rail.name=L"Rail pedestal";rail.worker=rail.pushLocal=13;rail.pushControl=7;rail.id=20639;
+    rail.position={-20.260,-460.017,-36.250};rail.zone.valid=true;
+    auto& part=sceneCapture.parts[sceneCapture.workers[13].part];
+    check(part.guideReady,"retained Bevelle guide bindings captured");
+    // Upstream reads the rotating arrows directly at the junction. They
+    // must not become prerequisites for starting or updating the walk.
+    bool node=false;
+    for(unsigned i=0;i<part.bindings.count;++i) {
+        auto& row=part.bindings.rows[i];
+        check(row.binding<0x0c00000b || row.binding>0x0c000011,"no arrow phase in rail movement guards");
+        if(row.binding==0x0c000008) {--row.value;node=true;}
+    }
+    check(node,"retained Bevelle node guard");
+    auto& active=fixturePedestal;active.armed=active.held=true;active.epoch=generation();
+    active.worker=active.local=13;active.id=rail.id;active.control=7;
+    sceneCapture.pedestal=active;
+    const auto accepted=actions,spoken=navigationSaid.size();
+    nativeOwner=false;
+    for(unsigned i=0;i<2;++i)
+        check(nav::submitNavigationIntent(sceneCapture,rail,nav::Intent::UpdatePedestal,manualInputRevision,nav::navigationIntentRevision()),
+            "queue two refreshes before the changed node is observed");
+    nativeOwner=true;nav::dispatchNavigationIntents();
+    check(!active.armed && actions==accepted && navigationSaid.size()==spoken+1 &&
+        navigationProducers.back()=="navigation-action-canceled","changed node retires the rail session once despite a queued refresh");
+    resetNavigation();
+    std::puts("PASS: Bevelle rail phase ownership, real binding rejection and one cancellation");
+}
 void remiemPassageFixture() {
     using namespace ffx;
     prepare("nagi0000");setScene();put(savedData.data(),uint16_t{223});
@@ -107,8 +144,9 @@ void remiemPassageFixture() {
 }
 #include "mushroom_rock_passage_fixture.inc"
 }
-int main() {try {
+int main(int argc,char** argv) {try {
     using namespace ffx;check(startAtelResources(),"pipeline resource bootstrap");installAtelResources();installNavigation();
+    if(argc==2 && std::string(argv[1])=="--bevelle-rail") {railIntentFixture();return 0;}
     remiemPassageFixture();
     statuePassageFixture();
     // Native encoded title getter: all requested IDs share a controlled ready
@@ -163,7 +201,8 @@ int main() {try {
     check(guide(OwnedGuideAction::Previous).find(L"Step 1 of")!=std::wstring::npos,"owned previous clamps at first step");
     changeGuideValue(0x5c0000ec,1);check(guide(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"state change cannot auto-advance manual selection");
     check(guide(OwnedGuideAction::Expected).find(L"Step 2 of")!=std::wstring::npos,"expected follows actual copied durable checkpoint");
-    check(guide(OwnedGuideAction::Step).find(L"Step 2 of")!=std::wstring::npos,"expected moves manual selection to the exact step");
+    check(guide(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"Besaid expected step preserves manual selection");
+    check(guide(OwnedGuideAction::Next).find(L"Step 2 of")!=std::wstring::npos,"manual next reaches the reported checkpoint");
     check(guide(OwnedGuideAction::Next).find(L"Step 3 of")!=std::wstring::npos,"manual next advances one step");guide(OwnedGuideAction::Completed);
     check(guide(OwnedGuideAction::Step).find(L"Step 3 of")!=std::wstring::npos,"completion without a new exact step leaves manual selection unchanged");
     for(unsigned i=0;i<20;++i) guide(OwnedGuideAction::Next);check(guide(OwnedGuideAction::Step).find(L"Step 13 of 13")!=std::wstring::npos,"last-step clamp preserved");
@@ -242,8 +281,8 @@ int main() {try {
         // W9 takes field control and disables its collision before setting the hunt flag.
         put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);
         sample();sample();
-        check(navigationSaid.size()==routed && !navLeg(leg),
-            "starter contact retires the audible leg silently while the start script holds control");
+        check(navigationSaid.size()==routed && navRouteObservationPending && navLeg(leg) && leg.pendingObservation,
+            "starter contact pauses the audible leg silently while the start script holds control");
         scalar=1;put(starter.data()+2,uint16_t{0});put(controller.data(),uint8_t{2});sample();sample();
         check(!navRouteKnown() && navigationSaid.size()==routed,
             "confirmed hunt activation has no navigation loss or arrival announcement");
@@ -269,6 +308,7 @@ int main() {try {
         huntFixture=false;triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
         resetNavigation();
     }
+    railIntentFixture();
     std::printf("PASS: production owned navigation commands, batched names, five equal outputs, depth route, guarded Native start/manual cancellation, source reuse, pressure and reset.\nMETRIC cold copied pipeline %.3fms; semantic domain/mutation adapters, real EV/getter/resource/route code. No game/backend/audible claim.\n",cold);
     return 0;
 }catch(const std::exception& e) {observe=false;std::fprintf(stderr,"FAIL: service fixture exception %s\n",e.what());return 1;}}

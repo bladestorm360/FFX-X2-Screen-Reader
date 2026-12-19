@@ -103,7 +103,8 @@ bool nativeReaderResourcesReady() noexcept {return true;}
 void prepareCopiedControlSnapshot(CopiedControls& controls) {controls={};}
 OwnedTextContext copiedControlContext(const CopiedControls&) {return {};}
 unsigned pedestalConfirmMask() {return 0x20;}
-PedestalNavigationState capturePedestalNavigationState() {return {};}
+PedestalNavigationState fixturePedestal;
+PedestalNavigationState capturePedestalNavigationState() {return fixturePedestal;}
 void preparePedestalZone(Entity&,uintptr_t) {}
 void refreshSwimmingGoal(Entity&) {}
 std::wstring nativeAreaName(int) {++foreignReads;return {};}
