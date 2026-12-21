@@ -12,6 +12,15 @@ gameplay support. `profile*.cpp`, `profile_extensions_data.hpp` and
 masked original bodies; a similar function name or blanket address delta is
 insufficient. Preserve complete body/caller/operand qualification when extending.
 
+`src/proxy/input_fallback.hpp` wraps only the nonaggregated ANSI DirectInput
+factory requested by the FFX main module. If enumeration finds no mouse and
+Windows cannot create the system mouse, an inert device returns zero state
+and no events. This keeps FFX's startup mouse lookup valid. Windows may
+also expose a system keyboard without a raw keyboard attached. Only a
+successful raw device scan confirming that absence enables the foreground
+Win32 keyboard fallback. Focus loss and unacquire clear held keys and
+buffered transitions. Taps entirely between samples can be missed.
+
 The native owner captures ready scalars/encoded data. `hooks.cpp`, `hook_calls.cpp`
 and `native_action.hpp` preserve original argument stacks, registers, return and
 callee cleanup; handlers do not reconstruct arbitrary guessed native prototypes.
