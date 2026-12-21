@@ -26,10 +26,10 @@ bool resolveNativeExtensionsAt(uintptr_t base,unsigned imageSize) {
     std::map<unsigned,unsigned> candidate;
     // The executable hash was verified before this is called. Never infer a
     // blanket delta: each full signature must match exactly once in its window.
-    for(const auto& spec:extensionSignatures) {
+    const auto resolve=[&](const ExtensionSignature& spec,bool exact=false) {
         const bool movieOnly=nativeProfile==NativeProfile::MovieCaptions;
         const unsigned movieRva=movieProfileRva(spec.rva);
-        if(movieOnly && !movieRva && spec.rva!=0x548cf4 && spec.rva!=0x67c90a) continue;
+        if(movieOnly && !movieRva && spec.rva!=0x548cf4 && spec.rva!=0x67c90a) return true;
         const auto tokens=nativeProfile==NativeProfile::Installed && spec.installedTokens ? spec.installedTokens : spec.tokens;
         const auto size=nativeProfile==NativeProfile::Installed && spec.installedSize?spec.installedSize:spec.size;
         unsigned start=std::max(0x1000u,spec.rva-4096),end=std::min(imageSize,spec.rva+4096+size);
@@ -51,9 +51,24 @@ bool resolveNativeExtensionsAt(uintptr_t base,unsigned imageSize) {
             for(unsigned i=0;i<size;++i) if(tokens[i]>=0 && bytes[pos+i]!=tokens[i]) { same=false; break; }
             if(same && wordGetterMatches(base,imageSize,spec,start+pos,candidate)) { ++matches; found=start+pos; }
         }
-        if(matches!=1) { recordLog("native extension refused rva=%x matches=%u",spec.rva,matches); return false; }
+        if(matches!=1 || (exact && found!=spec.rva)) {
+            recordLog("native extension refused rva=%x matches=%u found=%x",spec.rva,matches,found);
+            return false;
+        }
         candidate[spec.rva]=found;
         recordLog("native extension matched rva=%x installed=%x bytes=%u",spec.rva,found,size);
+        return true;
+    };
+    for(const auto& spec:extensionSignatures) if(!resolve(spec)) return false;
+    // Installed-only evidence, separate from the generated archive catalog.
+    // Match the whole nine-byte frame setup and mask only the cookie address.
+    // The edge globals are fixed for this image, so reject even a unique move.
+    constexpr int slideBytes[]={0x55,0x8b,0xec,0x81,0xec,0xd8,0,0,0,0xa1,-1,-1,-1,-1,
+        0x33,0xc5,0x89,0x45,0xfc,0x53,0x56,0x57,0x8b,0x15};
+    if(nativeProfile==NativeProfile::Installed && imageSize>=slide_rva::CollisionMode+4 &&
+        resolve({slide_rva::Enter,slideBytes,_countof(slideBytes),0,0,0,nullptr},true)) {
+        candidate[slide_rva::VertexPointers]=slide_rva::VertexPointers;
+        candidate[slide_rva::CollisionMode]=slide_rva::CollisionMode;
     }
     for(const auto& operand:extensionOperands) {
         if(nativeProfile==NativeProfile::MovieCaptions && !candidate.count(operand.owner)) continue;

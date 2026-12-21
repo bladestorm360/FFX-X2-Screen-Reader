@@ -446,6 +446,11 @@ void pumpController() {
     publish(result.exclusive || modMenuActive() || utilityConsoleActive());
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }
+bool fieldMovementStick(int& x,int& y) {
+    // pumpController has already checked the frame and device on this thread.
+    if(!owned.load(std::memory_order_acquire)) return false;
+    x=physicalState.lx;y=physicalState.ly;return true;
+}
 void resetControllerInput(unsigned previousEpoch) {
     owned=false;
     auto previous=fallbackControls.load(std::memory_order_acquire);

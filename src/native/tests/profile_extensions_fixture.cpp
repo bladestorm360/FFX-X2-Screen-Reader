@@ -95,6 +95,26 @@ int main() {
     *reinterpret_cast<int*>(base+expected.at(0x45e6b0)+54)=getter-static_cast<int>(expected.at(0x45e6b0)+58);
     check(resolveNativeExtensionsAt(base,size),"exact installed layout variant");
     check(extendedAddresses==expected,"installed layout preserves instruction-derived mappings");
+    // Only the installed image has a qualified slide address. The four
+    // cookie bytes vary with relocation. All nine prologue bytes matter.
+    constexpr unsigned slide=0x43e180;
+    const unsigned char slideEntry[]={0x55,0x8b,0xec,0x81,0xec,0xd8,0,0,0,0xa1,1,2,3,4,
+        0x33,0xc5,0x89,0x45,0xfc,0x53,0x56,0x57,0x8b,0x15};
+    auto* body=reinterpret_cast<uint8_t*>(base+slide);
+    memcpy(body,slideEntry,sizeof(slideEntry));
+    check(resolveNativeExtensionsAt(base,size) && extendedAddresses.count(slide) && profileRva(slide)==slide,
+        "installed slide with relocated cookie qualifies for native contact");
+    body[8]=1;
+    check(resolveNativeExtensionsAt(base,size) && extendedAddresses==expected && validateNativeDependencies(),
+        "changed slide prologue removes only native wall contact");
+    body[8]=0;
+    memcpy(body+128,slideEntry,sizeof(slideEntry));
+    check(resolveNativeExtensionsAt(base,size) && extendedAddresses==expected,
+        "ambiguous slide leaves the displacement reader available");
+    memset(body,0,sizeof(slideEntry));
+    check(resolveNativeExtensionsAt(base,size) && extendedAddresses==expected,
+        "a lone displaced slide cannot use the installed edge globals");
+    memset(body+128,0,sizeof(slideEntry));
     auto* escLayout=reinterpret_cast<uint8_t*>(base+expected.at(0x290130)+103);
     *escLayout=12;check(!resolveNativeExtensionsAt(base,size),"old private Escape fields cannot qualify as Installed update body");
     *escLayout=28;check(resolveNativeExtensionsAt(base,size),"exact Installed Escape update and moved menu operand restore qualification");

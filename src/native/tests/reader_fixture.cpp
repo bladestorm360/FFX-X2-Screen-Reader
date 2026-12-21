@@ -70,6 +70,12 @@ bool readerResourceLoading=false;
 bool nativeResourceLoading() noexcept {return readerResourceLoading;}
 bool outputAt(const std::wstring& text,bool interrupt,const char* producer,unsigned epoch) { return epoch==generation() && output(text,interrupt,producer); }
 bool controllerOwned() { return testPad; }
+pad::State fixtureStick;
+bool fixtureStickReady=true;
+bool fieldMovementStick(int& x,int& y) {
+    if(!fixtureStickReady) return false;
+    x=fixtureStick.lx;y=fixtureStick.ly;return true;
+}
 NavigationKeyboardAssist searchKeyboard=nullptr;NavigationControllerAssist searchController=nullptr;
 void setNavigationInputAssist(NavigationKeyboardAssist k,NavigationControllerAssist c) {searchKeyboard=k;searchController=c;}
 void openHiddenAirshipMenu() {}
@@ -107,7 +113,9 @@ void prepareNavRetirement() {}
 void resetNavAudio() {fixtureRoute=false;}
 void clearNavRoute() {fixtureRoute=false;}
 void stopAutoWalk() {}
-bool toggleAutoWalkOff() {return false;}
+bool fixtureWalking=false,fixturePushing=false;
+bool autoWalkActive() {return fixtureWalking;}
+bool toggleAutoWalkOff() {const bool was=fixtureWalking;fixtureWalking=false;return was;}
 void suspendAutoWalk() {}
 AutoWalkResume fixtureResume=nullptr;
 void setAutoWalkResume(AutoWalkResume handler) {fixtureResume=handler;}
@@ -122,7 +130,7 @@ std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruct
 bool nativeReaderResourcesReady() noexcept {return true;}
 unsigned autoWalkInputRevision() {return 0;}
 unsigned pedestalConfirmMask() {return 0x20;}
-PedestalNavigationState capturePedestalNavigationState() {return {};}
+PedestalNavigationState capturePedestalNavigationState() {PedestalNavigationState state;state.held=fixturePushing;return state;}
 void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&) {}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {}
 bool testBlitzMirror=false;
@@ -149,7 +157,11 @@ struct Listener { Handler enter, leave; };
 std::map<unsigned, std::vector<Listener>> listeners;
 std::map<unsigned, void(*)(bool)> keys;
 std::vector<std::pair<std::wstring, bool>> said;
-bool hook(unsigned id, Handler enter, Handler leave) { listeners[id].push_back({enter,leave}); return true; }
+bool acceptSlide=false,slideAttempted=false;
+bool hook(unsigned id, Handler enter, Handler leave) {
+    if(id==0x43e180) {slideAttempted=true;if(!acceptSlide) return false;}
+    listeners[id].push_back({enter,leave}); return true;
+}
 uintptr_t battleSoundTarget=0,battleAvailabilityTarget=0;
 bool hookAddress(uintptr_t target,unsigned id,Handler enter,Handler leave) {
     if(id==0x486b00) battleSoundTarget=target;
@@ -346,6 +358,8 @@ void navigationFixturePump() {
         Event e;e.epoch=generation();e.rva=0x225930;for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
     }drainSpeechDomainsForTest();}
 }
+#include "movement_contact_fixture.inc"
+#include "native_slide_followups.inc"
 void expect(const wchar_t* text, const char* why) {
     navigationFixturePump();
     prepareCopiedControlNames();drainSpeechDomainsForTest();
@@ -431,7 +445,9 @@ int main(int argc, char** argv) {
         return EXCEPTION_EXECUTE_HANDLER;
     });
     try {
-    if (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0)
+    acceptSlide=argc>1 && std::strcmp(argv[1],"--native-slide")==0;
+    const bool fallback=argc>1 && std::strcmp(argv[1],"--manual-contact")==0;
+    if (acceptSlide || fallback || (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0))
         nativeProfile = NativeProfile::Installed;
     for(const auto& spec:extensionSignatures) {
         bool fixed=false; for(const auto& pair:nativeAddresses) if(pair.reference==spec.rva) fixed=true;
@@ -446,7 +462,12 @@ int main(int argc, char** argv) {
     // synthetic host. In Installed that slot is the *mapped* saved-character
     // getter3853F0; keep the newly stubbed roster function in separate memory.
     // Actual installed signature uniqueness is checked by profile/preflight.
-    if(nativeProfile==NativeProfile::Installed)extendedAddresses[0x385330]=0x20f1000;
+    if(nativeProfile==NativeProfile::Installed) {
+        extendedAddresses[0x385330]=0x20f1000;
+        extendedAddresses[0x43e180]=0x43e180;
+        extendedAddresses[0xf01aec]=0xf01aec;
+        extendedAddresses[0x1fc44b4]=0x1fc44b4;
+    }
     testBase=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2800000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));
     check(testBase!=0,"isolated memory");
     if (nativeProfile == NativeProfile::Installed) {
@@ -479,6 +500,22 @@ int main(int argc, char** argv) {
     // unstubbed getter runs zeroed fixture memory: the reference profile reads 0xffff
     // (Auto walk then refuses to start) and the installed profile faults.
     stub(0x46c840,reinterpret_cast<void*>(noMessageMode));
+    if(acceptSlide || fallback) {
+        installNavigation();
+        check(slideAttempted,"installed profile attempts the qualified slide hook");
+        if(acceptSlide) nativeSlideFixture();
+        else {
+            check(!listeners.count(0x43e180),"failed registration leaves the displacement reader available");
+            constexpr unsigned actor=0x2240000,controller=0x2250000;
+            set<uintptr_t>(0x1fc44e4,address(actor));set<unsigned>(0x1fc44e0,1);
+            set<uintptr_t>(0xf00740,address(actor));set<uint16_t>(actor+2,1);
+            set<unsigned>(actor+0x194,0x200);
+            set<uintptr_t>(0xf26ae8,address(controller));set<uint8_t>(controller,2);
+            djoseMovementFixture(actor);
+            std::puts("PASS: displacement fallback, pinned holds, stick noise, re-presses and digital turns.");
+        }
+        return 0;
+    }
     followupStubs(); navigationIdentityFixtures(); airshipPassageFixtures();
     polishTextFixtures();
     const auto battleSound=testBase+(nativeProfile==NativeProfile::Installed?0x486ba0:0x486b00);
@@ -509,6 +546,8 @@ int main(int argc, char** argv) {
     const auto listAvailabilityReturn=drawProbe(listDrawer+0xc08,false);
     setSetting(Setting::MenuIndex,1);
     installFieldMenus(); installMessages(); installSystemMenus(); installSphereGrid(); installBattle(); installNavigation();
+    check(slideAttempted==installedBattle && !listeners.count(0x43e180),
+        "unqualified profile and refused slide registration both run the displacement replays");
     check(battleSoundTarget==battleSound,"validated battle buzzer resolves the active profile target");
     check(battleAvailabilityTarget==availabilityTarget,"validated draw edges resolve the original availability predicate");
     setSetting(Setting::MenuIndex,0); // Indexed native lists have a separate synthetic fixture.

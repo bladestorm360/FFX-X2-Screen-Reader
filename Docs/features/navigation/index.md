@@ -176,6 +176,20 @@ ownership tests and component timings remain separate from audible gameplay.
 
 ## Movement
 
+For manual movement, the Installed profile can report a collision even when
+the player slides along the wall. The optional hook requires a unique match
+at the verified address. During the player move it copies at most eight edge
+pairs. On return, a new press, a turn or a different wall can announce
+“Movement blocked”. Adjacent edges sharing a vertex and bending by at most
+45 degrees count as one wall. A short digital diagonal folds into the turn.
+After a longer diagonal, one more input sample distinguishes a turn from
+two keys released across consecutive polls.
+
+If the hook is unavailable, movement uses requested and accepted travel.
+This fallback also covers an actor push without a wall hit. It compares
+travel over 8, 16 and 32 updates to detect a pinned player despite jitter.
+The nearby wall tones remain independent.
+
 `auto_walk.cpp`, `movement_keys.cpp`, `game_binding_input.cpp` and input assist
 adapters use approved native input routes. Auto walk defaults Off; speaking its
 path is a separate default-Off setting. Ordinary movement cancels immediately;

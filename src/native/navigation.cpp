@@ -24,6 +24,10 @@
 #include "swimming_navigation.hpp"
 #include "map_transition.hpp"
 #include "wall_cues.hpp"
+#include "pedestal_rvas.hpp"
+#include "controller.hpp"
+#include "field_controls.hpp"
+#include "movement_slide.hpp"
 #include "text_plan.hpp"
 #include "puzzle_guide_owned.hpp"
 #include "puzzle_guide_targets.hpp"
@@ -489,14 +493,29 @@ void capture(Event&) {
 }
 bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown() || ownedGuideRefreshDeferred();}
 void actorEvent(Event&) {finishMapArrival();if(observationNeeded()) nav::requestNavigationScene();}
+#include "movement_contact.inc"
 void movementBefore(Event& e) {
+    slide.player=0;
+    e.before[3]=slide.contacts.hits;
+    slide.contacts.hits=0;
     if(inBattle() || scene || airshipNavigationUiActive()) return;const auto player=playerActor();if(!player || !read<uint16_t>(player+2)) return;
-    e.before[0]=player;e.values[0]=read<float>(player+0xc);e.values[1]=read<float>(player+0x10);e.values[2]=read<float>(player+0x14);e.values[3]=read<float>(player+0x4c);e.values[4]=read<float>(player+0x54);e.before[1]=(read<unsigned>(player+0x194)&0x200)!=0;
+    e.before[0]=player;e.values[0]=read<float>(player+0xc);e.values[1]=read<float>(player+0x10);e.values[2]=read<float>(player+0x14);e.values[3]=read<float>(player+0x4c);e.values[4]=read<float>(player+0x54);
+    e.before[2]=read<unsigned>(player+0x194);e.before[1]=(e.before[2]&0x200)!=0;
+    if(slideHook && player==read<uintptr_t>(address(0xf00740))) slide.player=player;
 }
 void movementAfter(Event& e) {
+    slide.player=0;
     if(inBattle() || scene || airshipNavigationUiActive() || !e.before[0] || static_cast<uintptr_t>(e.before[0])!=playerActor()) return;
     const auto player=playerPosition();const double requested=std::hypot(e.values[3],e.values[4]),accepted=distanceXZ(player,{e.values[0],e.values[1],e.values[2]});
-    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);if(obstructed && !blocked) output(L"Movement blocked",false,"navigation-blocked");blocked=obstructed;
+    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
+    // Auto walk keeps its existing displacement rule. A held pedestal
+    // input is not a manual attempt to walk through a wall.
+    const bool walking=autoWalkActive();
+    const bool manual=!walking && !capturePedestalNavigationState().held;
+    if(!manual) {manualBlock.reset();pinnedHold.count=0;}
+    const bool cue=manual?manualMovementBlocked(e,player,requested,obstructed):walking && obstructed && !blocked;
+    blocked=walking && obstructed;
+    if(cue) output(L"Movement blocked",false,"navigation-blocked");
     if(observationNeeded()) nav::requestNavigationScene();captureWallCues();
 }
 void wallBefore(Event& e) {if(e.args[0]>64) return;using Getter=unsigned(__cdecl*)(unsigned);e.before[0]=reinterpret_cast<Getter>(address(0x43e960))(static_cast<unsigned>(e.args[0]));e.before[1]=1;}
@@ -540,7 +559,9 @@ void refreshNavigation() {enqueue(nav::Query::Refresh);}
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {
+    resetMovementContact();blocked=false;
+    if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
@@ -549,7 +570,11 @@ void installNavigation() {
     hook(map_transition::EnableControl,nullptr,actorEvent);hook(0x225930,nullptr,capture);
     for(unsigned rva:{0x425010u,0x42b500u,0x426770u}) hook(rva,nullptr,actorEvent);
     hook(0x382730,nullptr,[](Event&) {setFieldAudioAllowed(!inBattle() && !airshipNavigationUiActive());resetBattle();if(interested.load()) nav::requestNavigationScene();});
+    hook(0x471d10,nullptr,fieldMovementInput);
     hook(0x43e9e0,wallBefore,wallAfter);hook(0x43d3b0,movementBefore,movementAfter);hook(0x45bf70,interactionBefore,interactionAfter);hook(0x45c140,interactionBefore,interactionAfter);
+    slideHook=nativeProfile==NativeProfile::Installed && extendedAddresses.count(slide_rva::Enter) &&
+        hook(slide_rva::Enter,[](Event& e){slide.enter(e);},nullptr);
+    recordLog("navigation wall contact: native-slide=%d",slideHook);
     hook(0x43ea00,nullptr,collisionChanged);hook(0x464180,panelScriptBefore,panelScriptAfter);
     hotkey(VK_OEM_3,[](bool shift) {enqueue(nav::Query::Scan,shift,true);});hotkey(VK_OEM_6,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Next,shift,true);});hotkey(VK_OEM_4,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Previous,shift,true);});
     hotkey('P',[](bool shift) {if(!inBattle()) enqueue(nav::Query::Distance,shift);});hotkey(VK_OEM_5,[](bool shift) {if(sphereGridOpen()) spherePathKey(shift);else pathKey(shift);});
