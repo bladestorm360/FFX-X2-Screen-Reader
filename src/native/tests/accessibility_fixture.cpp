@@ -59,7 +59,49 @@ void log(const char*,...) {}
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {
     std::wstring value;for(const auto& part:parts) if(!part.empty()) {if(!value.empty()) value+=separator;value+=part;}return value;
 }
-bool hook(unsigned,Handler,Handler) {return false;}
+Handler titleWrite=nullptr;
+bool hook(unsigned rva,Handler,Handler after) {if(rva==0x4713a0) titleWrite=after;return true;}
+struct TitleFixture {
+    uintptr_t controller=1;
+    uint8_t worker[0xa0]{},signal[16]{},chunk[5440]{};
+    unsigned serial=1,checksum=0x0ca3a036,resets=0;
+    int idle=0;
+    NativeActionQueue actions;
+    uintptr_t owner() const {return reinterpret_cast<uintptr_t>(worker);}
+    uintptr_t base() const {return reinterpret_cast<uintptr_t>(chunk);}
+    template<class T> void put(uint8_t* at,T value) {std::memcpy(at,&value,sizeof(value));}
+    void setup() {
+        put(worker,base()+100);put(worker+4,base());put(worker+0x2e,uint16_t{4});
+        put(worker+0x90,reinterpret_cast<uintptr_t>(signal));put(signal+8,uint16_t{2});
+        put(chunk+102,uint16_t{6});put(chunk+100+0x14,200u);
+        put(chunk+232,0x56000000u);put(chunk+236,1u);
+    }
+    void tick() {
+        Event e;e.epoch=epoch;e.parentRva=0x464180;e.args[0]=owner();e.args[1]=4;e.args[3]=++idle;
+        if(titleWrite) titleWrite(e);
+    }
+    void drain() {
+        while(!actions.empty()) {
+            auto a=actions.take();
+            if(a.epoch==epoch && a.prepare(a)) a.invoke(a);
+        }
+    }
+} title;
+bool deferNativeAction(NativeAction action) {return title.actions.push(action);}
+bool readyAtelIdentity(uintptr_t chunk,AtelIdentity& out) {
+    out.span={chunk,epoch,title.serial,sizeof(title.chunk)};out.checksum=title.checksum;out.length=3799;out.workers=6;
+    strcpy_s(out.name,"test20");return chunk==title.base();
+}
+bool captureUtilityWorker(const UtilityScript& s,unsigned local,uintptr_t& w) noexcept {
+    w=title.owner();return s.controller==title.controller && s.chunk==title.base() && s.allocationSerial==title.serial && local==4;
+}
+bool readyAtelDeclarationAt(uintptr_t chunk,unsigned header,unsigned index,unsigned& low,unsigned& high) {
+    low=0x56000000;high=1;return chunk==title.base() && header==100 && index==4;
+}
+void __cdecl resetIdle(uintptr_t w,int index,int element,int value,int limit) {
+    if(w!=title.owner() || index!=4 || element || value || limit) std::abort();
+    ++title.resets;title.idle=value;
+}
 unsigned fixtureMenuLanguage=1;
 unsigned __cdecl menuLanguage() {return fixtureMenuLanguage;}
 std::array<uint8_t,100> configScans{};
@@ -71,6 +113,8 @@ uintptr_t address(unsigned rva) {
     if(nativeProfile==NativeProfile::Ffx2) {std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);}
 #endif
     if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&fixtureRoom);
+    if(rva==0xf26ae8) return reinterpret_cast<uintptr_t>(&title.controller);
+    if(rva==0x4713a0) return reinterpret_cast<uintptr_t>(resetIdle);
     if(rva==0x241290) return reinterpret_cast<uintptr_t>(menuLanguage);
     if(rva==0x1efb504) return reinterpret_cast<uintptr_t>(&configAddress);
     if(rva==0x830e90) return reinterpret_cast<uintptr_t>(configScans.data());
@@ -79,6 +123,10 @@ uintptr_t address(unsigned rva) {
 bool copy(uintptr_t source,void* target,size_t bytes) {
     if(source==reinterpret_cast<uintptr_t>(&fixtureRoom) && bytes==sizeof(fixtureRoom)) {
         std::memcpy(target,&fixtureRoom,bytes);return true;
+    }
+    const auto base=reinterpret_cast<uintptr_t>(&title);
+    if(source>=base && source-base<sizeof(title) && bytes<=sizeof(title)-(source-base)) {
+        std::memcpy(target,reinterpret_cast<void*>(source),bytes);return true;
     }
     if(source==reinterpret_cast<uintptr_t>(&configAddress) && bytes==sizeof(configAddress)) {
         std::memcpy(target,&configAddress,bytes);return true;
@@ -729,5 +777,26 @@ int main() {
 #endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
     drainSettingsForTest();
+    fixtureRoom=23;title.setup();title.idle=1198;title.tick();title.drain();
+    check(title.idle==1199,"closed F8 leaves title inactivity untouched");
+    pressForTest(VK_F8);title.tick();
+    check(title.idle==1200,"title reset waits for the native return boundary");
+    title.drain();
+    check(title.idle==0 && modMenuActive(),"F8 prevents the title demo on the final idle tick");
+    selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+    for(int i=0;i<2401;++i) {title.tick();title.drain();}
+    check(title.idle==0 && title.resets==2402 && modMenuActive(),"an idle F8 submenu survives two demo periods");
+    fixtureRoom=349;title.tick();title.drain();fixtureRoom=23;
+    title.checksum^=1;title.tick();title.drain();title.checksum^=1;
+    title.chunk[232]=4;title.tick();title.drain();title.chunk[232]=0;
+    title.signal[8]=3;title.tick();title.drain();title.signal[8]=2;
+    title.tick();++title.serial;title.drain();
+    title.tick();menuKeyForTest(VK_F8);title.drain();
+    check(title.resets==2402 && !modMenuActive(),"foreign room, script, variable, entry, new allocation and closed F8 refuse reset");
+    title.idle=0;
+    for(int i=0;i<1200;++i) {title.tick();title.drain();}
+    check(title.idle==1200,"normal title demo resumes after F8 closes");
+    fixtureRoom=0xffff;
+    puts("PASS: title idle counter follows F8 ownership and the native title script.");
     DeleteFileW(testIni.c_str());
 }

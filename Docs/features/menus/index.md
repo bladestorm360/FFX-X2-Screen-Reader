@@ -234,6 +234,16 @@ state. Quit prompt and highlighted Yes/No are separate events. `intro_cue.cpp`
 owns the generic title instruction Press B or Menu/Start; it does not try to
 guess first-launch input hardware.
 
+While F8 is open at the title, `test20` worker 4 entry 2 still runs.
+Its private integer at declaration 4 (0x56000000, one element) increments
+at script offset 0x0e04. Button input and a changed title row reset it at
+0x0e0d and 0x0e20. After 1,200 idle updates the script fades and requests
+room 348 at 0x0e64. The menu observes positive writes through the existing
+ATEL setter hook and defers a zero through the same setter to native return.
+This requires room 23, the verified script checksum, the same live worker,
+entry, allocation and declaration, and continued menu ownership. Closing F8
+leaves the native idle interval intact. A demo already fading can finish.
+
 [Title/settings](../../title_prompt_and_settings_20261014.md),
 [opening and Escape](../../opening_escape_help_20261014.md),
 [quit correction](../../help_navigation_quit_20261015.md) and
