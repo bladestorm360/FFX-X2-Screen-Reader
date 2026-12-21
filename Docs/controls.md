@@ -92,7 +92,9 @@ file, and valid saved On or Off values override new defaults. Cues are independe
 
 After the opening notices, a short mod instruction names the keyboard advance
 control (B in the tested mapping), or Start/Menu when using a controller. Press
-it for the title menu, or let the intro play.
+it for the title menu, or let the intro play. On the title screen, opening
+F8 keeps the demo from starting while you browse settings. The usual idle
+countdown resumes when you close F8.
 The initial autosave warning is also spoken using the game's localized text.
 In Escape, I reads the displayed help for the highlighted option. Help menu names
 speak. In Tab > Help, information pages are text buffers: arrow keys review
