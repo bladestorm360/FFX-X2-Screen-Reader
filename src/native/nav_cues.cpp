@@ -261,7 +261,9 @@ void process(const speechq::Header& header,const std::wstring& bytes) {
                 if(std::wcscmp(direction,L"here") && std::wcscmp(direction,L"unknown")) text+=L" "+s.spokenTargetName+L" now "+direction+L".";
             }
         }
-        emit(std::move(text),"navigation-camera-cut");
+        // Movement can cancel the previous scene's speech before this cut.
+        // Keep the cut's own input and modal epochs, even without a scene.
+        speechq::emitOwned(std::move(text),header,"navigation-camera-cut",false,false);
         return;
     }
     if(kind>TargetPacket || bytes.size()*sizeof(wchar_t)!=sizeof(Packet)) return;Packet packet;std::memcpy(&packet,bytes.data(),sizeof(packet));

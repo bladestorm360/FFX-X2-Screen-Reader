@@ -290,6 +290,15 @@ void cameraCueFixtures() {
         nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
     }
     check(said.empty(),"battle, menus, dialogue, focus loss and a held pedestal push keep the field camera cue quiet");
+    // The movement key cancels the last scene's speech before the new camera
+    // observation. A subsequent key must still cancel the cut itself.
+    ++speechq::fixture::cancellation;
+    cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"field cut uses its own input epoch after movement");
+    said.clear();nativeOwner=true;cameraForward={0,0,1};captureNavCamera();nativeOwner=false;
+    ++speechq::fixture::cancellation;drainSpeechDomainsForTest();
+    check(said.empty(),"a later input still cancels a queued camera cue");
+    speechq::fixture::cancellation=0;
     Entity goal;goal.name=L"Camera goal";goal.worker=3;goal.id=21;goal.position={45,0,5};
     fixtureRouteNavAudio({player,goal.position},goal);said.clear();cutWithoutRoute();
     check(said.size()==1 && said.back().find(L"Camera changed")==std::wstring::npos,"an active route keeps its own hint instead of the short cue");
