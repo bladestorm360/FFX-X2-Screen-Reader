@@ -16,6 +16,13 @@ takes control. A canceled walk or a changed rail binding ends that
 assistance. Only the junction reader samples rotating arrow phases.
 W38 boarding at the optional platform still requires a held direction.
 
+After the entrance route qualifies and arms W13, the start read can overlap
+a new observation. Auto walk keeps this request for up to eight native input
+updates. The pedestal stays idle until the first complete matching leg.
+The worker, ID, control, local index, map, input revision and collision
+serial must still match. Cancellation, loss of consent, an unsafe field or
+expiry ends the request. Manual pushes and the optional ride cannot use it.
+
 `navigation.cpp::installNavigation` connects query input, native movement/actor/
 interaction events, owned observations, reachability, pedestal and Auto walk.
 `navigation_observations.cpp` captures the native scene; `navigation_scene.cpp`

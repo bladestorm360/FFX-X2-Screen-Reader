@@ -93,6 +93,7 @@ void armPedestal(const Entity&);
 void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&);
 void updatePedestalOwnedTarget(const NativeRouteTarget&);
 void cancelPedestal();
+bool pedestalEntranceApproach(const NativeRouteTarget&); // Native owner, automatic W39 approach only.
 void updatePedestalInput();
 void installPedestal();
 unsigned pedestalConfirmMask();

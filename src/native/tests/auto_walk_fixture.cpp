@@ -64,6 +64,11 @@ uint64_t pedestalConsentButtons() { return consent?pad::bit(pad::South):0; }
 void pedestalKeyboardInput(const uint8_t*) {}
 void pedestalControllerInput(const pad::State&) {}
 void pedestalPlayerInput(unsigned) {}
+bool entranceArmed=false;
+bool pedestalEntranceApproach(const NativeRouteTarget& target) {
+    return entranceArmed && target.pushControl==7 && target.worker==13 && target.id==20639 && target.pushLocal==13;
+}
+void cancelPedestal() {entranceArmed=false;stopAutoWalk();}
 int setting(Setting s) { return s==Setting::AutoWalk && enabled; }
 unsigned generation() { return epoch; }
 Point playerPosition() { return player; }
@@ -152,10 +157,51 @@ void begin(Point destination={0,0,100}) {
     check(wcscpy_s(leg.target.name.data(),leg.target.name.size(),L"Save Sphere")==0,"bounded route target name");
     startAutoWalk();
 }
+void bevelleStartFixture() {
+    const auto start=[] {
+        begin();stopAutoWalk();speech.clear();entranceArmed=true;
+        leg.target.worker=13;leg.target.id=20639;leg.target.pushControl=7;leg.target.pushLocal=13;
+        wcscpy_s(leg.target.name.data(),leg.target.name.size(),L"Rail pedestal");
+        leg.pendingObservation=true;startAutoWalk();
+        check(!autoWalkActive() && !keyboard()[0xc8] && speech.empty(),"pending entrance neither drives nor refuses");
+    };
+    start();frames(2);leg.pendingObservation=false;frames(2);
+    check(autoWalkActive() && keyboard()[0xc8] && speech.size()==1 && speech.front()==L"Auto walking to Rail pedestal",
+        "one Bevelle press starts on the first complete observation and announces once");
+    start();leg.pendingObservation=false;navRouteObservationPending=true;frames(7);
+    check(!autoWalkActive() && speech.empty(),"global observation keeps the entrance still");
+    navRouteObservationPending=false;frames(1);
+    check(autoWalkActive() && speech.size()==1,"a complete eighth update still starts");
+    start();frames(7);check(entranceArmed && speech.empty(),"seven pending updates keep entrance consent");
+    frames(1);leg.pendingObservation=false;frames(1);
+    check(!entranceArmed && !autoWalkActive() && speech.size()==1 && speech.front().find(L"Auto walk unavailable")==0,
+        "eighth pending update retires consent and refuses once");
+    start();++leg.target.id;leg.pendingObservation=false;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"replacement leg cannot inherit entrance consent");
+    start();++navCollisionRevision;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"pending collision disarms even during publication");
+    start();autoWalkPlayerInput(VK_LEFT);leg.pendingObservation=false;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"manual input cancels a held entrance");
+    start();++epoch;leg.pendingObservation=false;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"a new map drops the held entrance");
+    start();focused=false;leg.pendingObservation=false;frames(1);focused=true;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"focus loss retires the pending entrance");
+    start();known=false;frames(1);known=true;leg.pendingObservation=false;frames(1);
+    check(!entranceArmed && !autoWalkActive(),"a missing route cannot restart later");
+    start();entranceArmed=false;leg.pendingObservation=false;frames(1);
+    check(!autoWalkActive(),"lost entrance consent cannot resume an ordinary walk");
+    start();check(toggleAutoWalkOff(),"Backslash stops a held entrance");leg.pendingObservation=false;frames(1);
+    check(!autoWalkActive() && speech.size()==1 && speech.front()==L"Auto walk stopped","no late walk or duplicate after cancel");
+    entranceArmed=false;
+    begin();stopAutoWalk();speech.clear();leg.pendingObservation=true;startAutoWalk();leg.pendingObservation=false;frames(1);
+    check(!autoWalkActive() && speech.empty(),"ordinary starts keep their immediate pending-read refusal");
+    std::puts("PASS: Bevelle pending entrance, one press, expiry, replacement and cancellation.");
+}
 int main() {
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(memory!=0,"isolated native keyboard configuration");
     installAutoWalk();
+    bevelleStartFixture();
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: dialogue" && !lastInterrupt,"dialogue stop speaks its reason once without interrupting");
     begin();speech.clear();player={100,0,0};updateAutoWalk();updateAutoWalk();

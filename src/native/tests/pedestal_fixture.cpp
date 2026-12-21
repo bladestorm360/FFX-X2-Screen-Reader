@@ -104,6 +104,8 @@ Mesh readMesh() { Mesh mesh; mesh.openPlane=true; mesh.fixedHeight=true; mesh.pl
 bool faceNavigationTarget(const Entity&) { ++faces; return true; }
 bool faceNavigationTarget(const NativeRouteTarget&) {++faces;return true;}
 bool autoWalkActive() { return walking; }
+bool entrancePending=false;
+bool autoWalkEntrancePending() {return entrancePending;}
 unsigned inputRevision=0;
 unsigned autoWalkInputRevision() {return inputRevision;}
 void stopAutoWalk() { walking=false;++inputRevision; }
@@ -453,7 +455,16 @@ int main() {
     position(playerActor(),{-20.255,-459.998,-217.67});
     OwnedNavTarget rail;check(captureOwnedNavTarget(target,rail),"copy entrance pedestal");
     const auto entrancePlan=currentPedestalPlan(target);
-    armPedestalOwned(rail.native,script,entrancePlan);startAutoWalk();
+    check(!pedestalEntranceApproach(rail.native),"manual boarding never holds an automatic walk");
+    armPedestalOwned(rail.native,script,entrancePlan);
+    const auto requestsBeforeHold=routeRequests;
+    auto otherRail=rail.native;++otherRail.id;
+    check(pedestalEntranceApproach(rail.native) && !pedestalEntranceApproach(otherRail),"only the armed entrance matches");
+    entrancePending=true;
+    check(frame(0)==0 && frame(0)==0 && !walking && routeRequests==requestsBeforeHold &&
+        capturePedestalNavigationState().armed && !capturePedestalNavigationState().held && spoken.empty(),
+        "a pending entrance neither starts a competing approach nor loses consent");
+    entrancePending=false;startAutoWalk();
     check(frame(0)==0 && walking && !capturePedestalNavigationState().crossing,"rail walk approaches without held input");
     position(playerActor(),target.zone.center);
     const auto entrances=starts;

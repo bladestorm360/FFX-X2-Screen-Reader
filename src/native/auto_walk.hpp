@@ -20,6 +20,7 @@ void suspendAutoWalk();
 using AutoWalkResume=bool(*)(const NativeRouteTarget&);
 void setAutoWalkResume(AutoWalkResume);
 bool autoWalkActive();
+bool autoWalkEntrancePending();
 void updateAutoWalk();
 void autoWalkKeyboard(uint8_t* keys);
 void autoWalkController(pad::State& state);

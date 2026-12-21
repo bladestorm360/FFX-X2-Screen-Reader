@@ -28,6 +28,11 @@ namespace {
 std::atomic<NavigationKeyboardAssist> keyboardAssist{nullptr};
 std::atomic<NavigationControllerAssist> controllerAssist{nullptr};
 std::atomic<bool> engaged{false},cancel{false};
+// The start read can overlap publication after W13 has already been armed.
+// Only the native input owner reads the saved revisions and update count.
+constexpr unsigned EntranceHoldUpdates=8;
+std::atomic<bool> entrancePending{false};
+unsigned entranceUpdates=0,entranceEpoch=0,entranceInput=0,entranceCollision=0;
 std::atomic<unsigned> manualRevision{1};
 std::atomic<unsigned> mask{0},maskEpoch{0};
 std::atomic<unsigned> maskCollisionSerial{0};
@@ -107,6 +112,7 @@ void announceStop(const wchar_t* spokenReason) {
     commitTextPlan(announcement);
 }
 void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailure=false) {
+    entrancePending=false;
     const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;
     if(was) {
         recordLog("auto walk stopped: %s",reason);
@@ -171,28 +177,60 @@ void battleFinished(Event&) {if(resumePhase.load()==ResumeCandidate && !retireRe
 void cancelFieldResume() {if(resumePhase.load()!=ResumeNone && !inBattle()) resumeCancel=true;}
 }
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
-void suspendAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("reset");else {engaged=false;cancel=true;mask=0;stamp=0;}}
+static void interruptWalk(const char* reason) {
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(nativeGameThread()) stop(reason);
+    else {entrancePending=false;engaged=false;cancel=true;mask=0;stamp=0;}
+}
+void suspendAutoWalk() {interruptWalk("reset");}
 void stopAutoWalk() {
     cancelFieldResume();
-    manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;}
+    interruptWalk("cancelled");
 }
 void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
-    if(!autoWalkActive() && resumePhase.load()==ResumeNone) return false;
+    if(!autoWalkActive() && !autoWalkEntrancePending() && resumePhase.load()==ResumeNone) return false;
     cancelAutoWalkResume();
     stopAutoWalk();output(L"Auto walk stopped",true,"auto-walk");return true;
 }
-void releaseAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("route lost");else {engaged=false;cancel=true;mask=0;stamp=0;}}
+void releaseAutoWalk() {interruptWalk("route lost");}
 bool autoWalkResumePending() {const int phase=resumePhase.load();return phase==ResumeBattle || phase==ResumeAfter;}
 void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 unsigned autoWalkInputRevision() {return manualRevision.load(std::memory_order_acquire);}
 bool autoWalkActive() { return engaged && !cancel; }
-void startAutoWalk() {
-    resumePhase=ResumeNone;resumeCancel=false;
-    stop("new route");
+bool autoWalkEntrancePending() {return entrancePending.load(std::memory_order_acquire);}
+static bool readyStartLeg(NavLeg& leg,bool held) {
+    const bool observing=navRouteObservationPending.load(std::memory_order_acquire);
+    const bool known=safe() && navLeg(leg);
+    const bool pending=known && (observing || leg.pendingObservation);
+    const bool entrance=known && !leg.pendingCollision && (pending || held) && pedestalEntranceApproach(leg.target);
+    // An overlapping read can return the previous leg. Judge arrival and
+    // availability only after the same automatic approach is complete.
+    const bool ready=known && !pending && !leg.pendingCollision && !leg.arrived && !leg.target.inactive && !leg.target.butterfly;
+    if(!held) {
+        if(!entrance) return ready;
+        entranceUpdates=0;entranceEpoch=generation();entranceInput=autoWalkInputRevision();entranceCollision=leg.collisionSerial;
+        entrancePending.store(true,std::memory_order_release);
+        recordLog("auto walk start held: observing=%d pending-observation=%d pending-collision=%d",
+            observing,leg.pendingObservation,leg.pendingCollision);
+        return false;
+    }
+    ++entranceUpdates;
+    const bool canceled=entranceInput!=autoWalkInputRevision() || entranceEpoch!=generation();
+    const bool matching=!canceled && entrance && leg.collisionSerial==entranceCollision;
+    if(matching && pending && entranceUpdates<EntranceHoldUpdates) return false;
+    if(!entrancePending.exchange(false)) return false;
+    if(!matching || !ready) {
+        cancelPedestal();
+        if(!canceled && known) output(L"Auto walk unavailable: the route changed",false,"auto-walk");
+        return false;
+    }
+    recordLog("auto walk start resumed after %u updates",entranceUpdates);
+    return true;
+}
+static void beginWalk(bool held) {
     NavLeg leg;
-    if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
+    if(!readyStartLeg(leg,held)) return;
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);
@@ -220,7 +258,12 @@ void startAutoWalk() {
         if(!queued) {engaged=false;maskPanelRevision=0;output(noSafePanelRoute,false,"auto-walk");}
         return;
     }
-    updateAutoWalk();
+    if(!held) updateAutoWalk();
+}
+void startAutoWalk() {
+    resumePhase=ResumeNone;resumeCancel=false;
+    stop("new route");
+    beginWalk(false);
 }
 void serviceResume() {
     const int phase=resumePhase.load();if(phase==ResumeNone) return;
@@ -239,6 +282,7 @@ void serviceResume() {
     recordLog("auto walk resume after battle: %s",handler && handler(walking)?"requested":"unavailable");
 }
 void updateAutoWalk() {
+    if(autoWalkEntrancePending()) beginWalk(true);
     if(!engaged) serviceResume();
     // The map announcement owns transition speech, including stale dialogue guards.
     if(engaged && epoch!=generation()) {stop("map changed");return;}

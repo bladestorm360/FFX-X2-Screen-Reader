@@ -208,6 +208,11 @@ PedestalNavigationState capturePedestalNavigationState() {
     s.plan=active.plan;s.plan.moves.erase(s.plan.moves.begin(),s.plan.moves.begin()+active.segment);return s;
 }
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
+bool pedestalEntranceApproach(const NativeRouteTarget& target) {
+    return armed && active.railWalk && !active.crossing && !manual && active.epoch==generation() &&
+        active.railInput==autoWalkInputRevision() && active.target.pushControl==7 && target.pushControl==7 &&
+        active.target.worker==target.worker && active.target.id==target.id && active.target.pushLocal==target.pushLocal;
+}
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&
         target.pushLocal==active.target.pushLocal && target.worker==active.target.worker && target.id==active.target.id;
@@ -292,6 +297,9 @@ void updatePedestalInput() {
     if(!armed) return;
     const bool wasHeld=active.held;
     if(active.railWalk && active.railInput!=autoWalkInputRevision()) {stop("walk command canceled");return;}
+    // A held entrance already owns the qualified route. Leave the first
+    // approach update for the completed observation, without requesting another.
+    if(active.railWalk && autoWalkEntrancePending()) return;
     active.held=active.railWalk || (raw&active.consent)!=0;
     if(atDjoseGap() && (active.committed || !active.held)) {
         if(observeDjoseGap()) return;
