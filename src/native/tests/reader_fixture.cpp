@@ -976,6 +976,13 @@ int main(int argc, char** argv) {
         advance();zone.center=playerPosition();zone.range=3;zone.height=5;
         count=said.size();event(0x43d3b0,0);event(0x43d3b0,0);
         check(said.size()==count,"Auto walk arrival inside the target does not sound like a wall");
+        // Kilika: the walk stopped on arrival while its injected keys were
+        // still in the native held aggregate. That refusal is not manual.
+        advance();fixtureWalking=false;event(0x43d3b0,0);event(0x43d3b0,0);
+        check(said.size()==count,"refusals after an arrival stop without player input are silent");
+        ++fixtureInputRevision;event(0x43d3b0,0);
+        check(said.size()==count+1 && said.back().first==L"Movement blocked","player input after an arrival stop restores blocked feedback");
+        fixtureWalking=true;count=said.size();
         fixtureLeg.arrived=false;advance();event(0x43d3b0,0);
         fixturePushing=true;event(0x43d3b0,0);event(0x43d3b0,0);
         fixturePushing=false;event(0x43d3b0,0);

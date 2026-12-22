@@ -123,7 +123,8 @@ struct Owned {
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
-bool blocked=false,refusedWalkStep=false;
+bool blocked=false,refusedWalkStep=false,walkMoved=false;
+unsigned walkInput=0;
 std::atomic<unsigned> canceledWalkInput{~0u};
 Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
@@ -504,6 +505,12 @@ void movementAfter(Event& e) {
     const auto player=playerPosition();const double requested=std::hypot(e.values[3],e.values[4]),accepted=distanceXZ(player,{e.values[0],e.values[1],e.values[2]});
     const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     const bool walking=autoWalkActive();
+    // Any stop, including arrival, can leave its injected keys in the native
+    // held aggregate. Only physical input after the last walking update
+    // makes a refusal manual.
+    if(walkMoved && !walking) canceledWalkInput.store(walkInput,std::memory_order_release);
+    walkMoved=walking;
+    if(walking) walkInput=autoWalkInputRevision();
     // The pedestal owns feedback while the player holds the push control.
     const bool pedestal=obstructed && capturePedestalNavigationState().held;
     const bool coasting=!walking && canceledWalkInput.load(std::memory_order_acquire)==autoWalkInputRevision();
@@ -559,7 +566,7 @@ void refreshNavigation() {enqueue(nav::Query::Refresh);}
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {blocked=refusedWalkStep=false;canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {blocked=refusedWalkStep=walkMoved=false;canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
