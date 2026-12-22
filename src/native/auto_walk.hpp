@@ -2,8 +2,11 @@
 #include "navigation.hpp"
 #include "controller_model.hpp"
 namespace ffx {
-void startAutoWalk();
+struct NavLeg;
+void startAutoWalk(const NavLeg& leg);
 void stopAutoWalk();
+// Native handoff at the stand. The held push supplies the next announcement.
+void finishPedestalApproach();
 void cancelAutoWalkResume();
 // Stops for a lost route. Unlike stopAutoWalk it is not a player command, so a
 // pending battle resume survives; a walk it ends is never resumed.

@@ -4,6 +4,10 @@
 namespace ffx {
 namespace nav {
 struct CopiedCamera {Point forward,right;bool valid=false;};
+// Bearing diagnostics use degrees from +Z toward +X in the copied field basis.
+inline double cameraYawDegrees(Point forward) noexcept {
+    return std::atan2(forward.x,forward.z)*180.0/3.14159265358979323846;
+}
 inline bool cameraCut(const CopiedCamera& before,const CopiedCamera& after) noexcept {
     if(!before.valid || !after.valid) return false;
     const auto a=std::hypot(before.forward.x,before.forward.z),b=std::hypot(after.forward.x,after.forward.z);

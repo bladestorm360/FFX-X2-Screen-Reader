@@ -1,5 +1,19 @@
 # FFX current memory — December17
 
+[Interaction walks](Docs/features/navigation/index.md#movement) count progress
+per waypoint. A blocked talk route can be rebuilt once against the same owned
+target. Arrival speech waits for native facing. Macalania sphere walks use the
+scripted socket face and the live pedestal clearance. Control loss speaks its
+reason. The guide projects socket faces through the camera and announces
+bridge restoration from the observed flag change. A held push walks back
+to the Macalania stand after an outward coast. The correction can reuse
+the spoken arrival and hand control to the push without a cancellation.
+
+[Auto walk](Docs/features/navigation/index.md#movement) starts from the approved
+leg and withholds steering during overlapping updates. Macalania distinguishes
+push input from native motion. Early release cancels assistance with retry
+instructions. Release after launch preserves completion speech.
+
 [Besaid destination filtering](Docs/plan.md#december17-besaid-destination-filter)
 uses native progression gates only with Hide unreachable destinations enabled.
 Retained scene, list and collision checks passed. The

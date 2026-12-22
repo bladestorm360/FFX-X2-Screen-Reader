@@ -67,7 +67,7 @@ void macalaniaGuideRouteFixture() {
         for(const auto& stage:stages) {for(const auto& w:stage.writes) setValue(w.low,w.high,w.value,w.element);expectGuide("mcyt0500",stage.action,stage.expected);}
         Entity pedestal;configurePedestalTarget(pedestal,"mcyt0500",1);
         check(guidePedestalFaceZ(pedestal)==-1,"Macalania pedestal insert routes to the south face");
-        guideSays(OwnedGuideAction::Expected,L"Step 6 of 38. Target: Pedestal. Stand centred on the south face","Macalania insert names the south face");
+        guideSays(OwnedGuideAction::Expected,L"Step 6 of 38. Target: Pedestal. Stand centred on the socket face","without a camera the guide avoids a compass bearing");
         setValue(0x0c0000a3,1,5);fixturePuzzleGuideSync(OwnedGuideAction::Completed);
         check(guidePedestalFaceZ(pedestal)==1,"Macalania pedestal on the walkway routes to the north face");
         resetOwnedPuzzleGuide();

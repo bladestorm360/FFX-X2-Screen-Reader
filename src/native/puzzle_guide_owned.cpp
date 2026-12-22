@@ -15,6 +15,7 @@
 #include "process_storage.hpp"
 #include "navigation_cancel.hpp"
 #include "camera_direction.hpp"
+#include "log_capture.hpp"
 #include "navigation_order.hpp"
 #include <atomic>
 #include <cmath>
@@ -25,7 +26,7 @@
 namespace ffx {
 namespace {
 // read: the step the guide last spoke. Play can move step on without a word.
-struct State {unsigned epoch=0,revision=0,step=0,expected=0,part=0,begin=0,end=0,refreshFailures=0,read=0;const PuzzleRoute* route=nullptr;int pattern=-1,progress=-1;std::uint64_t placed=0,removed=0;};
+struct State {unsigned epoch=0,revision=0,step=0,expected=0,part=0,begin=0,end=0,refreshFailures=0,read=0;bool bridgePending=false;const PuzzleRoute* route=nullptr;int pattern=-1,progress=-1;std::uint64_t placed=0,removed=0;};
 ProcessStorage<State> storage;
 std::atomic<unsigned> revision{1};std::atomic<bool> enabled{false};
 // Queue admission is separate from work deferred until a usable observation.
@@ -55,6 +56,28 @@ bool djoseWitness(const nav::Scene& observation,const State& state,const PuzzleS
     for(unsigned i=0;i<observation.count;++i) {const auto& worker=observation.workers[i];
         if(worker.valid && worker.part==state.part && worker.local==1) return worker.position.x<35;}
     return false;
+}
+// W29 waits for W18 entry 27 before setting 0xca at e36d/e4f1. W0 can
+// also start with it set. Only announce a change seen in the same guide.
+bool bridgeRestored(const nav::Scene& observation,State& state) {
+    if(!observation.allowed || !state.route || std::strcmp(state.route->script,"mcyt0500")) return false;
+    const auto flag=copiedValue(observation,state,0x0c0000ca);
+    if(!flag) return false;
+    const bool restored=state.bridgePending && *flag==1;
+    state.bridgePending=*flag==0;
+    return restored;
+}
+std::wstring guideInstruction(const nav::Scene& observation,const State& state,const PuzzleStep& step) {
+    std::wstring text=step.instruction;
+    if(step.worker==1 && !std::strcmp(state.route->script,"mcyt0500")) {
+        const auto face=text.find(L"south face");
+        if(face!=std::wstring::npos) {
+            const auto phase=copiedValue(observation,state,0x0c0000a3);
+            const auto side=phase && observation.cameraValid?cameraDirectionLabel(macalaniaSocketFace(*phase),observation.forward,true):L"socket";
+            text.replace(face,5,side);
+        }
+    }
+    return text;
 }
 bool done(const nav::Scene& observation,const State& state,const PuzzleStep& step) {if(!step.check) return false;
     if(!step.done.low) {
@@ -134,7 +157,7 @@ bool context(const nav::Scene& observation,State& state) {
         else if(visit==ZanarkandPhase::ReturnVisit) begin=route->returnStep;
         else end=0;
     }
-    if(state.route!=route || state.begin!=begin || state.end!=end) {state.step=state.expected=state.read=begin;state.pattern=state.progress=-1;state.placed=state.removed=0;refreshDeferred=false;state.route=route;state.begin=begin;state.end=end;}
+    if(state.route!=route || state.begin!=begin || state.end!=end) {state.bridgePending=false;state.step=state.expected=state.read=begin;state.pattern=state.progress=-1;state.placed=state.removed=0;refreshDeferred=false;state.route=route;state.begin=begin;state.end=end;}
     return true;
 }
 void synchronizeTiles(const nav::Scene& observation,State& state) {
@@ -313,7 +336,7 @@ std::wstring ownedGuidePedestalStep(const nav::Scene& observation,const Entity& 
     if(!state.route || state.epoch!=observation.epoch || state.revision!=revision.load(std::memory_order_acquire) || state.step>=state.end) return {};
     const auto& step=state.route->steps[state.step];if(step.worker!=pedestal.pushLocal || pushStep(state,step)) return {};
     Entity probe;configurePedestalTarget(probe,state.route->script,step.worker);if(probe.pushControl!=pedestal.pushControl) return {};
-    std::wstring text=step.instruction;const auto tag=L"Target: "+std::wstring(step.label)+L". ";
+    std::wstring text=guideInstruction(observation,state,step);const auto tag=L"Target: "+std::wstring(step.label)+L". ";
     if(!text.compare(0,tag.size(),tag)) text.erase(0,tag.size());
     return L"Guide step "+std::to_wstring(state.step-state.begin+1)+L": "+text;
 }
@@ -338,7 +361,7 @@ bool ownedGuidePedestalFace(const nav::Scene& observation,const Entity& pedestal
         // W1 entry 2 (pc 1666) runs the sphere action only from W29 side
         // 0xc5=2, south of the pedestal, or side 8, north of it, while the
         // pedestal is on the walkway (0xa3=5).
-        face={0,0,value(observation,state,0x0c0000a3)==5?1.0:-1.0};return true;
+        face=macalaniaSocketFace(value(observation,state,0x0c0000a3));return true;
     } catch(...) {return false;}
     if(std::string_view(state.route->script)!="djyt0600") return true;
     try {
@@ -385,11 +408,16 @@ void refreshOwnedPuzzleGuide(const nav::Scene& observation,bool completed) {
 }
 std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observation,const Mesh& mesh,const std::vector<Entity>& entities,const speechq::Header&,unsigned manual,unsigned intentRevision,unsigned local,uintptr_t chunk,unsigned serial) {
     if(nativeGameThread()) return {};nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);
-    if(action==OwnedGuideAction::Completed) {refreshPending=false;refreshOwnedPuzzleGuide(observation,true);return {};}
+    if(action==OwnedGuideAction::Completed) {
+        refreshPending=false;refreshOwnedPuzzleGuide(observation,true);
+        if(enabled.load() && storage.ready() && bridgeRestored(observation,storage.get())) return L"Bridge restored.";
+        return {};
+    }
     if(!storage.ready()) storage.prepare();auto& state=storage.get();if(!context(observation,state)) {enabled=false;refreshDeferred=false;return action==OwnedGuideAction::TileCompleted?std::wstring{}:L"No supported trial is active";}
     if(state.begin==state.end) {enabled=false;refreshPending=false;refreshDeferred=false;return action==OwnedGuideAction::TileCompleted?std::wstring{}:L"Finish Zanarkand's native story and encounter sequence before the return-visit puzzle guide becomes available.";}
     if(action==OwnedGuideAction::TileCompleted) {if(!std::strcmp(state.route->script,"dome0700") && chunk==observation.parts[state.part].span.chunk && serial==observation.parts[state.part].span.serial && local>=57 && local<=83) synchronizeTiles(observation,state);return {};}
     enabled=true;bool sphereStep=false;
+    bridgeRestored(observation,state);
     if((action==OwnedGuideAction::Next || action==OwnedGuideAction::Previous) && std::strcmp(state.route->script,"bsyt0100")) {
         // F9/F10 first catch up with play. When play has moved the selection
         // on since the guide last spoke (here, or in a completion observation
@@ -443,7 +471,13 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     if(!std::strcmp(state.route->script,"bsyt0100") && current.worker==7 && value(observation,state,0x5c0000cc)!=1) return prefix+L"The Besaid Sphere must be in the pedestal before the final push. Insert it into the pedestal sphere recess first."+(action==OwnedGuideAction::Path?L" "+path(observation,mesh,entities,target(observation,state,state.route->steps[8],entities),false,manual,intentRevision):L"");
     const bool held=settling(observation);
     const bool zanarkand=!std::strcmp(state.route->script,"dome0700");
-    std::wstring text=prefix+current.instruction;
+    std::wstring text=prefix+guideInstruction(observation,state,current);
+#ifdef FFX_DEV_UTILITIES
+    if(current.worker==1 && !std::strcmp(state.route->script,"mcyt0500"))
+        recordLog("trial bearing source=guide step=%u camera-valid=%d yaw-deg=%.5f forward=%.5f,%.5f",
+            selected-state.begin+1,observation.cameraValid?1:0,nav::cameraYawDegrees(observation.forward),
+            observation.forward.x,observation.forward.z);
+#endif
     if(action==OwnedGuideAction::Path) {
         const bool describeOnly=zanarkand && !mesh.panels.required;
         if(describeOnly) text=std::wstring(floorWalkWarning)+L" "+text;
@@ -456,6 +490,8 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     std::wstring push;if(pushStep(state,current) && !held) {try {push=instruction(observation,target(observation,state,current,entities),&current,done(observation,state,current));}catch(...) {}}
     if(held) push=puzzleGuideWaitText(observation.visibleMessage);
     if(zanarkand && selected>=1 && selected<=5 && !mesh.panels.ready) text+=L" "+std::wstring(floorWalkWarning);
+    if(!held && !push.empty() && !std::strcmp(state.route->script,"mcyt0500") && selected==state.begin)
+        text+=L" Directions follow the camera. Use the directions at arrival.";
     return push.empty()?text:text+L" "+push;
 }
 }

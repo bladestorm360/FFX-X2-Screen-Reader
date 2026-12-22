@@ -25,6 +25,7 @@ struct Session {
     PedestalPlan plan;
     unsigned epoch=0,segment=0,consent=0;
     std::array<unsigned,2> directions{};
+    bool approachFaced=false;
     bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
     uintptr_t signal=0,pawn=0;
     uint64_t previous=0,progress=0;
@@ -82,8 +83,8 @@ bool producer(uintptr_t worker,unsigned local,unsigned entry) {
     return worker && read<uintptr_t>(worker+4)==active.script.chunk && read<uint16_t>(worker+0x2e,0xffff)==local &&
         read<uint16_t>(read<uintptr_t>(worker+0x90)+8,0xffff)==entry;
 }
-bool ownsDisable(Event& event) {
-    if(!armed || !active.held || active.epoch!=generation() || event.parentRva!=0x464180 || interpreterEpoch!=generation() ||
+bool ownsDisable(Event& event,bool requireHold=true) {
+    if(!armed || (requireHold && !active.held) || active.epoch!=generation() || event.parentRva!=0x464180 || interpreterEpoch!=generation() ||
         !producer(interpreter,active.plan.producer,active.plan.entry)) return false;
     const auto at=pc(interpreter);
     switch(active.target.pushControl) {
@@ -137,6 +138,13 @@ void disabled(Event& e) {
             active.committed=true; if(published) suppress(published); published=0;
         }
     }
+    else if(active.target.pushControl==4 && !active.held && !active.owned && !manual.load() &&
+        (active.approaching || autoWalkActive()) && ownsDisable(e,false)) {
+        // The stand walk can touch the native push script before consent.
+        // Never let the script take the walk direction as a push.
+        stopAutoWalk();suppress(pedestalInputMask(0xf000));
+        recordLog("pedestal contact before the push key: waiting for it");
+    }
     else stop("unrelated player-control disable");
 }
 void restored(Event&) { if(armed) active.owned=false; }
@@ -146,6 +154,12 @@ void requestStarted(Event& e) {
     if(!armed || active.epoch!=generation() || read<uintptr_t>(e.args[0]+4)!=active.script.chunk) return;
     const auto local=read<uint16_t>(e.args[0]+0x2e,0xffff),entry=read<uint16_t>(e.args[1]+8,0xffff);
     if(atDjoseGap() && local==1 && entry==10) active.committed=true;
+    if(active.started && active.target.pushControl==4 && local==1 && (entry==10 || entry==12)) {
+        active.committed=true;
+#ifdef FFX_DEV_UTILITIES
+        recordLog("Macalania pedestal motion started: entry=%u",entry);
+#endif
+    }
     if(active.target.pushControl==7 && active.plan.phase==0 && local==39 && entry==6) stop("entrance rail push launched");
     else if(active.held && (active.target.pushControl==5 || active.target.pushControl==6) &&
         local==active.plan.producer && entry==active.plan.entry) active.started=true;
@@ -175,7 +189,25 @@ void finished(Event& e) {
 bool approach() {
     const auto player=playerPosition();
     if(!active.target.zone.crossing && inInteractionZone(active.target.zone,player)) {
-        stopAutoWalk(); active.approaching=false; faceNavigationTarget(active.target); return true;
+        if(active.target.pushControl!=4) stopAutoWalk();
+        else if(autoWalkActive()) finishPedestalApproach();
+        active.approaching=false;
+        if(active.target.pushControl!=4 || !active.approachFaced) active.approachFaced=faceNavigationTarget(active.target);
+        return true;
+    }
+    active.approachFaced=false;
+    if(active.target.pushControl==4 && active.target.zone.valid && !active.target.zone.crossing) {
+        const auto& zone=active.target.zone;
+        const double ax=active.target.position.x-zone.center.x,az=active.target.position.z-zone.center.z,axis=std::hypot(ax,az);
+        const double x=player.x-zone.center.x,z=player.z-zone.center.z;
+        const double along=axis>1e-8?(x*ax+z*az)/axis:-1,lateral=axis>1e-8?std::abs(x*az-z*ax)/axis:1e30;
+        const double side=std::abs(ax)>std::abs(az)?zone.depth:zone.width;
+        // W29 e0a1 needs axial separation below 9.6 for side 2. Input
+        // beyond the rear edge cannot replace the walk back to the stand.
+        if(along>0 && along<axis && lateral<=side && std::abs(player.y-zone.center.y)<zone.height) {
+            if(autoWalkActive()) finishPedestalApproach();
+            active.approaching=false;return true;
+        }
     }
     if(!autoWalkActive() && !active.approaching) active.approaching=requestNavigationAssistRoute();
     active.approaching=active.approaching || autoWalkActive(); return false;
@@ -285,8 +317,13 @@ void updatePedestalInput() {
         if(observeDjoseGap()) return;
         if(active.committed) {stop("native gap push ended");return;}
     }
-    if(!active.held) {
-        if(wasHeld || active.owned || active.started || active.single || active.stopping) { stop("push action released"); return; }
+    if(!active.held && !(active.target.pushControl==4 && active.committed)) {
+        if(wasHeld || active.owned || active.started || active.single || active.stopping) {
+            const bool retry=active.target.pushControl==4 && !active.committed && active.epoch==generation() && context() && !manual.load();
+            stop("push action released");
+            if(retry) output(L"Pedestal assistance canceled. Request the route again, then hold the push control until completion.",false,"pedestal-push");
+            return;
+        }
         active.approaching=autoWalkActive(); return;
     }
     suppress(active.consent);
@@ -294,18 +331,24 @@ void updatePedestalInput() {
     if(logical&0x0fff) { stop("manual native action"); return; }
     if(active.epoch!=generation() || !context() || manual.exchange(false)) { stop("context or manual input"); return; }
     const auto now=pedestalClock();
-    if(!wasHeld) active.progress=now;
+    if(!wasHeld && active.held) active.progress=now;
     if(active.previous && now-active.previous>600) { stop("input interrupted"); return; }
     active.previous=now;
     try {
         UtilityScript current;
-        if(!pedestalScript(active.target.pushControl,current) || current.chunk!=active.script.chunk) { stop("map changed"); return; }
+        if(!pedestalScript(active.target.pushControl,current) || current.chunk!=active.script.chunk || current.allocationSerial!=active.script.allocationSerial) { stop("map changed"); return; }
         PedestalSnapshot snapshot;if(!capturePedestalSnapshot(active.script,active.target,snapshot)) {stop("unavailable native push facts");return;}
         const auto live=pedestalPlan(active.target.pushControl,active.target.pushLocal,snapshot);
         if(distanceXZ(snapshot.position,active.last)>.1) { active.last=snapshot.position; active.progress=now; }
         const auto player=playerPosition();
         if(distanceXZ(player,active.lastPlayer)>.1) { active.lastPlayer=player; active.progress=now; }
         if(now-active.progress>15000) { stop("no progress",true); return; }
+        if(active.target.pushControl==4 && active.committed) {
+            // The original motion owns movement until its completion callback.
+            // Key release keeps that observation, never another synthetic push.
+            if(published) suppress(published);
+            injected=published=0;return;
+        }
         if(live.complete && active.target.pushControl<=3) {
             output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return;
         }

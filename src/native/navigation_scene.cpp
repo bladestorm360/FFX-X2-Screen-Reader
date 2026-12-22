@@ -359,6 +359,7 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
         }
         const double r=actor?radius(*actor)+radius(player):0,approach=std::max(5.0,r+.7);
         if(e.pushControl==3) {zone=djosePushStand(p,delta,r);e.inactive=!zone.valid;return;}
+        if(e.pushControl==4) {zone=macalaniaPushStand(p,delta,r);e.inactive=!zone.valid;return;}
         zone={};zone.shape=3;zone.height=9.5;zone.width=zone.depth=.4;zone.center={p.x-delta.x*approach,p.y,p.z-delta.z*approach};
         zone.obstacle=p;zone.obstacleRadius=r;zone.valid=std::isfinite(r) && r>0 && approach+.4<9.6;
         if(e.pushControl==7) {zone.height=2;zone.center={p.x,p.y,std::max(268.0,p.z+approach)};}e.inactive=!zone.valid;
@@ -524,6 +525,18 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(e.pushControl>=2 && e.pushControl<=4) {
             Entity recess=e;recess.name=L"Pedestal sphere recess";recess.pushControl=recess.pushLocal=0;recess.usefulEntries=EntryMask{1u<<2};
             recess.zone=sceneInteractionZone(w,1,s.extraTalkRange);competitors(recess,s,context.rows);recess.inactive=!(row.channels&1) || !recess.usefulEntries.contains(w.interactions.entries[0]);recess.unreachable=false;
+            if(e.pushControl==4 && recess.zone.valid && w.actor>=0) {
+                // The list row is a separate Confirm target. Carry the same
+                // W29 side and live body clearance even with the guide off.
+                const int phase=partBinding(s.parts[w.part],0x0c0000a3);
+                const double body=radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]);
+                if(phase<0 || !std::isfinite(body) || body<=0) recess.inactive=true;
+                else {
+                    auto& zone=recess.zone;zone.approach=macalaniaSocketFace(phase);
+                    zone.preciseTalk=zone.pedestalSide=true;zone.range=std::min(zone.range,9.6);
+                    zone.obstacle=e.position;zone.obstacleRadius=body;
+                }
+            }
             if(e.pushControl==3 && recess.zone.valid && w.actor>=0) {
                 const auto& part=s.parts[w.part];
                 const int held=partBinding(part,0x0c000094),east=partBinding(part,0x0c00009d),west=partBinding(part,0x0c00009e);

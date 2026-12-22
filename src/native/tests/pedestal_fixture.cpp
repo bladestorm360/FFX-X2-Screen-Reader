@@ -105,6 +105,7 @@ bool faceNavigationTarget(const Entity&) { ++faces; return true; }
 bool faceNavigationTarget(const NativeRouteTarget&) {++faces;return true;}
 bool autoWalkActive() { return walking; }
 void stopAutoWalk() { walking=false; }
+void finishPedestalApproach() { stopAutoWalk(); }
 void startAutoWalk() { walking=true; ++starts; }
 void routeNavAudio(const std::vector<Point>& points,const Entity&) { route=points; }
 // Semantic immediate handback adapter: production scheduling/data-age is
@@ -398,10 +399,66 @@ int main() {
     write<unsigned>(base+0x1600000+0x60+5*4,118); write<unsigned>(base+0x1600000+0x60+19*4,12); ready(target);
     check(pedestalConsentKey(0x2c) && !pedestalConsentKey(0x39) && pedestalConsentButtons()==pad::bit(pad::South),"actual remapped push keyboard and physical controller bindings supply consent");
     frame(); disable(7,4,0x12ab); check(frame()==0x8000 && pedestalLogicalInput(0x8000)==0x1000,"inverse native direction mapping supplies the original logical push direction");
+    // W29 e0a1 requires 2 < separation < 9.6 for side 2. Input alone at
+    // the recorded post-arrival poses never advanced the native counter.
+    for(const bool lower:{true,false}) {
+        target=setup(4,1,lower?Point{-.54,68.84,12.19}:Point{34,39.99,12});
+        values[0x0c0000a3]=lower?3:0;values[0x0c000097]=values[0x0c0000c6]=4;
+        const Point coast=lower?Point{-.13,68.84,2.23}:Point{33.71,39.99,2.27};
+        position(playerActor(),coast);ready(target);const auto before=routeRequests;
+        check(target.position.z-coast.z>9.6 && frame()==0 && routeRequests==before+1 && walking,
+            "a coast beyond W29 reach needs a real approach before push input");
+        position(playerActor(),target.zone.center);
+        check(frame()==0x2000 && !walking && routeRequests==before+1,"corrected stand hands held input to W29");
+        for(unsigned i=1;i<15;++i)
+            check(frame()==0x2000 && routeRequests==before+1,"hold supplies all fifteen native side checks without another correction");
+    }
+    for(const Point pose:{Point{-.13,68.84,1},Point{1,68.84,2.23},Point{-.13,39,2.23},Point{-.13,68.84,20}}) {
+        target=setup(4,1,{-.54,68.84,12.19});values[0x0c0000a3]=3;values[0x0c000097]=4;
+        position(playerActor(),pose);ready(target);const auto before=routeRequests;
+        frame();check(routeRequests==before+1,"distant, off-axis, wrong-floor and opposite poses still request an approach");
+    }
     target=setup(4,1,{34,39,12}); values[0x0c0000c6]=4; values[0x0c000096]=4; values[0x0c000097]=4; ready(target);
     position(playerActor(),target.zone.center); check(frame()==0x2000,"Macalania starts correct native direction at side rectangle");
     disable(29,1,0xe2ad); signal(29,1,0xe2d5); check(frame()==0,"Macalania releases direction after scripted launch");
     values[0x0c0000a3]=1; complete(1,10); check(frame()==0,"Macalania completion drains held Confirm instead of launching next puzzle stage");
+    target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+    walking=true;frame(0);write<uint16_t>(address(0xf27080),0x2000);disable(29,1,0xe2ad);
+    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && !walking && capturePedestalNavigationState().armed,
+        "an unheld Macalania contact cannot use the walk direction or disarm the push");
+    restore();frame(0);
+    position(playerActor(),target.zone.center);
+    const auto beforeFacing=faces;
+    for(unsigned i=0;i<4;++i) check(frame()==0x2000,"held Macalania direction survives until native launch");
+    check(faces==beforeFacing+1,"the push faces once on entry to the stand");
+    position(playerActor(),{34,39,4.5});
+    check(frame()==0x2000 && !walking,"native contact inside the stand keeps pushing inward on axis");
+    frame(0);
+    target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+    position(playerActor(),target.zone.center);
+    check(frame()==0x2000,"Macalania offers the push direction before motion is committed");
+    const auto beforeRelease=spoken.size();
+    check(frame(0)==0 && !capturePedestalNavigationState().armed && spoken.size()==beforeRelease+1 &&
+        spoken.back().find(L"Request the route again")!=std::wstring::npos,
+        "release before native motion ends assistance and explains how to rearm it");
+    check(frame()==fixtureConsent && !walking && spoken.size()==beforeRelease+1,
+        "a later hold alone cannot silently restart a canceled push");
+    frame(0);ready(target);
+    check(frame()==0x2000,"a fresh request arms the same push again");
+    frame(0);
+    for(unsigned motion:{10u,12u}) {
+        target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+        check(std::abs(distanceXZ(target.zone.center,target.position)-8.8)<.001,
+            "Macalania stand stays outside the observed body collision");
+        position(playerActor(),target.zone.center);frame();disable(29,1,0xe2ad);request(1,motion);
+        check(frame(0)==0 && capturePedestalNavigationState().armed,
+            "release after native Macalania launch retains only completion observation");
+        complete(1,motion);
+        check(!capturePedestalNavigationState().armed && !spoken.empty() && spoken.back()==L"Pedestal push complete",
+            "each Macalania motion completion speaks after release");
+        const auto count=spoken.size();complete(1,motion);
+        check(spoken.size()==count,"native motion completion speaks once");
+    }
     target=setup(7,13,{-18.7,-453.2,263.1}); values[0x0c000029]=values[0x0c00001f]=1; ready(target); position(playerActor(),target.zone.center);
     request(38,15);
     for(unsigned i=0;i<21;++i) { check(frame()==0x8000,"Bevelle optional push keeps consent across repeated native probes"); disable(38,15,0x1c3d3); restore(); complete(38,15); }

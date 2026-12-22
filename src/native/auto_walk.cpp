@@ -47,7 +47,11 @@ uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collis
 int octant=-1;
 bool unstickRight=false,approachPressed=false;
 double best=-1;
-Point last,approachFrom,approachPrevious;
+Point last,approachFrom,approachPrevious,progressGoal;
+bool progressGoalKnown=false,rerouted=false;
+unsigned progressIndex=0;
+unsigned waitingTicket=0;
+uint64_t requestedAt=0;
 FieldControlsSnapshot messageGuard;
 std::array<unsigned,4> scans{0xc8,0xcb,0xd0,0xcd};
 unsigned diveScan=0; int diveButton=-1;
@@ -98,19 +102,103 @@ const wchar_t* unsafeReason() {
     return nativeFieldControlReason();
 }
 bool safe() {return !unsafeReason();}
-// Release movement at the validated endpoint. Face on the next native update
-// so the last movement poll cannot immediately overwrite the turn.
-bool arrivalReleased=false;
+// Correct a late coast with measured input pulses and a released pose.
+// The native input ramp needs the same drain as the panel controller.
+struct Precision {bool active=false;unsigned drain=0,pulse=0,bits=0,sampleFrames=0;double stride=0,fullStride=0;Point seen,goal,sampleOrigin;} precision;
+unsigned precisionInput(unsigned bits,const NavLeg& leg,Point player) {
+    const auto distance=distanceXZ(player,leg.goal);
+    // A cold start can inherit native momentum before we observe one stride.
+    if(!precision.active && distance>std::max(11.13,1+PanelDrainFrames*precision.stride)) return bits;
+    if(!precision.active || distanceXZ(precision.goal,leg.goal)>.01) {
+        precision.active=true;precision.goal=leg.goal;precision.drain=PanelDrainFrames;precision.pulse=0;precision.sampleFrames=0;precision.fullStride=0;
+    }
+    if(precision.pulse) {
+        if(bits==precision.bits) {--precision.pulse;return bits;}
+        precision.pulse=0;precision.drain=PanelDrainFrames;precision.sampleFrames=0;
+    }
+    if(precision.drain) {--precision.drain;return 0;}
+    // Ordinary corrections measure the complete pulse and coast; a maximum
+    // partial frame alone made their short recovery window mostly neutral.
+    if(precision.sampleFrames) {
+        const double travel=distanceXZ(player,precision.sampleOrigin);const auto n=precision.sampleFrames;
+        if(travel>.001) precision.fullStride=std::max(precision.stride,travel*8/(n*n-2));
+        precision.sampleFrames=0;
+    }
+    if(bits!=precision.bits) precision.fullStride=0;
+    // A two-frame pulse first exceeds native deadzone (64/256). Cardinal
+    // pulses have total rise+coast displacement (n*n-2)/8 full-speed frames.
+    // Four times the largest observed stride bounds a partly ramped sample.
+    const auto stride=std::max(.01,precision.fullStride>0?precision.fullStride:4*precision.stride);
+    unsigned frames=2;
+    while(precision.stride>.001 && frames<8 && ((frames+1)*(frames+1)-2)*stride/8<std::max(0.0,distance-.1)) ++frames;
+    precision.sampleOrigin=player;precision.sampleFrames=frames;
+    precision.bits=bits;precision.pulse=frames-1;precision.drain=PanelDrainFrames;
+    return bits;
+}
+bool arrivalReleased=false;Point arrivalPrevious;
+// A settled worker observation can still precede the last native coast.
+// Recover only along the final copied leg. Route searches stay on the worker.
+constexpr uint64_t InteractionHomeMs=3000,InteractionHomeDeadlineMs=15000;
+struct InteractionHome {
+    uint64_t began=0,progressed=0;
+    double best=0;
+} home;
+bool canHome(const NavLeg& leg,Point player) {
+    const auto& zone=leg.target.zone;
+    if(distanceXZ(leg.goal,leg.final)>.01 ||
+        !inInteractionZone(zone,leg.goal)) return false;
+    if(std::abs(player.y-leg.goal.y)>8) return false;
+    if(zone.obstacleRadius<=0) return true;
+    const double x=leg.goal.x-player.x,z=leg.goal.z-player.z,length=x*x+z*z;
+    const auto obstacle=zone.obstacle;
+    const double t=length>1e-8?std::clamp(((obstacle.x-player.x)*x+(obstacle.z-player.z)*z)/length,0.0,1.0):0;
+    return std::hypot(player.x+t*x-obstacle.x,player.z+t*z-obstacle.z)>=zone.obstacleRadius+.5;
+}
+bool homeInteraction(const NavLeg& leg,Point player,uint64_t now,unsigned observationRevision) {
+    const double distance=distanceXZ(player,leg.goal);
+    if(!home.began) {
+        // A replacement arrival ticket does not grant another recovery window.
+        home={now,now,distance};
+        // Recalibrate on correction pulses, excluding the approach stride.
+        precision={};precision.seen=player;
+    }
+    if(distance<home.best-.1) {home.best=distance;home.progressed=now;}
+    double pan=0,front=0;
+    if(canHome(leg,player) && now-home.began<InteractionHomeDeadlineMs && now-home.progressed<InteractionHomeMs &&
+        distance>.001 && relativeBearing({leg.goal.x-player.x,0,leg.goal.z-player.z},pan,front)) {
+        const auto octantIndex=(static_cast<int>(std::round(std::atan2(pan,front)*4/3.14159265358979323846))+8)&7;
+        progressGoal=leg.goal;last=player;arrivalReleased=false;
+        mask=precisionInput(octMasks[octantIndex],leg,player);stamp=now;maskObservationRevision=observationRevision;
+        return true;
+    }
+    recordLog("auto walk arrival outside: player %.3f %.3f, destination %.3f %.3f, distance %.3f, homing-ms %llu, no-progress-ms %llu, obstacle radius %.3f",
+        player.x,player.z,leg.goal.x,leg.goal.z,distance,now-home.began,now-home.progressed,leg.target.zone.obstacleRadius);
+    return false;
+}
+void retireDrivingTicket() {
+    const auto ticket=navDrivingArrivalTicket.load(std::memory_order_acquire);
+    if(!ticket || navArrivalResult.load(std::memory_order_acquire)/2!=ticket) navDrivingArrivalTicket.store(0,std::memory_order_release);
+}
 void announceStop(const wchar_t* spokenReason) {
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walk stopped: "),planLiteral(announcement,spokenReason));
     commitTextPlan(announcement);
 }
 void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailure=false) {
-    const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;
+    const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;home={};
+    retireDrivingTicket();
+    if(waitingTicket) {
+        navReplanTicket.compare_exchange_strong(waitingTicket,0,std::memory_order_acq_rel);
+        waitingTicket=0;
+    }
     if(was) {
         recordLog("auto walk stopped: %s",reason);
         const bool controlLost=!std::strcmp(reason,"native player control disabled");
+#ifdef FFX_DEV_UTILITIES
+        if(controlLost && progressGoalKnown)
+            recordLog("auto walk control loss: last=%.2f,%.2f,%.2f goal=%.2f,%.2f,%.2f",
+                last.x,last.y,last.z,progressGoal.x,progressGoal.y,progressGoal.z);
+#endif
         const bool battleStop=inBattle() && (controlLost || !std::strcmp(reason,"context") ||
             !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
         if(!cancelled && setting(Setting::AutoWalk) && (controlLost || battleStop)) {
@@ -118,7 +206,8 @@ void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
             resumeCancel=false;resumeWhere=last;resumeEpoch=epoch;resumePhase=battleStop?ResumeBattle:ResumeCandidate;
         }
         else resumePhase=ResumeNone;
-        if(spokenReason && epoch==generation() && (!routeFailure || claimNavRouteStopSpeech())) announceStop(spokenReason);
+        if(spokenReason && (!routeFailure || claimNavRouteStopSpeech()))
+            announceStop(epoch==generation()?spokenReason:L"map changed");
     }
 }
 const wchar_t* const ControlDisabled=L"player control disabled";
@@ -154,13 +243,13 @@ void textOpened(Event& e) {
         messageGuard=fieldControlsForSource(slot,read<uintptr_t>(window+0x94));
         if(messageGuard.candidate) {messageAllowsAssist();return;}
     }
-    stop("dialogue",scene || inBattle()?nullptr:L"dialogue");
+    stop("dialogue",L"dialogue");
 }
-// Common 005E is also used by normal exits and authored events. Its owner
-// cancels immediately and leaves the native transition/message to announce.
+// Common 005E also fires on silent events. Release movement immediately
+// and queue one noninterrupting reason, even when no message follows.
 void controlDisabled(Event&) {
     if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
-    stop("native player control disabled");
+    stop("native player control disabled",ControlDisabled);
 }
 void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattle()) resumePhase=ResumeNone;}
 // Battle completion can run without intervening field-input updates. Confirm
@@ -171,28 +260,58 @@ void battleFinished(Event&) {if(resumePhase.load()==ResumeCandidate && !retireRe
 void cancelFieldResume() {if(resumePhase.load()!=ResumeNone && !inBattle()) resumeCancel=true;}
 }
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
-void suspendAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("reset");else {engaged=false;cancel=true;mask=0;stamp=0;}}
+static void stopFromWorker(const wchar_t* reason) {
+    const bool was=engaged.exchange(false);cancel=true;mask=0;stamp=0;retireDrivingTicket();
+    if(was && reason) output(reason,false,"auto-walk");
+}
+void suspendAutoWalk() {
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(nativeGameThread()) stop("reset",L"field reset");else stopFromWorker(L"Auto walk stopped: field reset");
+}
+void finishPedestalApproach() {
+    cancelFieldResume();
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    stop("pedestal push");
+}
 void stopAutoWalk() {
     cancelFieldResume();
-    manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;}
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(nativeGameThread()) stop("cancelled",L"cancelled");else stopFromWorker(L"Auto walk stopped: cancelled");
 }
 void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
     if(!autoWalkActive() && resumePhase.load()==ResumeNone) return false;
     cancelAutoWalkResume();
-    stopAutoWalk();output(L"Auto walk stopped",true,"auto-walk");return true;
+    const bool active=autoWalkActive();
+    stopAutoWalk();
+    if(!active) announceStop(L"cancelled");
+    return true;
 }
-void releaseAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("route lost");else {engaged=false;cancel=true;mask=0;stamp=0;}}
+void releaseAutoWalk() {
+    // The route owner supplies the specific failure on a worker retirement.
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(nativeGameThread()) stop("route lost",L"route lost",true);else stopFromWorker(nullptr);
+}
 bool autoWalkResumePending() {const int phase=resumePhase.load();return phase==ResumeBattle || phase==ResumeAfter;}
 void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 unsigned autoWalkInputRevision() {return manualRevision.load(std::memory_order_acquire);}
 bool autoWalkActive() { return engaged && !cancel; }
-void startAutoWalk() {
+void startAutoWalk(const NavLeg& leg) {
     resumePhase=ResumeNone;resumeCancel=false;
-    stop("new route");
-    NavLeg leg;
-    if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
+    stop("new route",L"new route");
+    const auto reason=unsafeReason();
+    if(reason || leg.arrived || leg.target.inactive || leg.target.butterfly) {
+        recordLog("auto walk start skipped: unsafe=%d arrived=%d inactive=%d butterfly=%d",
+            reason!=nullptr,leg.arrived,leg.target.inactive,leg.target.butterfly);
+        if(reason && gameFocused() && !scene && !inBattle() && !modMenuActive() && !utilityConsoleActive() && setting(Setting::AutoWalk))
+            announceStop(reason);
+        return;
+    }
+    if(navRouteObservationPending.load(std::memory_order_acquire) || leg.pendingObservation ||
+        leg.pendingCollision || leg.collisionSerial!=navCollisionSerial() || leg.epoch!=generation()) {
+        recordLog("auto walk start refused: route changed after qualification");
+        output(L"Route changed. Request the route again.",false,"auto-walk");return;
+    }
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);
@@ -209,8 +328,11 @@ void startAutoWalk() {
     panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
     epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=approachFrom=approachPrevious=playerPosition(); cancel=false; engaged=true;
+    last=approachFrom=approachPrevious=playerPosition();cancel=false;
+    precision={};precision.seen=last;progressGoalKnown=rerouted=false;waitingTicket=0;
+    navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);engaged=true;
     scans=movementKeys();
+    if(leg.standCorrection && !leg.panelRevision) {updateAutoWalk();return;}
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walking to "),planLiteral(announcement,leg.target.name.data()));
     const bool queued=commitTextPlan(announcement);
@@ -240,20 +362,20 @@ void serviceResume() {
 }
 void updateAutoWalk() {
     if(!engaged) serviceResume();
-    // The map announcement owns transition speech, including stale dialogue guards.
-    if(engaged && epoch!=generation()) {stop("map changed");return;}
+    // Retire before consulting dialogue guards from the previous map.
+    if(engaged && epoch!=generation()) {stop("map changed",L"map changed");return;}
     if(!messageAllowsAssist()) {mask=0;return;}
     if(!engaged) return;
     const auto now=nowMs();
-    if(cancel) {stop("player input");return;}
+    if(cancel) {stop("player input",L"player input");return;}
     if(const auto reason=unsafeReason()) {
-        if(std::wcscmp(reason,ControlDisabled)==0) {stop("native player control disabled");return;}
-        const bool explicitStop=scene || inBattle() || !setting(Setting::AutoWalk) || modMenuActive() || utilityConsoleActive();
-        stop("context",explicitStop?nullptr:reason);return;
+        if(std::wcscmp(reason,ControlDisabled)==0) {stop("native player control disabled",ControlDisabled);return;}
+        stop("context",reason);return;
     }
     if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
     previous=now;
     const auto observationRevision=navRouteObservationRevision.load(std::memory_order_acquire);
+    if(waitingTicket && now-requestedAt>600) {stop("route update unavailable",L"route blocked",true);return;}
     if(navRouteObservationPending.load(std::memory_order_acquire)) {mask=0;arrivalReleased=false;return;}
     NavLeg leg;
     if(!navLeg(leg)) { stop("route lost",maskPanelRevision.load()?L"floor panel route unavailable. Walk manually.":L"route lost",true); return; }
@@ -273,6 +395,12 @@ void updateAutoWalk() {
     }
     panelPendingSince=0;
     maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
+    navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);
+    if(waitingTicket) {
+        mask=0;
+        if(leg.arrivalTicket==waitingTicket || leg.pendingObservation || leg.pendingCollision) return;
+        waitingTicket=0;octant=-1;unstickUntil=0;movingSince=now;progressGoalKnown=false;
+    }
     if(leg.pendingObservation) {mask=0;arrivalReleased=false;return;}
     // Withhold only synthetic input while the worker rebuilds a changed gate.
     // No wait occurs on this owner. An unavailable result stops immediately;
@@ -286,11 +414,12 @@ void updateAutoWalk() {
     if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
-    if(!leg.arrived && leg.epoch!=epoch) { stop("map changed"); return; }
+    if(!leg.arrived && leg.epoch!=epoch) { stop("map changed",L"map changed"); return; }
     const auto player=playerPosition();
     if(!std::isfinite(player.x) || !std::isfinite(player.y) || !std::isfinite(player.z)) { stop("unreadable player",L"player position unavailable"); return; }
     const double delta=distanceXZ(player,last);
     if(delta>55.65) { stop("player relocated",L"player relocated"); return; }
+    precision.stride=std::max(precision.stride,distanceXZ(player,precision.seen));precision.seen=player;
     panelStride=std::max(panelStride,distanceXZ(player,panelSeen));panelSeen=player;
     double panelSlack=0;
     if(leg.panelRevision) {
@@ -309,8 +438,18 @@ void updateAutoWalk() {
             stop("arrived");return;
         }
         mask=0;
-        if(!arrivalReleased) {arrivalReleased=true;return;}
-        if(!faceNavigationTarget(target) && !target.pushControl) {stop("arrived outside the interaction zone",L"not in interaction range");return;}
+        const bool outside=target.zone.talk && !inInteractionZone(target.zone,player);
+        if(outside) {
+            if(homeInteraction(leg,player,now,observationRevision)) return;
+        } else {
+            if(!arrivalReleased) {arrivalReleased=true;arrivalPrevious=player;return;}
+            if(distanceXZ(player,arrivalPrevious)>.05) {arrivalPrevious=player;return;}
+        }
+        if(outside || (!faceNavigationTarget(target) && (!target.pushControl || target.zone.talk))) {
+            reportNavArrival(leg,false);
+            stop("arrived outside the interaction zone",L"not in interaction range");return;
+        }
+        reportNavArrival(leg,true);
         stop("arrived");return;
     }
     arrivalReleased=false;
@@ -325,9 +464,33 @@ void updateAutoWalk() {
     }
     if(!leg.target.swimDepth) {
         if(delta>.1) { last=player; movingSince=now; }
-        const double distance=distanceXZ(player,leg.final);
+        // A connected detour may lead away from the destination for a
+        // whole leg. Only progress toward the current waypoint counts.
+        if(!progressGoalKnown || progressIndex!=leg.waypoint) {
+            progressIndex=leg.waypoint;progressGoalKnown=true;best=-1;
+        }
+        progressGoal=leg.goal;
+        const double distance=distanceXZ(player,leg.goal);
+        const bool blocked=now-movingSince>1800 && now>=unstickUntil;
         if(best<0 || distance<best-1) { best=distance; improved=now; }
-        else if(now-improved>=15000) { stop("no progress",L"no progress"); return; }
+        // Rebuild against the owned destination itself, including a named
+        // recess sharing a worker with a push. Never replay a command by name.
+        if((blocked || now-improved>=15000) && !rerouted && leg.arrivalTicket && !leg.panelRevision &&
+            !leg.target.butterfly && !leg.target.pushControl && leg.target.zone.valid && leg.target.zone.talk && !leg.target.zone.crossing) {
+            rerouted=true;waitingTicket=leg.arrivalTicket;requestedAt=now;mask=0;
+            navReplanTicket.store(waitingTicket,std::memory_order_release);
+            refreshNavCollision();
+            recordLog("auto walk replan ticket=%u player=%.2f,%.2f,%.2f goal=%.2f,%.2f,%.2f",
+                waitingTicket,player.x,player.y,player.z,leg.goal.x,leg.goal.y,leg.goal.z);
+            return;
+        }
+        else if(now-improved>=15000) {
+#ifdef FFX_DEV_UTILITIES
+            recordLog("auto walk stalled player=%.2f,%.2f,%.2f goal=%.2f,%.2f,%.2f final=%.2f,%.2f,%.2f best=%.2f",
+                player.x,player.y,player.z,leg.goal.x,leg.goal.y,leg.goal.z,leg.final.x,leg.final.y,leg.final.z,best);
+#endif
+            stop("no progress",L"no progress");return;
+        }
     }
     if(!leg.target.swimDepth && now-movingSince>1800 && now>=unstickUntil) {
         if(leg.panelRevision) {stop("floor panel route stalled",L"safe floor panel route blocked. Walk manually.",true);return;}
@@ -335,13 +498,15 @@ void updateAutoWalk() {
         refreshNavCollision();
         if(!navLeg(leg) || leg.arrived) { stop("replan unavailable",L"route blocked",true); return; }
         if(leg.pendingObservation || leg.pendingCollision) {mask=0;return;}
-        unstickRight=!unstickRight; unstickUntil=now+700; movingSince=now;
-        recordLog("auto walk bounded sidestep/replan at %.2f %.2f %.2f",player.x,player.y,player.z);
+        const bool stand=leg.target.pushControl==4 || leg.target.zone.obstacleRadius>0;
+        if(!stand) unstickRight=!unstickRight;
+        unstickUntil=stand?0:now+700;movingSince=now;
+        recordLog("auto walk %s at %.2f %.2f %.2f",stand?"pedestal replan":"bounded sidestep/replan",player.x,player.y,player.z);
     }
     Point steer=leg.goal;
     const auto x=leg.goal.x-leg.start.x,z=leg.goal.z-leg.start.z,length2=x*x+z*z;
     const auto& zone=leg.target.zone;
-    const bool finalStand=leg.target.pushControl==3 && zone.valid && zone.shape==3 && !zone.talk &&
+    const bool finalStand=(leg.target.pushControl==3 || leg.target.pushControl==4) && zone.valid && zone.shape==3 && !zone.talk &&
         distanceXZ(leg.goal,leg.final)<.01 && distanceXZ(player,leg.final)<12;
     if(finalStand) steer=zone.center;
     else if(length2>.001) {
@@ -367,7 +532,8 @@ void updateAutoWalk() {
     // socket face or switch box. Near a precise talk target, step the way a
     // player taps: hold until the native pose moves, then release until it
     // rests. A press is never dropped before the game has read it.
-    if(zone.talk && zone.preciseTalk && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) {
+    if((finalStand && leg.target.pushControl==4) ||
+        (zone.talk && zone.preciseTalk && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12)) {
         if(!approachPressed && distanceXZ(player,approachPrevious)<=.05) {approachPressed=true;approachFrom=player;}
         else if(approachPressed && distanceXZ(player,approachFrom)>=.3) approachPressed=false;
         approachPrevious=player;

@@ -112,7 +112,7 @@ void suspendAutoWalk() {}
 AutoWalkResume fixtureResume=nullptr;
 void setAutoWalkResume(AutoWalkResume handler) {fixtureResume=handler;}
 unsigned autoStarts=0;
-void startAutoWalk() { ++autoStarts; }
+void startAutoWalk(const NavLeg&) { ++autoStarts; }
 void installAutoWalk() {}
 void armPedestal(const Entity&) {}
 void cancelPedestal() {}

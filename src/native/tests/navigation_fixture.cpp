@@ -126,6 +126,21 @@ int main() {
     check(nearWalkable(mesh,{10,0,10})&&!nearWalkable(mesh,{100,0,100}),"walkable actor proximity");
     std::vector<Point> points{{2,0,2},{10,0,10},{18,0,18}};
     check(smooth(mesh,points).size()==2,"visible route smoothing");
+    {
+        // Two decks overlap in X/Z. The only connected way between them
+        // is a ramp past x=20. An eight-unit height band can see both.
+        Mesh decks;
+        auto strip=[&](Point a,Point b) {
+            const Point c{a.x,a.y,10},d{b.x,b.y,10};
+            decks.triangles.push_back(triangle(a,b,c));
+            decks.triangles.push_back(triangle(c,b,d));
+        };
+        strip({0,0,0},{20,0,0});strip({20,0,0},{40,12,0});strip({40,12,0},{0,12,0});
+        for(int i=0;i<5;++i) {decks.triangles[i].neighbours[0]=i+1;decks.triangles[i+1].neighbours[1]=i;}
+        const auto route=routePoints(decks,{1,0,3},{1,12,3},5);
+        check(route.size()>2 && std::any_of(route.begin(),route.end(),[](Point p){return p.x>=20;}),
+            "a route cannot smooth through stacked floors instead of walking the ramp");
+    }
     mesh.triangles[2].collision=1;
     check(path(mesh,0,2).empty()&&!nearWalkable(mesh,{18,0,18}),"blocked triangle excluded");
     check(path(mesh,2,2).empty(),"blocked floor cannot produce an already-here route");

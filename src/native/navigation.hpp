@@ -76,6 +76,9 @@ std::wstring pedestalInstruction(const Entity&);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
 // A small walk-in circle on a floor tile whose own entry region is unusable.
+// Macalania push stand rectangle (macalaniaPushStand). interactionAnchors
+// recognises the stand by this size.
+constexpr double MacalaniaStandNarrow=.6,MacalaniaStandWide=1.0;
 InteractionZone guideTileZone(const Entity& tile);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);

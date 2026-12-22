@@ -26,6 +26,16 @@ void guideRefreshFixtures() {
     const auto step=[&](unsigned number,OwnedGuideAction action=OwnedGuideAction::Step) {
         return read(action).find(L"Step "+std::to_wstring(number)+L" of")!=std::wstring::npos;
     };
+    auto& bridge=binding(0x0c0000ca).value;
+    const auto complete=[&] {return read(OwnedGuideAction::Completed);};
+    check(complete().empty(),"unchanged bridge stays quiet");
+    observation.control=false;bridge=1;
+    check(complete()==L"Bridge restored." && complete().empty(),"bridge restoration speaks once during script control");
+    observation.control=true;resetOwnedPuzzleGuide();read();
+    check(complete().empty(),"loading an already restored bridge stays quiet");
+    bridge=0;read();bridge=1;++observation.epoch;
+    check(complete().empty(),"a different scene cannot complete the previous bridge");
+    bridge=0;--observation.epoch;
     for(unsigned hold=0;hold<4;++hold) {
         resetOwnedPuzzleGuide();read();binding(0x0c0000a3).value=1;
         observation.control=hold!=0;observation.visibleMessage=hold==1;
@@ -40,6 +50,14 @@ void guideRefreshFixtures() {
     }
     resetOwnedPuzzleGuide();binding(0x0c0000c8).value=1;binding(0x0c000094).value=4;
     check(step(6,OwnedGuideAction::Expected),"refresh restore starts after the revealed sphere pickup");
+    observation.cameraValid=true;observation.forward={-.8660254,0,.5};
+    check(std::abs(nav::cameraYawDegrees(observation.forward)+60)<.001 && read().find(L"southwest face")!=std::wstring::npos,
+        "guide yaw and socket bearing use the same camera before a gradual turn");
+    observation.forward={-.98382,0,.17915};
+    check(read().find(L"west face")!=std::wstring::npos,"step 6 uses the arrival bearing after the camera turns");
+    observation.forward={-.13089,0,.99140};
+    check(read().find(L"south face")!=std::wstring::npos,"the same socket is south before the camera turns");
+    observation.cameraValid=false;
     // putBack changes expected before the checkpoint scan encounters a missing
     // binding. Removing the put-back evidence then exposes any partial commit.
     binding(0x0c000094).value=0;binding(0x0c00009b).value=4;binding(0x0c0000ca).high=2;
