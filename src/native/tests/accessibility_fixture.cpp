@@ -782,7 +782,7 @@ int main() {
     pressForTest(VK_F8);title.tick();
     check(title.idle==1200,"title reset waits for the native return boundary");
     title.drain();
-    check(title.idle==0 && modMenuActive(),"F8 prevents the title demo on the final idle tick");
+    check(title.idle==0 && modMenuActive(),"F8 reset lands at the native return boundary");
     selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
     for(int i=0;i<2401;++i) {title.tick();title.drain();}
     check(title.idle==0 && title.resets==2402 && modMenuActive(),"an idle F8 submenu survives two demo periods");

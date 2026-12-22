@@ -243,6 +243,9 @@ ATEL setter hook and defers a zero through the same setter to native return.
 This requires room 23, the verified script checksum, the same live worker,
 entry, allocation and declaration, and continued menu ownership. Closing F8
 leaves the native idle interval intact. A demo already fading can finish.
+Opening F8 on the update that reaches 1,200 may not stop that demo: the
+order of the 0x0e04 increment and the 0x0e64 compare within one update is
+not verified.
 
 [Title/settings](../../title_prompt_and_settings_20261014.md),
 [opening and Escape](../../opening_escape_help_20261014.md),
