@@ -217,6 +217,9 @@ void freshTarget(Point position) {
 
 }
 }
+bool pedestalMovementHeld() {
+    return nativeGameThread() && armed && active.epoch==generation() && active.held;
+}
 PedestalNavigationState capturePedestalNavigationState() {
     PedestalNavigationState s;if(!nativeGameThread() || !armed || active.epoch!=generation()) return s;
     s.armed=true;s.epoch=active.epoch;s.control=active.target.pushControl;s.local=active.target.pushLocal;

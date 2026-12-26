@@ -21,6 +21,10 @@ bool matchesFfx2Profile(const wchar_t* path,const std::string& digest);
 enum class Ffx2Mode { Unknown, Story, LastMission };
 Ffx2Mode ffx2Mode();
 #endif
+// Only the hashed Installed image has evidence for this optional group.
+namespace slide_rva {
+inline constexpr unsigned Enter=0x43e180,VertexPointers=0xf01aec,CollisionMode=0x1fc44b4;
+}
 bool validateNativeDependencies();
 bool nativeFileDigest(const wchar_t* path,std::string& result);
 inline NativeProfile nativeProfile = NativeProfile::Reference;

@@ -16,6 +16,21 @@ static unsigned entered = 0, left = 0;
 static bool invalidateEntry = false, throwEntry = false;
 static bool overrideReturn=false,seenParent=false;
 static bool seenReadyEdi=false;
+static uintptr_t slideStart=0;
+static void slideEntry(ffx::Event& event) { slideStart=event.args[0]; }
+// Mirror the slide's nine-byte frame setup. A detour that cuts the
+// six-byte SUB instruction cannot return the expected stack allocation.
+__declspec(naked) unsigned __cdecl slideFrame(void*,void*) {
+    __asm {
+        push ebp
+        mov ebp,esp
+        sub esp,0d8h
+        mov eax,ebp
+        sub eax,esp
+        leave
+        ret
+    }
+}
 static void before(ffx::Event& event) {
     ++entered; _mm_setcsr(0x1f80);
     if(event.parentRva) seenParent=true;
@@ -69,7 +84,10 @@ int main() {
             reinterpret_cast<uintptr_t>(fastcallCall), reinterpret_cast<uintptr_t>(floatCall),
             reinterpret_cast<uintptr_t>(recursiveCall), method})
             require(ffx::hookAddress(target, 1, before, after), "hook creation");
+        require(ffx::hookAddress(reinterpret_cast<uintptr_t>(slideFrame),0x43e180,slideEntry,nullptr),"enter-only slide hook");
         require(ffx::enableHooks(), "enable batch");
+        require(slideFrame(&object,nullptr)==0xd8 && slideStart==reinterpret_cast<uintptr_t>(&object),
+            "slide frame and first argument survive whole-instruction relocation");
         _mm_setcsr(0x3f80);
         for (unsigned i = 0; i < 1000; ++i) {
             require(cdeclCall(2,3,4) == 20, "cdecl arguments/return");

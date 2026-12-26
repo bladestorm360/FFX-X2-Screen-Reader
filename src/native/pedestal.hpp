@@ -92,7 +92,8 @@ struct PedestalNavigationState {
     int worker=-1;
     bool armed=false,held=false,contact=false,crossing=false;
 };
-PedestalNavigationState capturePedestalNavigationState(); // Native owner, fixed copied state only.
+PedestalNavigationState capturePedestalNavigationState();
+bool pedestalMovementHeld(); // Native owner, fixed copied state only.
 void armPedestal(const Entity&);
 void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&);
 void updatePedestalOwnedTarget(const NativeRouteTarget&);

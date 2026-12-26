@@ -2,6 +2,7 @@
 #include "profile_extensions_data.hpp"
 #include "movie_profile.hpp"
 #include <algorithm>
+#include <array>
 namespace ffx {
 namespace {
 bool wordGetterMatches(uintptr_t base,unsigned imageSize,const ExtensionSignature& spec,unsigned at,
@@ -20,6 +21,27 @@ bool wordGetterMatches(uintptr_t base,unsigned imageSize,const ExtensionSignatur
     // by the independently derived aggregate operand, rather than its delta.
     return read<uint8_t>(code)==0x66 && read<uint8_t>(code+1)==0xa1 &&
         read<uint8_t>(code+6)==0xc3 && read<uintptr_t>(code+2)==expected;
+}
+// This optional hook is valid only in the already qualified Installed image.
+// Normalize the relocated cookie operand before comparing the entry identity.
+bool qualifyInstalledSlide(uintptr_t base,unsigned imageSize) {
+    constexpr unsigned size=24,entry=slide_rva::Enter,window=4096;
+    if(imageSize<slide_rva::CollisionMode+sizeof(unsigned)) return false;
+    std::array<uint8_t,2*window+size> bytes;
+    if(!copy(base+entry-window,bytes.data(),bytes.size())) return false;
+    constexpr uint64_t expected=0x83b4e32e3745a2fdull;
+    bool exact=false;
+    for(unsigned offset=0;offset<=2*window;++offset) {
+        uint64_t digest=14695981039346656037ull;
+        for(unsigned i=0;i<size;++i) {
+            const uint8_t value=i>=10 && i<14?0:bytes[offset+i];
+            digest=(digest^value)*1099511628211ull;
+        }
+        if(digest!=expected) continue;
+        if(offset!=window) return false;
+        exact=true;
+    }
+    return exact;
 }
 }
 bool resolveNativeExtensionsAt(uintptr_t base,unsigned imageSize) {
@@ -54,6 +76,11 @@ bool resolveNativeExtensionsAt(uintptr_t base,unsigned imageSize) {
         if(matches!=1) { recordLog("native extension refused rva=%x matches=%u",spec.rva,matches); return false; }
         candidate[spec.rva]=found;
         recordLog("native extension matched rva=%x installed=%x bytes=%u",spec.rva,found,size);
+    }
+    if(nativeProfile==NativeProfile::Installed && qualifyInstalledSlide(base,imageSize)) {
+        candidate[slide_rva::Enter]=slide_rva::Enter;
+        candidate[slide_rva::VertexPointers]=slide_rva::VertexPointers;
+        candidate[slide_rva::CollisionMode]=slide_rva::CollisionMode;
     }
     for(const auto& operand:extensionOperands) {
         if(nativeProfile==NativeProfile::MovieCaptions && !candidate.count(operand.owner)) continue;
