@@ -1,3 +1,4 @@
+#include "../kilika_exits.hpp"
 #include "../navigation_order.hpp"
 #include "../camera_direction.hpp"
 #include "../intent_cancel_text.hpp"
@@ -44,6 +45,25 @@ struct Replay {
 unsigned said(const Replay& r,int id) {unsigned n=0;for(const int s:r.spoken) n+=s==id;return n;}
 }
 int main() {
+    {
+        static ffx::nav::Scene scene;
+        scene.workers[0].part=scene.workers[1].part=0;
+        scene.count=2;scene.workers[0].local=37;scene.workers[1].local=39;
+        ffx::Entity door;door.worker=0;door.category=L"Exit";door.zone.shape=2;
+        door.zone.valid=door.zone.crossing=true;door.zone.end.x=10;
+        auto alias=door;alias.worker=1;
+        const auto rows=[&] {
+            std::vector<ffx::Entity> list{alias,door};
+            ffx::nav::mergeKilikaDoor(scene,0,list,37,39);
+            return list;
+        };
+        auto merged=rows();
+        check(merged.size()==1 && merged.front().worker==0,"the guide exit survives an identical active line");
+        alias.zone.end.x=11;check(rows().size()==2,"distinct doorway lines survive");alias.zone.end.x=10;
+        alias.inactive=true;check(rows().size()==2,"an inactive alias is not proof of a duplicate");alias.inactive=false;
+        scene.workers[1].part=1;check(rows().size()==2,"other script parts survive");
+    }
+
     using namespace ffx;
     const auto identity=[](const Entity& e){return e.actor;};
     std::vector<Entity> previous{row(1,1),row(2,2),row(3,3)};

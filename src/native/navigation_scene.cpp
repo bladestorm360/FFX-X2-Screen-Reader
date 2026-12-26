@@ -1,4 +1,5 @@
 #include "navigation_scene.hpp"
+#include "kilika_exits.hpp"
 #include "floor_panel_watch.hpp"
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
@@ -543,6 +544,10 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(trial && script.name=="djyt0600") djoseGapApproach(e,s,w.part,index);
         context.entities.push_back(std::move(e));
     }
+    if(catalog && script.name=="klyt1000") {
+        mergeKilikaDoor(s,context.part,context.entities,37,39);
+        mergeKilikaDoor(s,context.part,context.entities,38,40);
+    } else if(catalog && script.name=="klyt1100") mergeKilikaDoor(s,context.part,context.entities,22,23);
 }
 }
 bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {
