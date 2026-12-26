@@ -231,19 +231,25 @@ std::wstring menuIndex(unsigned selected,unsigned count) {
     return setting(Setting::MenuIndex)?L", "+std::to_wstring(selected+1)+L" of "+std::to_wstring(count):L"";
 }
 void setInputDialogWindow(HWND window) {inputDialog.store(window,std::memory_order_release);}
-bool inputDialogActive() {
+static bool dialogFocused(HWND window) {
     const auto dialog=inputDialog.load(std::memory_order_acquire);
-    return dialog && GetAncestor(GetForegroundWindow(),GA_ROOT)==dialog;
+    return dialog && GetAncestor(window,GA_ROOT)==dialog;
 }
-bool gameFocused() {
+bool inputDialogActive() {return dialogFocused(GetForegroundWindow());}
+GameFocusState gameFocusState() {
+    // The process and dialog checks must describe the same foreground sample.
+    const auto window=GetForegroundWindow();
 #ifdef FFX_READER_TEST
     extern bool testForeground;
-    return testForeground && !inputDialogActive();
+    if(!testForeground) return GameFocusState::Foreign;
 #else
-    DWORD pid=0; GetWindowThreadProcessId(GetForegroundWindow(),&pid);
-    return pid==GetCurrentProcessId() && !inputDialogActive();
+    DWORD pid=0;
+    if(!window || !GetWindowThreadProcessId(window,&pid) || !pid) return GameFocusState::Unavailable;
+    if(pid!=GetCurrentProcessId()) return GameFocusState::Foreign;
 #endif
+    return dialogFocused(window)?GameFocusState::InputDialog:GameFocusState::Game;
 }
+bool gameFocused() {return gameFocusState()==GameFocusState::Game;}
 #ifdef FFX_READER_TEST
 void drainSettingsForTest() {
     // Fixtures without a worker drive the same owned-write routine explicitly.

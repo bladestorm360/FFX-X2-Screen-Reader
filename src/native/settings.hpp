@@ -32,6 +32,8 @@ void setSettingsWriteSinkForTest(SettingsWriteSinkForTest);
 #endif
 std::wstring settingsPath();
 std::wstring menuIndex(unsigned selected,unsigned count);
+enum class GameFocusState {Game,Unavailable,Foreign,InputDialog};
+GameFocusState gameFocusState();
 bool gameFocused();
 void setInputDialogWindow(HWND); // UI owner publishes its process-lifetime window.
 bool inputDialogActive(); // Win32 focus only; safe on SDK/native/UI owners.

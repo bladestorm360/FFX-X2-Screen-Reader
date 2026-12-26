@@ -91,8 +91,9 @@ int main() {
         nativeOwner=true;begin();check(autoWalkActive(),"real route starts real Auto walk");speech.clear();
         nativeOwner=nativeClear;clearNavRoute();
         nativeOwner=true;updateAutoWalk();
-        check(speech.empty() && !autoWalkActive(),"clearNavRoute then updateAutoWalk before explicit stop stays silent");
         stopAutoWalk();
+        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: route lost",
+            "route cleared before explicit cancellation still reports one stop");
     }
     nativeOwner=false;speechq::Header header{};header.generation=epoch;
     updateOwnedNavAudio(observation,mesh,{target},header,L"");
@@ -105,6 +106,10 @@ int main() {
     nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");
     nativeOwner=true;check(!keyboard()[0xc8],"a recovered worker route does not re-enable the pre-gap mask");
     updateAutoWalk();check(keyboard()[0xc8],"fresh native steering resumes after the target returns");
+    InteractionShape exitLine{};
+    exitLine.valid=true;exitLine.shape=2;exitLine.height=2;exitLine.center={-5,0,0};exitLine.end={5,0,0};
+    check(crossedExitBoundary(exitLine,{0,0,-2},{0,0,2}) && !crossedExitBoundary(exitLine,{6,0,-2},{6,0,2}) &&
+        !crossedExitBoundary(exitLine,{0,3,-2},{0,3,2}),"exit crossing requires the actual segment and floor");
     socketArrivalFixtures();
     // Feed the two recorded poses through the ordinary (height-sensitive)
     // waypoint owner. The log does not contain the intervening movement.
@@ -128,5 +133,5 @@ int main() {
         clearNavRoute();nativeOwner=true;
     }
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
-    std::puts("PASS: production route-clear/Auto walk interleaving stays silent for native and worker cancellation.");
+    std::puts("PASS: production route-clear/Auto walk interleaving reports one stop for native and worker cancellation.");
 }

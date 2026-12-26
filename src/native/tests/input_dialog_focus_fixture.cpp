@@ -12,9 +12,10 @@ HWND foreground=gameRoot;
 constexpr DWORD ownPid=77,foreignPid=88;
 unsigned windowQueries=0,pidQueries=0;
 void check(bool value,const char* message){if(!value){std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}}
-HWND WINAPI fakeForeground(){++windowQueries;return foreground;}
+bool changeAfterQuery=false;
+HWND WINAPI fakeForeground(){++windowQueries;const auto value=foreground;if(changeAfterQuery)foreground=dialogRoot;return value;}
 HWND WINAPI fakeAncestor(HWND window,UINT){if(window==dialogChild)return dialogRoot;return window;}
-DWORD WINAPI fakeWindowThreadProcessId(HWND window,LPDWORD pid){++pidQueries;*pid=window==foreignWindow?foreignPid:ownPid;return 1;}
+DWORD WINAPI fakeWindowThreadProcessId(HWND window,LPDWORD pid){++pidQueries;if(window==reinterpret_cast<HWND>(0x400))return 0;*pid=window==foreignWindow?foreignPid:ownPid;return 1;}
 DWORD WINAPI fakeCurrentProcessId(){return ownPid;}
 }
 
@@ -32,16 +33,23 @@ int main(){
     foreground=gameRoot;
     check(gameFocused()&&!inputDialogActive(),"same-process game root is focused when no dialog is registered");
     foreground=foreignWindow;
-    check(!gameFocused(),"foreground window in a foreign process is rejected");
+    check(gameFocusState()==GameFocusState::Foreign && !gameFocused(),"foreground window in a foreign process is rejected");
+    foreground=nullptr;
+    check(gameFocusState()==GameFocusState::Unavailable && !gameFocused(),"no foreground window is distinct from a foreign process");
+    foreground=reinterpret_cast<HWND>(0x400);
+    check(gameFocusState()==GameFocusState::Unavailable,"a vanished foreground handle has no process identity");
 
     setInputDialogWindow(dialogRoot);
     foreground=dialogRoot;
-    check(inputDialogActive()&&!gameFocused(),"registered same-process dialog root is active and excluded from game focus");
+    check(inputDialogActive() && gameFocusState()==GameFocusState::InputDialog && !gameFocused(),"registered same-process dialog root is active and excluded from game focus");
     foreground=dialogChild;
     check(GetAncestor(GetForegroundWindow(),GA_ROOT)==dialogRoot&&inputDialogActive()&&!gameFocused(),"dialog child resolves to registered root and is excluded");
 
     foreground=gameRoot;
     check(!inputDialogActive()&&gameFocused(),"hidden dialog does not block game focus when game root is foreground");
+    changeAfterQuery=true;windowQueries=0;
+    check(gameFocused() && windowQueries==1,"one focus decision uses one foreground window even if focus changes");
+    changeAfterQuery=false;
     setInputDialogWindow(nullptr);
     foreground=dialogRoot;
     check(!inputDialogActive()&&gameFocused(),"clearing dialog registration restores ordinary same-process focus behavior");

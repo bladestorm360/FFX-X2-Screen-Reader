@@ -289,7 +289,9 @@ void prepareNavRetirement() {
     captures.prepare();state.prepare();owned().revision=clearRevision.load(std::memory_order_acquire);
     speechq::registerDomain(Domain,process,reset);speechq::registerDomainMaintenance(Domain,maintenance);installWallCues();
 }
-void clearNavRoute() {navRouteStopReported=true;clearRevision.fetch_add(1,std::memory_order_acq_rel);known=false;pauseNavRouteAudio();stopNavPreview();if(onOwner() && state.ready()) clearOwned();}
+// Retiring a route does not claim speech. A walk can observe the cleared leg
+// before its caller cancels it. Only the actual reporter claims that stop.
+void clearNavRoute() {clearRevision.fetch_add(1,std::memory_order_acq_rel);known=false;pauseNavRouteAudio();stopNavPreview();if(onOwner() && state.ready()) clearOwned();}
 void loseNavRoute(const wchar_t* reason) {
     // A battle-confirmed resume speaks its own outcome ("not found" when the
     // destination is really gone). Unconfirmed control loss still reports it.
