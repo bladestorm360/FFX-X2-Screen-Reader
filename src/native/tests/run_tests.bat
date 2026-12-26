@@ -346,6 +346,12 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:owned_mesh_decoder_fixture.exe "%TES
 if not "%errorlevel%"=="0" goto failed
 .\owned_mesh_decoder_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /c /DnearbyWalls=fixtureWallRays /Fo:wall_geometry.obj "%TEST_SRC%..\nav_geometry.cpp"
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /Gy /DFFX_READER_TEST /Fe:wall_cues_fixture.exe "%TEST_SRC%wall_cues_fixture.cpp" "%TEST_SRC%..\wall_cues.cpp" "%TEST_SRC%..\nav_memory.cpp" wall_geometry.obj /link /OPT:REF
+if errorlevel 1 goto failed
+.\wall_cues_fixture.exe
+if errorlevel 1 goto failed
 if /I "%~1"=="--reachability" goto success
 :sinroutes
 if /I not "%~1"=="--sin-routes" goto navigationgeometry

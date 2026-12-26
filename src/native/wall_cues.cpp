@@ -96,7 +96,9 @@ unsigned copiedWallCues() noexcept {
 }
 void captureWallCues() {
     if(!nativeGameThread() || !snapshots.ready()) return;
-    if(!setting(Setting::Walls) || airshipNavigationUiActive()) {cancelWallCues();return;}
+    // The title, save/load and attract maps have geometry behind the movie.
+    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
+    if(!setting(Setting::Walls) || room==23 || room==0x15c || room==0x15d || airshipNavigationUiActive()) {cancelWallCues();return;}
     if(!ownerReady.load(std::memory_order_acquire)) {
         cancelWallCues();if(!unavailableEpisode) {unavailableEpisode=true;output(L"Wall cues are unavailable.",false,"wall-cue-unavailable");}return;
     }
