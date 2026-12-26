@@ -30,6 +30,7 @@
 #include "../copied_controls.hpp"
 #include "../pedestal.hpp"
 #include "../puzzle_guide_data.hpp"
+#include "../bevelle_boarding.hpp"
 #include "../mod_menu.hpp"
 #include "../zanarkand_patterns.hpp"
 #include "../settings.hpp"

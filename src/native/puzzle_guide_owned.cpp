@@ -8,6 +8,7 @@
 #include "floor_panels.hpp"
 #include "zanarkand_patterns.hpp"
 #include "utility_trials_data.hpp"
+#include "bevelle_boarding.hpp"
 #include "navigation_intents.hpp"
 #include "nav_audio.hpp"
 #include "nav_format.hpp"
@@ -85,6 +86,12 @@ std::wstring guideInstruction(const nav::Scene& observation,const State& state,c
     }
     return text;
 }
+// W53 calls the pedestal to the upper platform (15) before the optional ride.
+bool bevelleFinalLanding(const nav::Scene& observation,const State& state) {
+    const int node=value(observation,state,0x0c000008);
+    const int pedestal=value(observation,state,0x0c000009);
+    return (node==64 && (pedestal==14 || pedestal==15)) || (pedestal==16 && node>=64 && node<=69) || (pedestal==17 && node==69);
+}
 bool done(const nav::Scene& observation,const State& state,const PuzzleStep& step) {if(!step.check) return false;
     if(!step.done.low) {
         if(!std::strcmp(state.route->script,"djyt0600")) return djoseWitness(observation,state,step);
@@ -94,7 +101,15 @@ bool done(const nav::Scene& observation,const State& state,const PuzzleStep& ste
         return false;
     }
     const auto current=value(observation,state,step.done.low,step.done.high,step.done.element);
+    // A collected chest may skip the rail objectives only after native arrival.
+    // The prize persists across visits. The landing evidence is room-local.
+    if(step.worker==16 && !std::strcmp(state.route->script,"bvyt1100"))
+        return (current&step.done.value)!=0 && bevelleFinalLanding(observation,state);
     if(step.also.low && value(observation,state,step.also.low,step.also.high,step.also.element)!=step.also.value) return false;
+    // bvyt1100 starts at node 0 (W0 pc f4). The entrance push writes 1
+    // (W13 pc 4b00), then riding writes 19 (4c7d) and later rail nodes.
+    // follow() may miss 1 while settling; any nonzero node proves departure.
+    if(!std::strcmp(state.route->script,"bvyt1100") && step.done.low==0x0c000008 && step.done.value==1) return current!=0;
     return step.done.low==0x01000a70?(current&step.done.value)!=0:current==step.done.value;}
 // Hold automatic selection and undo recovery while native scripts own control.
 bool settling(const nav::Scene& observation) {return !observation.allowed || !observation.control || !observation.controlled || observation.message || observation.visibleMessage || (observation.pedestal.armed && observation.pedestal.held);}
@@ -305,7 +320,65 @@ std::wstring path(const nav::Scene& observation,const Mesh& mesh,const std::vect
     if(target.pushControl) return join(segments,L", then ")+L". "+instruction(observation,target);
     return join(segments,L", then ")+L". "+(!finish.empty()?finish:platform?L"Interact with the platform control; riding is a separate step.":L"Interact with the puzzle control.");
 }
+const BevelleStop* bevelleStop(const nav::Scene& observation,const State& state) {
+    return ffx::bevelleStop(value(observation,state,0x0c000008),value(observation,state,0x0c000009));
 }
+// A different stop on the same upper rail can be across a gap. W15 parks
+// at 17/1 on the source side and 22/3 on the opposite side (1173f,115f6).
+const wchar_t* bevelleRide(const nav::Scene& observation,const State& state,const PuzzleStep& step) {
+    if(std::strcmp(state.route->script,"bvyt1100") || !observation.parts[state.part].guideReady) return nullptr;
+    const auto* stop=bevelleStop(observation,state);
+    const int pedestal=stop?stop->pedestal:0;
+    switch(step.worker) {
+    case 30: return pedestal==1?nullptr:L"Ride the rail pedestal. At the upper rail second junction, confirm left for the Bevelle Sphere source.";
+    case 31: return pedestal==3?nullptr:L"Ride the rail pedestal. At the upper rail second junction, confirm right for the power recess.";
+    // W15 arrival pairs 35/4, 53/10 and 58/12. W38:16 places the
+    // corresponding boarding regions at Z 4.7, 364.7 and 524.7.
+    // W53 parks the empty pedestal at 64/15; W38 E15 boards it from there.
+    case 13: return pedestal==15?L"Board the called pedestal at the upper platform stop. It rides to the optional chest.":nullptr;
+    case 32: return pedestal==4?nullptr:L"Ride the pedestal to the lower dead-end platform. Use the upper rail first junction to descend.";
+    case 33: return pedestal==10?nullptr:L"Ride the pedestal to the Glyph Sphere platform at the lower rail second junction.";
+    case 34: case 35: case 36:
+        return pedestal==12?nullptr:L"Ride the pedestal to the lower rail power recess and Glyph Sphere barrier platform.";
+    case 16: case 37:
+        return bevelleFinalLanding(observation,state)?nullptr:L"Ride the final ascending rail to the upper platform.";
+    default: return nullptr;
+    }
+}
+// W53 calls the empty pedestal from stop 14 to the upper platform stop 15.
+std::wstring bevelleCallText(const nav::Scene& observation,const PuzzleStep& current,OwnedGuideAction action,
+    const Mesh& mesh,const std::vector<Entity>& entities,unsigned manual,unsigned intentRevision,bool held) {
+    if(held) return puzzleGuideWaitText(observation.visibleMessage);
+    const std::wstring call=std::wstring(current.instruction)+L" The call point is where the Destruction Sphere treasure was. Walk into it.";
+    if(action!=OwnedGuideAction::Path) return call;
+    for(const auto& point:entities) {
+        if(point.id!=BevelleCallPointId || point.inactive || !point.zone.valid) continue;
+        if(inInteractionZone(point.zone,observation.player)) return L"Wait here for the pedestal to arrive.";
+        return call+L" "+path(observation,mesh,entities,point,false,manual,intentRevision,L"Stop at the call point.");
+    }
+    return call+L" The call point is not active yet.";
+}
+// W38 has one boarding handler per stop; it starts only on the stop's held direction.
+std::wstring bevelleBoardingText(const nav::Scene& observation,const State& state,const wchar_t* ride,OwnedGuideAction action,
+    const Mesh& mesh,const std::vector<Entity>& entities,unsigned manual,unsigned intentRevision,bool held) {
+    if(held) return puzzleGuideWaitText(observation.visibleMessage);
+    std::wstring text=ride;const auto* stop=bevelleStop(observation,state);
+    if(action!=OwnedGuideAction::Path) {
+        if(stop) text+=L" Board at the Rail pedestal boarding position by holding "+std::wstring(stop->input)+L" until the pedestal moves.";
+        return text;
+    }
+    if(stop) for(const auto& boarding:entities) {
+        if(boarding.id!=stop->targetId() || boarding.worker<0 || static_cast<unsigned>(boarding.worker)>=observation.count) continue;
+        const auto& w=observation.workers[boarding.worker];
+        if(!w.valid || w.local!=38 || w.part!=state.part || boarding.inactive || !boarding.zone.valid ||
+            std::abs(boarding.position.y-observation.player.y)>=boarding.zone.height) continue;
+        const auto input=L"Hold "+std::wstring(stop->input)+L" at the boarding position until the pedestal moves.";
+        if(inInteractionZone(boarding.zone,observation.player)) return input;
+        const auto approach=path(observation,mesh,entities,boarding,true,manual,intentRevision,L"Stop at the boarding position.");
+        return approach.empty()?input:input+L" "+approach;
+    }
+    return text+L" Follow the rail direction prompts. No walking route to a boarding position is available here.";
+}}
 bool nav::djoseLiftTarget(const nav::Scene& observation,unsigned part,Entity& lift) {
     if(part>=observation.partCount || part>=SceneParts || observation.count>SceneWorkers) return false;
     const auto& facts=observation.parts[part];
@@ -438,7 +511,8 @@ bool claimOwnedGuideRefresh() {bool empty=false;return refreshPending.compare_ex
 void releaseOwnedGuideRefresh() {refreshPending=false;}
 bool ownedGuideRefreshDeferred() {return refreshDeferred.load(std::memory_order_acquire) && refreshAllowed.load(std::memory_order_acquire);}
 void refreshOwnedPuzzleGuide(const nav::Scene& observation,bool completed) {
-    if(nativeGameThread() || !enabled.load() || !storage.ready()) return;
+    if(nativeGameThread()) return;
+    if(!enabled.load() || !storage.ready()) {return;}
     auto& state=storage.get();
     if(!completed && !refreshDeferred.load() && state.epoch==observation.epoch) return;
     try {
@@ -516,6 +590,12 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     }
     if(!std::strcmp(state.route->script,"bsyt0100") && current.worker==7 && value(observation,state,0x5c0000cc)!=1) return prefix+L"The Besaid Sphere must be in the pedestal before the final push. Insert it into the pedestal sphere recess first."+(action==OwnedGuideAction::Path?L" "+path(observation,mesh,entities,target(observation,state,state.route->steps[8],entities),false,manual,intentRevision):L"");
     const bool held=settling(observation);
+    if(!std::strcmp(state.route->script,"bvyt1100")) {
+        const auto ride=bevelleRide(observation,state,current);
+        if(current.worker==13 && !ride && value(observation,state,0x0c000009)==14)
+            return prefix+bevelleCallText(observation,current,action,mesh,entities,manual,intentRevision,held);
+        if(ride) return prefix+bevelleBoardingText(observation,state,ride,action,mesh,entities,manual,intentRevision,held);
+    }
     const bool zanarkand=!std::strcmp(state.route->script,"dome0700");
     std::wstring text=prefix+stepInstruction(observation,state,current,entities);
 #ifdef FFX_DEV_UTILITIES
