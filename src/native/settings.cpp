@@ -1,4 +1,7 @@
 #include "settings.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "menu_list_text.hpp"
 #include <atomic>
 #include <algorithm>
@@ -164,6 +167,9 @@ std::wstring settingsPath() {
 #ifdef FFX_ACCESSIBILITY_TEST
     return result.substr(0,slash+1)+L"FFXAccessibility.fixture-"+std::to_wstring(GetCurrentProcessId())+L".ini";
 #else
+#if FFX2_SUPPORT
+    if(ffx2Executable(path)) return result.substr(0,slash+1)+L"FFX2Accessibility.ini";
+#endif
     return result.substr(0,slash+1)+L"FFXAccessibility.ini";
 #endif
 }

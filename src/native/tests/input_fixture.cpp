@@ -1,5 +1,8 @@
 #include <atomic>
 #include "../input_device.hpp"
+#if FFX2_SUPPORT
+#include "../profile.hpp"
+#endif
 #include "../esc_opening_input.hpp"
 #include "../events.hpp"
 #include "../mod_state.hpp"
@@ -130,6 +133,27 @@ int main() {
     // the user's desktop are unchanged while GetKeyState becomes deterministic.
     BYTE fixtureModifiers[256]{};
     check(SetKeyboardState(fixtureModifiers)!=0,"isolate synthetic message modifiers");
+#if FFX2_SUPPORT
+    nativeProfile=NativeProfile::Ffx2;
+    installInput();hotkey(VK_F8,key);
+    check(events.count(0x225930) && events.count(0x22d770) && events.count(0xffff0000) &&
+        !events.count(0x471d10) && !events.count(0x376220) && !events.count(0x22db80),"keyboard hooks only");
+    activity=testEsc=repeatAvailable=sensorReview=true;
+    check(!consumeKey('L',false) && !consumeKey(VK_F6,false) && !consumeKey(VK_UP,false,true) &&
+        !consumeKey(VK_RIGHT,false,true) && !consumeKey(VK_DOWN,false,true),"FFX controls stay native");
+    check(!consumeKey(VK_F8,true) && !consumeKey(VK_F8,false,true) &&
+        !consumeKey(VK_F8,false,false,true),"modified F8 stays native");
+    check(consumeKey(VK_F8,false),"capture settings");
+    testEsc=false;fire(0x225930,{});
+    check(pressed==1 && !controllerPumps && !fieldInputs && !activityInputs,"drain without FFX scene checks");
+    check(consumeKey(VK_F8,false),"queue before load");++epoch;fire(0x225930,{});
+    check(pressed==1,"drop a pre-load press");
+    testModMenu=true;check(consumeKey(VK_DOWN,false),"modal navigation");fire(0x225930,{});
+    check(menuKeys==std::vector<unsigned>{VK_DOWN},"modal key dispatch");
+    testModMenu=activity=repeatAvailable=sensorReview=false;pressed=0;
+    events.clear();nativeProfile=NativeProfile::Reference;
+    std::puts("PASS: FFX-2 keyboard isolation, modifiers, modal input and load retirement.");
+#endif
     installInput(); hotkey('N',key); hotkey(VK_OEM_4,key);
     directInputKeyboardTypeForTest(4);
     hotkey(VK_OEM_3,backtickKey);hotkey(VK_OEM_6,nextBracketKey);

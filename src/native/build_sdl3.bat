@@ -8,6 +8,7 @@ set "MAKEFLAGS="
 set "CMAKE_BUILD_PARALLEL_LEVEL="
 set "SDL_BUILD=%~dp0..\..\install\sdl3-x86"
 set "SDL_STAGE=%~dp0..\..\install\native"
+if not "%~1"=="" set "SDL_STAGE=%~1"
 if not exist "%SDL3_SOURCE%\CMakeLists.txt" (
     echo ERROR: SDL3 source missing: "%SDL3_SOURCE%".
     echo Run tools\fetch_deps.ps1 or set SDL3_SOURCE.

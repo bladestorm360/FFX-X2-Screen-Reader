@@ -64,6 +64,20 @@ if /I "%~1"=="--accessibility" goto accessibility
 if /I "%~1"=="--speech" goto speech
 if /I "%~1"=="--menu-speech" goto menuspeech
 if /I "%~1"=="--arena" goto arena
+:ffx2
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /I"%MINHOOK_ROOT%\include" /Fe:ffx2_boot_fixture.exe "%TEST_SRC%ffx2_boot_fixture.cpp" "%TEST_SRC%..\x2_boot.cpp" "%TEST_SRC%..\profile.cpp" "%TEST_SRC%..\mod_toggle.cpp" /link advapi32.lib user32.lib
+if errorlevel 1 goto failed
+.\ffx2_boot_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_input_fixture.exe "%TEST_SRC%input_fixture.cpp" "%TEST_SRC%..\input.cpp" "%TEST_SRC%..\direct_input.cpp" /link user32.lib dxguid.lib
+if errorlevel 1 goto failed
+.\ffx2_input_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_ACCESSIBILITY_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib
+if errorlevel 1 goto failed
+.\ffx2_accessibility_fixture.exe
+if errorlevel 1 goto failed
+if /I "%~1"=="--ffx2" goto success
 :menuspeech
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\game_context.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed

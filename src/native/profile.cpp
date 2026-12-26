@@ -44,9 +44,35 @@ bool fileDigest(const wchar_t* path,std::string& result,int laaMode) {
 }
 }
 bool nativeFileDigest(const wchar_t* path,std::string& result) { return fileDigest(path,result,0); }
+#if FFX2_SUPPORT
+bool matchesFfx2Profile(const wchar_t* path,const std::string& digest) {
+    return ffx2Executable(path) && digest=="6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69";
+}
+Ffx2Mode ffx2Mode() {
+    if(nativeProfile!=NativeProfile::Ffx2) return Ffx2Mode::Unknown;
+    // Startup sets the Last Mission byte before loading. Story mode alone
+    // cannot disambiguate Last Mission, where the dword can also be zero.
+    const auto base=address(0);
+    const auto mission=read<uint8_t>(base+0x9c5570,0xff);
+    if(mission==1) return Ffx2Mode::LastMission;
+    if(mission==0 && read<unsigned>(base+0x12ef654,~0u)==0) return Ffx2Mode::Story;
+    return Ffx2Mode::Unknown;
+}
+#endif
 bool configureNativeProfileForPath(const wchar_t* path) {
     std::string digest;
     if (!nativeFileDigest(path,digest)) { recordLog("native profile refused: cannot hash executable"); return false; }
+#if FFX2_SUPPORT
+    if(ffx2Executable(path)) {
+        if(!matchesFfx2Profile(path,digest)) {
+            recordLog("native profile refused: unsupported FFX-2 executable sha256=%s",digest.c_str());
+            return false;
+        }
+        nativeProfile=NativeProfile::Ffx2;
+        recordLog("native address profile=FFX-2 sha256=%s",digest.c_str());
+        return true;
+    }
+#endif
     if (digest == "3d13e5ed53821df8db204cd3c27d470c5c220b18e16849fc4440996c15f277e1") {
         nativeProfile = NativeProfile::Reference;
         recordLog("native address profile=reference sha256=%s", digest.c_str()); return true;

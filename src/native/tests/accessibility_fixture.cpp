@@ -8,6 +8,9 @@
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
+#if FFX2_SUPPORT
+#include "../profile.hpp"
+#endif
 #include "../minigame_completion.hpp"
 #include "../zanarkand_patterns.hpp"
 #include "../sin_collection.hpp"
@@ -64,6 +67,9 @@ struct KeyboardConfig { uint8_t prefix[0x60]{}; std::array<unsigned,75> ids{}; }
 uint16_t fixtureRoom=0xffff;
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
 uintptr_t address(unsigned rva) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);}
+#endif
     if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&fixtureRoom);
     if(rva==0x241290) return reinterpret_cast<uintptr_t>(menuLanguage);
     if(rva==0x1efb504) return reinterpret_cast<uintptr_t>(&configAddress);
@@ -699,6 +705,28 @@ int main() {
     menuKeyForTest(VK_RETURN);patternReady=false;menuKeyForTest(VK_DOWN);check(!modMenuActive(),"retired pattern context closes the review buffer");
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
+#if FFX2_SUPPORT
+    nativeProfile=NativeProfile::Ffx2;
+    keys.clear();contexts.clear();installModMenu();
+    check(keys.size()==1 && keys.count(VK_F8),"only X-2 settings registered");
+    setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);
+    const auto updates=navUpdates;
+    pressForTest(VK_F8);
+    check(captured && said.back()==L"Accessibility mod menu. Speech: On, 1 of 3","speech-only menu opens");
+    menuKeyForTest('I');menuKeyForTest(VK_OEM_2,true);
+    menuKeyForTest(VK_F6);menuKeyForTest(VK_F7);
+    menuKeyForTest(VK_LEFT);check(!setting(Setting::Speech),"speech off");
+    menuKeyForTest(VK_RIGHT);check(setting(Setting::Speech),"speech on");
+    menuKeyForTest(VK_DOWN);menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Speech options. Speak punctuation names: ")==0,"speech options open");
+    menuKeyForTest('I');menuKeyForTest(VK_ESCAPE);
+    check(said.back()==L"Accessibility mod menu. Speech options, submenu, 2 of 3","restore parent focus");
+    menuKeyForTest(VK_END);menuKeyForTest(VK_RETURN);
+    check(!captured && !modMenuActive() && navUpdates==updates,"close without a field refresh");
+    pressForTest(VK_F8);const auto beforeReset=said.size();resetModMenu();drainSpeechDomainsForTest();
+    check(!captured && !modMenuActive() && said.size()==beforeReset,"load silently retires modal focus");
+    puts("PASS: FFX-2 F8 menu, descriptions, speech changes, focus return and reset.");
+#endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
     drainSettingsForTest();
     DeleteFileW(testIni.c_str());

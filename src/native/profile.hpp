@@ -4,7 +4,23 @@
 #include <map>
 
 namespace ffx {
-enum class NativeProfile { Reference, Installed, MovieCaptions };
+#ifndef FFX2_SUPPORT
+#define FFX2_SUPPORT 0
+#endif
+enum class NativeProfile { Reference, Installed, MovieCaptions
+#if FFX2_SUPPORT
+    , Ffx2
+#endif
+};
+#if FFX2_SUPPORT
+inline bool ffx2Executable(const wchar_t* path) {
+    const auto leaf=wcsrchr(path,L'\\');
+    return _wcsicmp(leaf?leaf+1:path,L"FFX-2.exe")==0;
+}
+bool matchesFfx2Profile(const wchar_t* path,const std::string& digest);
+enum class Ffx2Mode { Unknown, Story, LastMission };
+Ffx2Mode ffx2Mode();
+#endif
 bool validateNativeDependencies();
 bool nativeFileDigest(const wchar_t* path,std::string& result);
 inline NativeProfile nativeProfile = NativeProfile::Reference;
@@ -203,6 +219,20 @@ inline constexpr RvaPair nativeAddresses[] = {
     {0x1fcc092, 0x1fcc092},
 };
 inline unsigned profileRva(unsigned rva) {
+#if FFX2_SUPPORT
+    // Logical IDs keep the shared hook owner's input and load boundaries.
+    // Never fall through to the FFX extension table for this executable.
+    if(nativeProfile==NativeProfile::Ffx2) {
+        switch(rva) {
+        case 0: return 0;
+        case 0x225930: return 0x6b50a0; // PInput::Update
+        case 0x22d770: return 0x6bcea0; // DirectInput keyboard
+        case 0x46fed0: return 0x32a970; // map request
+        case 0x5093b0: return 0x3ba3b0; // map load
+        default: throw std::out_of_range("Unverified FFX-2 RVA");
+        }
+    }
+#endif
     if (!rva || nativeProfile == NativeProfile::Reference) return rva;
     const auto extension=extendedAddresses.find(rva);
     if(extension!=extendedAddresses.end()) return extension->second;

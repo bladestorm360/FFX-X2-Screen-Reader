@@ -10,6 +10,9 @@
 #include "via_purifico.hpp"
 #include "utilities.hpp"
 #include "events.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "settings.hpp"
 #include "speech_backends.hpp"
 #include "controller.hpp"
@@ -82,6 +85,11 @@ void captureSpeechStatus() {
     else speechSnapshot.status[0]=0;
 }
 bool visible(unsigned item) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2)
+        return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
+            item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
+#endif
     if(item==TrialMenu) return context.supported;
     if(item==HiddenAirshipMenu) return hiddenAirshipMenuAvailable();
     if(item==GagazetMenu) return context.gagazet;
@@ -180,6 +188,9 @@ void announce(bool opening=false) {
 void close() {
     active=false; captureSpeech(false); cancelControllerBinding(); drainController(); pauseNavAudio(); stopNavPreview();
     emitReady(L"Mod menu closed");
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
     refreshSelectedBeacon();
       updateNavAudio(playerPosition(),false);
     refreshMinigameAudio();
@@ -211,6 +222,9 @@ void description() {
         const auto item=(page==Page::Bindings || page==Page::Puzzle)?Back:selectedItem();
         if(item<SettingsCount) {
             const auto* description=settingInfo(static_cast<Setting>(item)).description;
+#if FFX2_SUPPORT
+            if(nativeProfile==NativeProfile::Ffx2) {emitReady(description);return;}
+#endif
             if(item==option(Setting::UnavailableCue)) emitReady(menuAvailabilityText(nativeMenuLanguage()).description);
             else if(item==option(Setting::SphereNodeNumbers)) emitReady(sphereUiText(nativeMenuLanguage()).numberHelp);
             else if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
@@ -481,6 +495,9 @@ bool repeatShortcutAvailable() {
     return scan<0x80 && configuredKeyboardScanIsFree(scan);
 }
 void modMenuKey(unsigned vk,bool shift) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2 && (vk==VK_F6 || vk==VK_F7 || vk==VK_OEM_2)) return;
+#endif
     const bool help=vk==VK_OEM_2 && shift && helpShortcutScan()!=0;
     const bool repeatHelp=help && repeatShortcutAvailable();
     if(wakkaMenuActive()) { wakkaMenuKey(vk,help,repeatHelp); return; }
@@ -518,8 +535,26 @@ void modMenuKey(unsigned vk,bool shift) {
     case 'I': case 'N': case 'O': description(); break;
     }
 }
-void resetModMenu() { resetWakka(); resetSpherePlanner(); if(active) close(); }
+void resetModMenu() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(active.exchange(false)) captureSpeech(false);
+        return;
+    }
+#endif
+    resetWakka(); resetSpherePlanner(); if(active) close();
+}
 void installModMenu() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        hotkey(VK_F8,[](bool) {
+            ModMenuState snapshot;
+            snapshot.epoch=generation();
+            openModMenu(snapshot);
+        });
+        return;
+    }
+#endif
     installUtilityText();
     hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
