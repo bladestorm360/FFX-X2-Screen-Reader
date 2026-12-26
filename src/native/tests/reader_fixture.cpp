@@ -110,7 +110,9 @@ void prepareNavRetirement() {}
 void resetNavAudio() {fixtureRoute=false;}
 void clearNavRoute() {fixtureRoute=false;}
 void stopAutoWalk() {}
-bool toggleAutoWalkOff() {return false;}
+bool fixtureWalking=false,fixturePushing=false;
+bool autoWalkActive() {return fixtureWalking;}
+bool toggleAutoWalkOff() {const bool was=fixtureWalking;fixtureWalking=false;return was;}
 void suspendAutoWalk() {}
 AutoWalkResume fixtureResume=nullptr;
 void setAutoWalkResume(AutoWalkResume handler) {fixtureResume=handler;}
@@ -123,9 +125,10 @@ void installPedestal() {}
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }
 bool nativeReaderResourcesReady() noexcept {return true;}
-unsigned autoWalkInputRevision() {return 0;}
+unsigned fixtureInputRevision=0;
+unsigned autoWalkInputRevision() {return fixtureInputRevision;}
 unsigned pedestalConfirmMask() {return 0x20;}
-PedestalNavigationState capturePedestalNavigationState() {return {};}
+PedestalNavigationState capturePedestalNavigationState() {PedestalNavigationState state;state.held=fixturePushing;return state;}
 void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&) {}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {}
 bool testBlitzMirror=false;
@@ -970,6 +973,33 @@ int main(int argc, char** argv) {
     count=said.size(); event(0x43d3b0,0); check(said.size()==count,"held obstruction is one event edge");
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
     event(0x43d3b0,0); expect(L"Movement blocked","new collision refusal after movement is spoken again");
+    {
+        const auto advance=[&]{event(0x43d3b0,0,[=]{set<float>(actors+0xc,read<float>(address(actors+0xc))+1);});};
+        fixtureWalking=fixtureRoute=true;fixtureLeg={};fixtureLeg.arrived=true;
+        auto& zone=fixtureLeg.target.zone;zone.valid=zone.talk=true;zone.shape=1;
+        advance();zone.center=playerPosition();zone.range=3;zone.height=5;
+        count=said.size();event(0x43d3b0,0);event(0x43d3b0,0);
+        check(said.size()==count,"Auto walk arrival inside the target does not sound like a wall");
+        // Kilika: the walk stopped on arrival while its injected keys were
+        // still in the native held aggregate. That refusal is not manual.
+        advance();fixtureWalking=false;event(0x43d3b0,0);event(0x43d3b0,0);
+        check(said.size()==count,"refusals after an arrival stop without player input are silent");
+        ++fixtureInputRevision;event(0x43d3b0,0);
+        check(said.size()==count+1 && said.back().first==L"Movement blocked","player input after an arrival stop restores blocked feedback");
+        fixtureWalking=true;count=said.size();
+        fixtureLeg.arrived=false;advance();event(0x43d3b0,0);
+        fixturePushing=true;event(0x43d3b0,0);event(0x43d3b0,0);
+        fixturePushing=false;event(0x43d3b0,0);
+        check(said.size()==count,"a brief refusal or held push is quiet");
+        event(0x43d3b0,0);event(0x43d3b0,0);
+        check(said.size()==count+1 && said.back().first==L"Movement blocked","sustained Auto walk obstruction speaks once");
+        advance();keys[VK_OEM_5](false);count=said.size();
+        event(0x43d3b0,0);advance();event(0x43d3b0,0);
+        check(!fixtureWalking && !fixtureRoute && said.size()==count,"Backslash retires the route and silences coasting");
+        ++fixtureInputRevision;event(0x43d3b0,0);
+        check(said.size()==count+1 && said.back().first==L"Movement blocked","manual input restores immediate feedback");
+        fixtureLeg={};
+    }
     set<float>(actors+0xc,0);
     keys[VK_OEM_4](true); expect(L"category: Object, 0","previous category wrap");
     keys[VK_OEM_4](true); expect(L"Villager, 10.8 steps unknown, 1 of 1","NPC category selection");
