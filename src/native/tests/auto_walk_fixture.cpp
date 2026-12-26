@@ -69,7 +69,6 @@ bool exitSignal=false;
 bool navigationExitCallback(const Event&,int) {return exitSignal;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 bool crossedExitBoundary(const InteractionShape&,Point,Point) {return false;}
-bool inInteractionZone(const NativeInteractionZone&,Point) {return false;}
 #endif
 bool pedestalConsentKey(unsigned scan) { return consent && scan==0x1c; }
 bool pedestalConsentVk(unsigned vk) { return consent && vk==VK_RETURN; }
@@ -150,7 +149,10 @@ bool faceResult=true;
 bool faceNavigationTarget(const NativeRouteTarget&) { ++faceCalls; return faceResult; }
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) {
-    return zone.valid && zone.talk && distanceXZ(p,zone.center)<=zone.range;
+    if(!zone.valid || (zone.height>0 && std::abs(p.y-zone.center.y)>zone.height)) return false;
+    if(zone.shape==3 && !zone.crossing)
+        return std::abs(p.x-zone.center.x)<=zone.width && std::abs(p.z-zone.center.z)<=zone.depth;
+    return zone.talk && distanceXZ(p,zone.center)<=zone.range;
 }
 #endif
 void log(const char*,...) {}
