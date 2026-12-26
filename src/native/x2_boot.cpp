@@ -47,6 +47,9 @@ void startFfx2(bool& initializedHooks) {
     hook(0x46fed0,beginLoad,nullptr);
     hook(0x5093b0,beginLoad,nullptr);
     configureOwnerReset(resetOnOwner,nullptr);
+    // Menu readers are optional: a refused signature leaves keyboard speech intact.
+    if(!installFfx2TopMenu()) recordLog("FFX-2 top menu reader unavailable");
+    if(!installFfx2Title()) recordLog("FFX-2 title reader unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))

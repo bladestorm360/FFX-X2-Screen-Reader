@@ -20,6 +20,41 @@ inline bool ffx2Executable(const wchar_t* path) {
 bool matchesFfx2Profile(const wchar_t* path,const std::string& digest);
 enum class Ffx2Mode { Unknown, Story, LastMission };
 Ffx2Mode ffx2Mode();
+// FFX-2-only addresses for the title and menu readers, found by call-graph and
+// data-flow reading of the verified FFX-2.exe.
+enum class Ffx2Only : unsigned {
+    MagicDispatch, // native magic overlay dispatch; title update is table slot +0x10
+    MagicDispatchTable,
+    MagicDispatchPhase,
+    TopMenuUpdate, // top-level menu module update (module VA 0xd62e20, slot 0)
+    EscHelp, EscVisibility, EscMovie, EscHome, EscAlternateHome,
+    TopMenuCursor, // dword cursor index into the item array
+    TopMenuItems,  // 12 entries of 8 bytes: dword menu id, word available, word needs member
+    TopMenuCount,  // dword number of items in the array
+    HelpText,      // pointer to the help line the menu shows (setter 0x365a50)
+    Charset,       // pointer to the loaded ffx2sjistbl_us.bin (loader 0x111120)
+    StoryMode,     // dword read by 0x392ee0; zero in the main story
+    LastMissionFlag, // byte set once at startup: 1 for Last Mission, else 0
+};
+struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
+inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
+    {Ffx2Only::MagicDispatch, 0x2214e0},
+    {Ffx2Only::MagicDispatchTable, 0xa11f58},
+    {Ffx2Only::MagicDispatchPhase, 0xa11f5c},
+    {Ffx2Only::TopMenuUpdate, 0x373170},
+    {Ffx2Only::EscHelp, 0x0a5270},
+    {Ffx2Only::EscVisibility, 0x52aa00},
+    {Ffx2Only::EscMovie, 0x9d10d0},
+    {Ffx2Only::EscHome, 0x92a408},
+    {Ffx2Only::EscAlternateHome, 0x92a520},
+    {Ffx2Only::TopMenuCursor, 0x12bef0c},
+    {Ffx2Only::TopMenuItems, 0x12befe0},
+    {Ffx2Only::TopMenuCount, 0x12bf040},
+    {Ffx2Only::HelpText, 0x12bd97c},
+    {Ffx2Only::Charset, 0x9eade0},
+    {Ffx2Only::StoryMode, 0x12ef654},
+    {Ffx2Only::LastMissionFlag, 0x9c5570},
+};
 #endif
 // Only the hashed Installed image has evidence for this optional group.
 namespace slide_rva {
@@ -28,6 +63,25 @@ inline constexpr unsigned Enter=0x43e180,VertexPointers=0xf01aec,CollisionMode=0
 bool validateNativeDependencies();
 bool nativeFileDigest(const wchar_t* path,std::string& result);
 inline NativeProfile nativeProfile = NativeProfile::Reference;
+#if FFX2_SUPPORT
+inline unsigned ffx2Rva(Ffx2Only name) {
+    if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");
+    for(const auto& entry:ffx2OnlyAddresses) if(entry.name==name) return entry.rva;
+    throw std::out_of_range("Unknown FFX-2-only address");
+}
+// Last Mission runs the same FFX-2.exe and can also have StoryMode 0.
+inline bool ffx2LastMission() {
+    return read<uint8_t>(address(0)+ffx2Rva(Ffx2Only::LastMissionFlag),0)==1;
+}
+inline bool ffx2MainStory() {
+    const auto base=address(0);
+    return read<uint8_t>(base+ffx2Rva(Ffx2Only::LastMissionFlag),0xff)==0 &&
+        read<unsigned>(base+ffx2Rva(Ffx2Only::StoryMode),~0u)==0;
+}
+// Hook ids for FFX-2-only functions, outside the FFX RVA space that handlers
+// and resource scopes compare against.
+inline constexpr unsigned ffx2HookId(unsigned rva) { return 0xfe000000u | rva; }
+#endif
 inline std::map<unsigned,unsigned> extendedAddresses;
 struct RvaPair { unsigned reference, installed; };
 // Generated from individually matched bodies and instruction references.

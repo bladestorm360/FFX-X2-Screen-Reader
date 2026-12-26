@@ -71,7 +71,7 @@ void flushFocus() {
     item.header.flags&=~Deferred;item.header.flags&=~Interrupt;
     (void)enqueue(std::move(item));
 }
-void process(Header& captureHeader,std::wstring text) {
+void process(Header& captureHeader,std::wstring text,const std::wstring* repeatText=nullptr) {
     const auto serial=modToggleSerial.load();
     if(preparation().toggleSerial!=serial) {
         preparation().lastSpeech.clear();preparation().focus={};preparation().toggleSerial=serial;
@@ -91,7 +91,8 @@ void process(Header& captureHeader,std::wstring text) {
         (void)enqueue({std::move(text),captureHeader});return;
     }
     const auto floor=modLifetimeEpoch.load();
-    if((captureHeader.flags&(Mod|Deferred))==0 && (!floor || static_cast<int>(captureHeader.generation-floor)>=0)) preparation().lastSpeech=text;
+    if((captureHeader.flags&(Mod|Deferred))==0 && (!floor || static_cast<int>(captureHeader.generation-floor)>=0))
+        preparation().lastSpeech=repeatText?*repeatText:text;
     if(!current(captureHeader)) {release(captureHeader);return;}
     if(captureHeader.flags&Deferred) {
         if(!preparation().focus.text.empty() && preparation().focus.header.tutorial!=captureHeader.tutorial) flushFocus();
@@ -134,6 +135,7 @@ unsigned silenceGeneration() noexcept {return stopMap.load(std::memory_order_acq
 bool pending() noexcept {return sinkCount.load(std::memory_order_acquire)!=0;}
 bool current(const Header& item) noexcept {
     if(!modEnabled.load() && std::strcmp(item.producer,"mod-toggle")) return false;
+    if(item.ticketSource && item.ticketSource->load(std::memory_order_acquire)!=item.ticket) return false;
     if(item.generation!=generation() || item.cancellation!=inputEpoch.load()) return false;
     if((item.flags&(Mod|Protected))==0 && (item.modal!=modalEpoch.load() || modalActive.load())) return false;
     return true;
@@ -177,7 +179,7 @@ bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t
     const bool accepted=captureParts(item,static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t),text,length);
     wakePreparation();return accepted;
 }
-bool emitOwned(std::wstring text,const Header& anchor,const char* producer,bool voiced,bool interrupt) {
+static bool emit(std::wstring& text,const Header& anchor,const char* producer,bool voiced,bool interrupt,const std::wstring* repeatText) {
     if(!modEnabled.load()) return false;
     if(text.empty()) return false;
     auto item=anchor;item.control=None;item.charged=false;item.length=static_cast<unsigned>(text.size());
@@ -195,7 +197,13 @@ bool emitOwned(std::wstring text,const Header& anchor,const char* producer,bool 
     }
     item.flags=flags;std::memset(item.producer,0,sizeof(item.producer));
     if(producer) std::memcpy(item.producer,producer,strnlen_s(producer,sizeof(item.producer)-1));
-    const bool ready=current(item);process(item,std::move(text));return ready;
+    const bool ready=current(item);process(item,std::move(text),repeatText);return ready;
+}
+bool emitOwned(std::wstring text,const Header& anchor,const char* producer,bool voiced,bool interrupt) {
+    return emit(text,anchor,producer,voiced,interrupt,nullptr);
+}
+bool emitOwned(std::wstring text,const Header& anchor,const char* producer,bool voiced,bool interrupt,const std::wstring& repeatText) {
+    return emit(text,anchor,producer,voiced,interrupt,&repeatText);
 }
 void protect(bool value) noexcept {if(!value) resetDomainProtection();protectedQueue.store(value);}
 void modal(bool value) noexcept {
