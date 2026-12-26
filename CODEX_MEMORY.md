@@ -29,6 +29,10 @@ Retained scene, list and collision checks passed. The
 [1.0.4 payload refresh](Docs/release.md#release-104-refresh--december-17-2026)
 is published. The game is uninstalled and gameplay confirmation remains pending.
 
+[Title menu inactivity](Docs/features/menus/index.md#escape-and-title)
+resets through the native idle counter while F8 owns the title menu.
+Closing F8 allows the demo to start after normal inactivity.
+
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record the hand-merges, including the partial #43 and #45 adoptions. PR #44
 passed exact-route and timing comparisons on two retained large floors.

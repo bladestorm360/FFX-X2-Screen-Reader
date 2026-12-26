@@ -8,6 +8,7 @@
 #include "wakka.hpp"
 #include "puzzle_solver.hpp"
 #include "via_purifico.hpp"
+#include "utility_memory.hpp"
 #include "utilities.hpp"
 #include "events.hpp"
 #if FFX2_SUPPORT
@@ -190,6 +191,42 @@ void announce(bool opening=false) {
     root=planConcat(p,root,recipeRow(p));
     if(setting(Setting::MenuIndex)) root=planConcat(p,root,planConcat(p,planLiteral(p,L", "),planConcat(p,planInteger(p,row+1),planConcat(p,planLiteral(p,L" of "),planInteger(p,count())))));
     p.headline=root;commitTextPlan(p);
+}
+// test20 worker 4, entry 2 increments its private idle counter at 0x0e04.
+// A native button or a change of title row resets it to zero. F8 consumes
+// those inputs, so mirror that reset only on this worker's increment.
+void titleIdleChanged(Event& e) {
+    static constexpr unsigned timer=4;
+    if(!active || e.parentRva!=0x464180 || !e.args[0] || e.args[1]!=timer || e.args[2] || !e.args[3] || e.args[3]>1200 ||
+        !nativeGameThread() || e.epoch!=epoch || epoch!=generation() || read<uint16_t>(address(0xd2ca90))!=23) return;
+    const auto worker=e.args[0],chunk=read<uintptr_t>(worker+4),signal=read<uintptr_t>(worker+0x90);
+    AtelIdentity id;
+    if(!signal || read<uint16_t>(signal+8)!=2 || read<uint16_t>(worker+0x2e)!=4 ||
+        !readyAtelIdentity(chunk,id) || id.checksum!=0x0ca3a036 || id.length!=3799 || id.workers!=6 ||
+        std::strcmp(id.name,"test20")) return;
+
+    NativeAction reset;reset.epoch=epoch;
+    reset.prepare=[worker,chunk,signal,serial=id.span.serial,size=id.span.size] {
+        if(!active || epoch!=generation() || read<uint16_t>(address(0xd2ca90))!=23) return false;
+        UtilityScript script;script.controller=read<uintptr_t>(address(0xf26ae8));
+        script.chunk=chunk;script.allocationSerial=serial;script.workers=6;
+        uintptr_t current=0;
+        if(!script.controller || !captureUtilityWorker(script,4,current) || current!=worker ||
+            read<uintptr_t>(worker+0x90)!=signal || read<uint16_t>(signal+8)!=2) return false;
+        const auto header=read<uintptr_t>(worker);
+        unsigned low=0,high=0;
+        if(header<chunk || !readyAtelDeclarationAt(chunk,header-chunk,timer,low,high) ||
+            low!=0x56000000 || high!=1 || read<uint16_t>(header+2)<=timer) return false;
+        const auto offset=read<unsigned>(header+0x14,size);
+        if(offset>size || (timer+1)*8>size-offset) return false;
+        const auto declaration=chunk+offset+timer*8;
+        return read<unsigned>(declaration)==low && read<unsigned>(declaration+4)==high;
+    };
+    reset.invoke=[worker] {
+        using Setter=void(__cdecl*)(uintptr_t,int,int,int,int);
+        reinterpret_cast<Setter>(address(0x4713a0))(worker,timer,0,0,0);
+    };
+    deferNativeAction(reset);
 }
 void close() {
     active=false; captureSpeech(false); cancelControllerBinding(); drainController(); pauseNavAudio(); stopNavPreview();
@@ -564,6 +601,7 @@ void installModMenu() {
     }
 #endif
     installUtilityText();
+    hook(0x4713a0,nullptr,titleIdleChanged);
     hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
