@@ -13,12 +13,17 @@ targeted integration checks. FFX is uninstalled on the development host.
   preserves short-range facing. #65 adds a default-Off camera change cue in
   Navigation. An active route keeps its own cue. A standalone cue announces the
   cut without reusing a previous destination's position.
-- #66 adopts manual boarding, call-point and rail-direction guidance and
-  retires a stale rail assist. Automatic junction Confirm remains open for the
-  owner's decision about a player-initiated ride assist.
+- #66 first adopted manual boarding, call-point and rail-direction guidance.
+  The owner subsequently approved automatic junction Confirm for an explicit,
+  cancellable ride. The scoped implementation retains the intended objective
+  through the original ride and checks the original prompt owner before
+  injecting Confirm.
 - #71 uses a normalized optional-hook fingerprint for the qualified Steam
   image. The ordinary wall-contact path remains available without the hook.
-  #72 stays open for the decision about resetting the native title demo timer.
+  #72 remains open. The owner requested context-gated F8. The FFX mod menu
+  keeps title and interactive field or native menu access and releases
+  capture for the actual movie and attract route. The native idle timer is
+  outside this change.
 - #73 integrates Macalania sphere approach, release and completion behavior
   with existing interruption and arrival handling. A guide read can arm the
   bridge cue. The native completion query owns its consumption. Ramp shortcuts

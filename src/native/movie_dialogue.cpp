@@ -18,10 +18,10 @@ struct Packet {Audio audio;Movie movie;Caption caption;CopiedControls controls;
     std::array<uint8_t,256> encoded{};unsigned length=0,kind=Reset;};
 Audio audio;Movie movie;Caption caption; // Speech preparation owner only.
 unsigned workerEpoch=0;
-std::atomic<unsigned> publishedEpoch{0};
+std::atomic<unsigned> publishedEpoch{0},playbackEpoch{0};
 std::atomic<bool> publishedVoiced{false};
 thread_local unsigned playSerial=0;
-thread_local uintptr_t playedChannel=0,timelineOwner=0;
+thread_local uintptr_t playedChannel=0,timelineOwner=0,playbackOwner=0;
 thread_local bool playedPaused=false,timelineDrawn=false;
 bool captureControls=true; // Bootstrap-configured, immutable after hooks enable.
 Movie snapshot(uintptr_t owner) {
@@ -88,7 +88,17 @@ void paused(Event& e) {
     Packet packet;packet.kind=Paused;packet.audio.channel=e.args[0];packet.audio.paused=e.args[1]!=0;send(packet,e.epoch);
 }
 void audioStopped(Event& e) {Packet packet;packet.kind=Stopped;packet.audio.owner=e.ecx;send(packet,e.epoch);}
-void updated(Event& e) {Packet packet;packet.kind=Updated;packet.movie=snapshot(e.ecx);send(packet,e.epoch);}
+void updated(Event& e) {
+    Packet packet;packet.kind=Updated;packet.movie=snapshot(e.ecx);
+    if(e.epoch==generation()) {
+        if(packet.movie.playing) {
+            playbackOwner=e.ecx;playbackEpoch.store(e.epoch,std::memory_order_release);
+        } else if(playbackOwner==e.ecx) {
+            playbackOwner=0;playbackEpoch.store(0,std::memory_order_release);
+        }
+    }
+    send(packet,e.epoch);
+}
 void movieReset(Event&) {resetMovieDialogue();}
 void timelineBefore(Event& e) {e.before[0]=timelineOwner;e.before[1]=timelineDrawn;timelineOwner=e.ecx;timelineDrawn=false;}
 void timelineAfter(Event& e) {
@@ -116,7 +126,11 @@ bool movieDialogueVoiced() {
 #endif
     return publishedEpoch.load(std::memory_order_acquire)==generation() && publishedVoiced.load(std::memory_order_relaxed);}
 bool movieDialogueVoicedAt(unsigned epoch) {return workerEpoch==epoch && audible(movie);}
-void resetMovieDialogue() {Packet packet;packet.kind=Reset;send(packet,generation());timelineOwner=0;timelineDrawn=false;}
+bool nativeMoviePlaying() {
+    const auto epoch=playbackEpoch.load(std::memory_order_acquire);
+    return epoch && epoch==generation();
+}
+void resetMovieDialogue() {playbackOwner=0;playbackEpoch.store(0,std::memory_order_release);Packet packet;packet.kind=Reset;send(packet,generation());timelineOwner=0;timelineDrawn=false;}
 void installMovieDialogue(bool captionsOnly) {
     captureControls=!captionsOnly;
     speechq::registerDomain(speechq::MovieVoiceDomain,process,resetOwned);

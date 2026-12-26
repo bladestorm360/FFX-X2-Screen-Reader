@@ -28,6 +28,9 @@ std::atomic<int> scene{0};
 bool inBattle() { return false; }
 void pauseNavAudio() {}
 void updateAutoWalk() {}
+void updateBevelleRail() {}
+void retireBevelleRail() {}
+void retireModMenuOutsideContext() {}
 void updatePedestalInput() {}
 void autoWalkPlayerInput(unsigned) {}
 void autoWalkKeyboard(uint8_t*) {}

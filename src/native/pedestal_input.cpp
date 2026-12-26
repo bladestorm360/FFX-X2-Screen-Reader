@@ -25,7 +25,8 @@ struct Session {
     NativeRouteTarget target;
     UtilityScript script;
     PedestalPlan plan;
-    unsigned epoch=0,segment=0,consent=0;
+    unsigned epoch=0,segment=0,consent=0,railInput=0;
+    bool entranceWalk=false;
     std::array<unsigned,3> directions{};
     bool approachFaced=false;
     bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
@@ -210,7 +211,10 @@ void finished(Event& e) {
 bool approach() {
     const auto player=playerPosition();
     if(!active.target.zone.crossing && inInteractionZone(active.target.zone,player)) {
-        if(active.target.pushControl!=4) stopAutoWalk();
+        if(active.entranceWalk) {
+            if(autoWalkActive()) finishPedestalApproach();
+            active.railInput=autoWalkInputRevision();
+        } else if(active.target.pushControl!=4) stopAutoWalk();
         else if(autoWalkActive()) finishPedestalApproach();
         active.approaching=false;
         if(active.target.pushControl!=4 || !active.approachFaced) active.approachFaced=faceNavigationTarget(active.target);
@@ -286,7 +290,7 @@ bool pedestalActivePlan(const Entity& target,PedestalPlan& plan) {
         target.pushLocal!=active.target.pushLocal || target.worker!=active.target.worker || target.id!=active.target.id) return false;
     plan=active.plan; plan.moves.erase(plan.moves.begin(),plan.moves.begin()+active.segment); return true;
 }
-void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& script,const PedestalPlan& plan) {
+void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& script,const PedestalPlan& plan,bool requestedWalk) {
     if(!nativeGameThread()) return;
     stop("new target");
     observedCancel=cancelRevision.load(std::memory_order_acquire);
@@ -295,6 +299,11 @@ void armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
         const auto consent=plan.moves.empty()?0:plan.moves.front().mode==PushMode::Single?pedestalConfirmMask():0x40;
         if(plan.complete || !plan.blocked.empty() || plan.moves.empty() || !target.zone.valid || target.inactive || !consent) return;
         active.target=target;active.script=script;active.plan=plan; active.epoch=generation(); active.consent=consent;
+        // Only a verified, user-requested walk through the W39 entrance can
+        // carry into its native track crossing without a held push key.
+        active.entranceWalk=requestedWalk && target.pushControl==7 && plan.producer==39 &&
+            plan.entry==6 && plan.moves.front().mode==PushMode::Crossing;
+        if(active.entranceWalk) active.railInput=autoWalkInputRevision();
         unsigned index=0;for(const auto& move:plan.moves) {
             const auto bits=pedestalInputMask(move.held);
             if(move.held && pedestalLogicalInput(bits)!=move.held) {stop("invalid inverse input mapping");return;}
@@ -349,7 +358,10 @@ void updatePedestalInput() {
     const auto drained=drain; drain&=raw; if(drained) suppress(drained);
     if(!armed) return;
     const bool wasHeld=active.held;
-    active.held=(raw&active.consent)!=0;
+    if(active.entranceWalk && (!setting(Setting::AutoWalk) || active.railInput!=autoWalkInputRevision())) {
+        stop("entrance walk canceled");return;
+    }
+    active.held=active.entranceWalk || (raw&active.consent)!=0;
     if(atDjoseGap() && (active.committed || !active.held)) {
         if(observeDjoseGap()) return;
         if(active.committed) {stop("native gap push ended");return;}
@@ -397,6 +409,9 @@ void updatePedestalInput() {
             output(live.blocked.data(),false,"pedestal-push");stop("state guard changed");return;
         }
         const bool walking=autoWalkActive();
+        if(active.entranceWalk && !wasHeld && !walking && !inInteractionZone(active.target.zone,player)) {
+            stop("entrance walk did not start",true);return;
+        }
         if((logical&0xf000) && !walking && !active.approaching) { stop("manual directional input"); return; }
         auto& move=active.plan.moves[active.segment];
         if(move.mode==PushMode::Slide && distanceXZ(snapshot.position,move.goal)<.8) {

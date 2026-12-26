@@ -17,6 +17,9 @@
 #include "speech_backends.hpp"
 #include "controller.hpp"
 #include "nav_audio.hpp"
+#include "field_controls.hpp"
+#include "movie_dialogue.hpp"
+#include "bevelle_rail.hpp"
 #include "airship_search.hpp"
 #include "sphere_grid.hpp"
 #include "naming.hpp"
@@ -334,6 +337,15 @@ void activate(int delta,bool confirmed) {
         }
     }
 }
+bool ffxModMenuAvailable() {
+    if(!nativeGameThread() || nativeResourceLoading() || nativeMoviePlaying()) return false;
+    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
+    // The title menu is a valid context. Its attract/opening route is not
+    // field gameplay, even during frames where the menu scene ID is clear.
+    if(!room || room==0xffff || room==0x15c || room==0x15d) return false;
+    return room==23 || scene || inBattle() || escMenuActive() || sphereGridOpen() ||
+        !nativeFieldControlReason();
+}
 void menuKey(bool) {
     if(active) { close(); return; }
     ModMenuState snapshot; snapshot.epoch=generation();
@@ -480,6 +492,11 @@ void detailKey(bool) {
 }
 }
 void openModMenu(const ModMenuState& snapshot) {
+#if FFX2_SUPPORT
+    if(nativeProfile!=NativeProfile::Ffx2)
+#endif
+    if(!ffxModMenuAvailable()) return;
+    noteBevelleRailInput();
     cancelMinigameCompletion();
     resetSpherePlanner();
     copySpeechBackendSnapshot(speechSnapshot);
@@ -495,6 +512,14 @@ void openHiddenAirshipMenu() {
 }
 void modMenuReply(const std::wstring&) {}
 bool modMenuActive() { return active.load() || spherePlannerActive() || wakkaMenuActive(); }
+void retireModMenuOutsideContext() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
+    if(!active || ffxModMenuAvailable()) return;
+    active=false;captureSpeech(false);cancelControllerBinding();drainController();
+    pauseNavAudio();stopNavPreview();
+}
 bool puzzleGuidanceAvailable() { return nativeGameThread() && guideKeysAvailable(); }
 bool repeatShortcutAvailable() {
     if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
@@ -512,6 +537,8 @@ void modMenuKey(unsigned vk,bool shift) {
     if(spherePlannerActive()) { if(vk!=VK_OEM_2 || help) spherePlannerKey(vk,shift,repeatHelp); return; }
     if(!active) return;
     if(epoch!=generation()) { close(); return; }
+    retireModMenuOutsideContext();
+    if(!active) return;
     if(page==Page::ZanarkandPattern) {
         ZanarkandPatternSnapshot current;
         if(!captureZanarkandPattern(current) || current.count!=context.pattern.count || current.glyphs!=context.pattern.glyphs) {close();return;}
@@ -564,7 +591,7 @@ void installModMenu() {
     }
 #endif
     installUtilityText();
-    hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
+    hotkeyWhen(VK_F8,menuKey,ffxModMenuAvailable); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
     hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);

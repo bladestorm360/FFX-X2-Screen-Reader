@@ -99,7 +99,7 @@ PedestalNavigationState capturePedestalNavigationState();
 bool pedestalRailUpdateMatches(unsigned epoch,int worker,unsigned id,unsigned local);
 bool pedestalMovementHeld(); // Native owner, fixed copied state only.
 void armPedestal(const Entity&);
-void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&);
+void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool requestedWalk=false);
 void updatePedestalOwnedTarget(const NativeRouteTarget&);
 void cancelPedestal();
 void updatePedestalInput();

@@ -128,6 +128,7 @@ void installAutoWalk() {}
 void armPedestal(const Entity&) {}
 void cancelPedestal() {}
 bool pedestalRailUpdateMatches(unsigned,int,unsigned,unsigned) {return false;}
+void installBevelleRail() {}
 void installPedestal() {}
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }
@@ -137,7 +138,7 @@ unsigned autoWalkInputRevision() {return fixtureInputRevision;}
 unsigned pedestalConfirmMask() {return 0x20;}
 bool pedestalMovementHeld() {return fixturePushing;}
 PedestalNavigationState capturePedestalNavigationState() {PedestalNavigationState state;state.held=fixturePushing;return state;}
-void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&) {}
+void armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {}
 bool testBlitzMirror=false;
 BlitzSnapshot captureBlitzSnapshot(bool,bool) {BlitzSnapshot s;s.epoch=generation();s.valid=s.lobby=testBlitzMirror;return s;}

@@ -16,6 +16,7 @@
 #include "reachability_shared.hpp"
 #include "nav_format.hpp"
 #include "nav_audio.hpp"
+#include "bevelle_rail.hpp"
 #include "auto_walk.hpp"
 #include "sphere_grid.hpp"
 #include "settings.hpp"
@@ -593,7 +594,7 @@ void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction
 void resetNavigation() {resetMovementContact();blocked=refusedWalkStep=walkMoved=false;canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
-    storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
+    storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();installBevelleRail();nav::startNavigationIntents();
     nav::startNavigationObservations(receiveQuery,receiveScene,resetOwned);speechq::registerDomainMaintenance(12,maintenance);onReachabilityPrepared(speechq::notifyPreparation);
     hotkey('U',[](bool shift) {enqueue(nav::Query::Filter,shift);});hotkey('G',gilKey);hotkey('M',[](bool) {announceCurrentMap();});
     hook(map_transition::EnableControl,nullptr,actorEvent);hook(0x225930,nullptr,capture);

@@ -1,6 +1,7 @@
 // Owns bounded native-return command dispatch and context/focus retirement; ordinary pass-through stays separate. See Docs/features/runtime/index.md#input-and-settings and Docs/direct_input_ownership_20261012.md.
 #include "input_device.hpp"
 #include "events.hpp"
+#include "resource_reset.hpp"
 #if FFX2_SUPPORT
 #include "profile.hpp"
 #endif
@@ -17,6 +18,7 @@
 #include "overdrive.hpp"
 #include "wakka.hpp"
 #include "auto_walk.hpp"
+#include "bevelle_rail.hpp"
 #include "pedestal.hpp"
 #include "lightning.hpp"
 #include "esc_details.hpp"
@@ -135,9 +137,15 @@ void inputEvent(Event&) {
     pumpUtilities();
     updateAutoWalk();
     updatePedestalInput();
+    updateBevelleRail();
     if (!utilityConsoleActive() && !modMenuActive()) pumpPuzzleSolver();
 }
-void inputBefore(Event&) { if(observeGameThread()) { updateUtilityContext(); pumpController(); } }
+void inputBefore(Event&) {
+    if(!observeGameThread() || nativeResourceLoading()) return;
+    retireModMenuOutsideContext();
+    if(bevelleRailAutoActive() && !gameFocused()) retireBevelleRail();
+    updateUtilityContext();pumpController();
+}
 void inputAfter(Event&) {
     // Dispatch copied commands at their native input return, without running
     // field movement/utility pumps in a menu update.
@@ -263,6 +271,7 @@ void installInput() {
     installController();
 }
 void resetModInput() {
+    noteBevelleRailInput();
     inputRevision.fetch_add(1);
     escOpeningInput.released();
     Key ignored;for(unsigned i=0;i<64 && queue.tryPop(ignored);++i) {}

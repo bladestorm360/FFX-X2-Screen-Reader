@@ -12,6 +12,7 @@
 #include "settings.hpp"
 #include "pedestal.hpp"
 #include "auto_walk.hpp"
+#include "bevelle_rail.hpp"
 #include <cmath>
 namespace ffx {
 namespace {
@@ -24,14 +25,16 @@ void timingEnter(Event& e) {
     script.header=read<uintptr_t>(script.worker);if(captureUtilityValue(script,0x0c00002c,1,0,value)) e.before[0]=value!=1;
 }
 // This native junction event gives the player the manual timing cue.
-void timingLeave(Event& e) {if(e.before[0]) utilityReply(L"Bevelle rail junction active. Confirm a turn now; if you miss it, use the next circuit.");}
+void timingLeave(Event& e) {if(e.before[0] && !bevelleRailAutoActive()) utilityReply(L"Bevelle rail junction active. Confirm a turn now; if you miss it, use the next circuit.");}
 }
 void resetPuzzleGuide() {resetOwnedPuzzleGuide();}
 std::wstring puzzleGuide(std::wstring_view action) {
     nav::Query query=nav::Query::GuideStep;
     if(action==L"next") query=nav::Query::GuideNext;else if(action==L"previous") query=nav::Query::GuidePrevious;
     else if(action==L"expected") query=nav::Query::GuideExpected;else if(action==L"path") {query=nav::Query::GuidePath;nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();stopAutoWalk();}
-    nav::submitNavigationQuery(query,false,ownedPuzzleGuideRevision());return {};
+    // Only an explicit path command carries a physical consent fence.
+    nav::submitNavigationQuery(query,false,ownedPuzzleGuideRevision(),
+        query==nav::Query::GuidePath?bevelleRailInputRevision():0);return {};
 }
 void puzzleGuideCompleted() {if(ownedPuzzleGuideActive() && claimOwnedGuideRefresh()) if(!nav::submitNavigationQuery(nav::Query::GuideCompleted,false,ownedPuzzleGuideRevision())) releaseOwnedGuideRefresh();}
 void installPuzzleGuide() {hook(0x4713a0,timingEnter,timingLeave);}

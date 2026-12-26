@@ -612,11 +612,14 @@ stops assistance after that action; request the next push separately.
 Sphere placement and removal use the separate
 **Pedestal sphere recess** destination. Upper Djose and Zanarkand one-shot
 animations remain distinct from held push actions. In Bevelle, read the
-current trial step for the boarding direction. Walk to the boarding position
-and hold the stated direction until the pedestal moves. Confirm a turn when
-the junction cue sounds. For the optional chest, walk into the rail pedestal
-call point, then board the pedestal at the upper platform. Zanarkand floor
-patterns retain their ordinary guide actions.
+current trial step for the boarding direction. With **Auto walk** on, choose
+**Read path to current step** to assist the selected ride. At a platform,
+hold the stated direction to board. The assist confirms the turns for that
+destination. Use manual movement, Confirm or the Auto walk stop command to
+take over. With Auto walk off, confirm turns yourself when the junction cue
+sounds. For the optional chest, walk into the rail pedestal call point, then
+board at the upper platform. Zanarkand floor patterns retain their ordinary
+guide actions.
 
 Swimming **Return to ship** and **Dive** prompts announce their native button
 bindings; **Examine** announces the configured Confirm control. With standard

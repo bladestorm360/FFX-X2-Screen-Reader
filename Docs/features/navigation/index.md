@@ -9,6 +9,23 @@ cost substantially. Actual game/frame/audible response remains unconfirmed.
 Airship Cid identification and offline verification are **complete**; guarded deployment is complete; gameplay remains unconfirmed. Both reader profiles pass actual capture, selection, movement and worker transfer. [Airship Cid identity and tracking](airship_cid_20261020.md) records the native/model identity, live actor handling and test limits.
 
 The Baaj report is closed by user gameplay confirmation: Besaid correctly remains inactive without its treasure, and every eligible seal works. Final door opening with all six prerequisites was not tested in this save. See [Baaj evidence and confirmation](baaj_seals_20261020.md).
+## Bevelle ride assistance
+
+With Auto walk enabled, the guide's explicit path request may assist the
+selected rail ride. Guide reads and native step completion update speech
+without granting ride consent. The entrance crossing uses the already
+approved walk and W39 action. At later platforms the player still performs
+the verified W38 boarding direction.
+
+The preparation owner hands off the selected objective, script allocation,
+generation and request revisions. The input owner uses current junction
+geometry, script values and exact prompt ownership before contributing
+the native Confirm edge. It limits the scan to the junctions used by the
+selected objective and stops at the intended landing or on physical
+takeover, context, input or setting invalidation. A new explicit path
+request is required after cancellation. Manual guidance explains boarding,
+junctions and the optional rail call point.
+
 ## Identification and observations
 
 `navigation.cpp::installNavigation` connects query input, native movement/actor/

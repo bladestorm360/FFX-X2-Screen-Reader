@@ -4,6 +4,7 @@
 // same-poll manual priority, 250 ms stale mask, 600 ms interrupted field gap,
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
+#include "bevelle_rail.hpp"
 #include "map_transition.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
@@ -317,7 +318,8 @@ void stopAutoWalk() {
 }
 void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
-    if(!autoWalkActive() && resumePhase.load()==ResumeNone) return false;
+    if(!autoWalkActive() && !bevelleRailAutoActive() && resumePhase.load()==ResumeNone) return false;
+    noteBevelleRailInput();
     cancelAutoWalkResume();
     requestStop("cancelled");output(L"Auto walk stopped: cancelled",true,stopProducer());return true;
 }
@@ -610,6 +612,7 @@ void autoWalkPlayerInput(unsigned vk) {
     if(movement || vk==VK_ESCAPE) cancelFieldResume();
     if(movement || vk==VK_ESCAPE || vk==VK_RETURN) {
         manualRevision.fetch_add(1,std::memory_order_acq_rel);
+        noteBevelleRailInput();
         cancel=true; mask=0;
     }
 }
@@ -641,7 +644,7 @@ void autoWalkPlayerKeyboard(uint8_t* keys) {
     bool physical=false;
     for(unsigned scan:cancelScans) if(player(scan) && !pedestalConsentKey(scan)) physical=true;
     for(unsigned scan:scans) if(player(scan) && !pedestalConsentKey(scan)) physical=true;
-    if(physical) manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(physical) {manualRevision.fetch_add(1,std::memory_order_acq_rel);noteBevelleRailInput();}
     bool moved=false;
     for(unsigned scan:cancelScans) if(scan!=0x1c && scan!=0x01 && player(scan)) moved=true;
     for(unsigned scan:scans) if(player(scan)) moved=true;
@@ -670,7 +673,7 @@ void autoWalkController(pad::State& state) {
     const bool physical=std::abs(int(state.lx))>=5000 || std::abs(int(state.ly))>=5000 ||
         std::abs(int(state.rx))>=5000 || std::abs(int(state.ry))>=5000 ||
         (state.lt>=30 && !(consent&pad::bit(pad::LT))) || (state.rt>=30 && !(consent&pad::bit(pad::RT))) || (state.held&~consent);
-    if(physical) manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(physical) {manualRevision.fetch_add(1,std::memory_order_acq_rel);noteBevelleRailInput();}
     if(std::abs(int(state.lx))>=5000 || std::abs(int(state.ly))>=5000 ||
         (state.held&(pad::bit(pad::Up)|pad::bit(pad::Down)|pad::bit(pad::Left)|pad::bit(pad::Right)))) cancelFieldResume();
     if(const auto assist=controllerAssist.load()) assist(state);

@@ -9,6 +9,7 @@
 #include "zanarkand_patterns.hpp"
 #include "utility_trials_data.hpp"
 #include "bevelle_boarding.hpp"
+#include "bevelle_rail.hpp"
 #include "navigation_intents.hpp"
 #include "nav_audio.hpp"
 #include "nav_format.hpp"
@@ -592,6 +593,17 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     const bool held=settling(observation);
     if(!std::strcmp(state.route->script,"bvyt1100")) {
         const auto ride=bevelleRide(observation,state,current);
+        // Keep the selected objective fixed for this ride. Merely reading or
+        // tracking guide steps cannot grant consent.
+        unsigned railObjective=ride?current.worker:0;
+        if(selected==state.begin && value(observation,state,0x0c000008)==0) railObjective=30;
+        if(current.worker==13 && !ride && value(observation,state,0x0c000009)==14) railObjective=13;
+        if(action==OwnedGuideAction::Path && railObjective && local && observation.allowed &&
+            !held && setting(Setting::AutoWalk)) {
+            const auto& span=observation.parts[state.part].span;
+            publishBevelleRailObjective({span.chunk,observation.epoch,span.serial,railObjective,
+                local,intentRevision,settingRevision(Setting::AutoWalk)});
+        }
         if(current.worker==13 && !ride && value(observation,state,0x0c000009)==14)
             return prefix+bevelleCallText(observation,current,action,mesh,entities,manual,intentRevision,held);
         if(ride) return prefix+bevelleBoardingText(observation,state,ride,action,mesh,entities,manual,intentRevision,held);

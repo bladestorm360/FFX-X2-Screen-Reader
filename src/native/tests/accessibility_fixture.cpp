@@ -64,19 +64,37 @@ unsigned fixtureMenuLanguage=1;
 unsigned __cdecl menuLanguage() {return fixtureMenuLanguage;}
 std::array<uint8_t,100> configScans{};
 struct KeyboardConfig { uint8_t prefix[0x60]{}; std::array<unsigned,75> ids{}; } keyboardConfig;
-uint16_t fixtureRoom=0xffff;
+uint16_t fixtureRoom=100;
+uint8_t fixtureFieldControl=2;
+uintptr_t fixtureField=reinterpret_cast<uintptr_t>(&fixtureFieldControl);
+uintptr_t fixtureActor=1;
+bool fixtureMovie=false;
+bool nativeMoviePlaying() {return fixtureMovie;}
+int __cdecl fixtureSceneMode() {return 0;}
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
 uintptr_t address(unsigned rva) {
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2) {std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);}
 #endif
     if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&fixtureRoom);
+    if(rva==0xf26ae8) return reinterpret_cast<uintptr_t>(&fixtureField);
+    if(rva==0xf00740) return reinterpret_cast<uintptr_t>(&fixtureActor);
+    if(rva==0x46c840) return reinterpret_cast<uintptr_t>(&fixtureSceneMode);
     if(rva==0x241290) return reinterpret_cast<uintptr_t>(menuLanguage);
     if(rva==0x1efb504) return reinterpret_cast<uintptr_t>(&configAddress);
     if(rva==0x830e90) return reinterpret_cast<uintptr_t>(configScans.data());
     return 0;
 }
 bool copy(uintptr_t source,void* target,size_t bytes) {
+    if(source==reinterpret_cast<uintptr_t>(&fixtureField) && bytes==sizeof(fixtureField)) {
+        std::memcpy(target,&fixtureField,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureFieldControl) && bytes==sizeof(fixtureFieldControl)) {
+        std::memcpy(target,&fixtureFieldControl,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureActor) && bytes==sizeof(fixtureActor)) {
+        std::memcpy(target,&fixtureActor,bytes);return true;
+    }
     if(source==reinterpret_cast<uintptr_t>(&fixtureRoom) && bytes==sizeof(fixtureRoom)) {
         std::memcpy(target,&fixtureRoom,bytes);return true;
     }
@@ -317,7 +335,23 @@ int main() {
     check(gesture.update(0,25000)==0 && gesture.update(0,18000)==0,"stick hysteresis");
     check(gesture.update(0,0)==-1 && gesture.update(-25000,0)==2,"stick gesture rearm");
     resetControllerBindings(); setSetting(Setting::Speech,1);
-    installModMenu(); setSetting(Setting::MenuIndex,1); setSetting(Setting::AutoDetail,0); setSetting(Setting::Beacon,0); setSetting(Setting::AutoWalk,0);
+    installModMenu();
+    fixtureRoom=23;fixtureFieldControl=0;
+    check(contexts.at(VK_F8)(),"settings are available on the native title screen");
+    pressForTest(VK_F8,false);check(modMenuActive(),"title F8 opens the settings menu");
+    const auto beforeMovie=said.size();
+    fixtureMovie=true;retireModMenuOutsideContext();
+    check(!modMenuActive() && !captured && said.size()==beforeMovie && !contexts.at(VK_F8)(),
+        "a movie silently releases an open settings menu and F8 passes through");
+    fixtureMovie=false;fixtureRoom=0x15c;
+    check(!contexts.at(VK_F8)(),"the attract route does not reopen the settings menu");
+    fixtureRoom=100;
+    check(!contexts.at(VK_F8)(),"script-owned field control cannot open the settings menu");
+    scene=6;check(contexts.at(VK_F8)(),"a native field menu can open the settings menu");
+    scene=0;fixtureFieldControl=2;
+    check(contexts.at(VK_F8)(),"ordinary controllable field retains F8");
+    said.clear();
+    setSetting(Setting::MenuIndex,1); setSetting(Setting::AutoDetail,0); setSetting(Setting::Beacon,0); setSetting(Setting::AutoWalk,0);
     pressForTest(VK_F6,false);
     check(navUpdates==1 && !navPaused,"F6 on immediately refreshes the route without movement");
     pressForTest(VK_F6,false);
@@ -641,7 +675,7 @@ int main() {
     pressForTest(VK_F11,false);check(puzzleAction==L"step","waiting F11 reads the guide instead of repeating");
     pressForTest(VK_F11,true);check(puzzleAction==L"expected","waiting Shift F11 asks the guide for expected progress");
     fixtureEsc=true;check(!contexts[VK_F9]() && !contexts[VK_F10](),"pending field does not take guide keys in Escape");fixtureEsc=false;
-    nav::fixtureWaiting=false;fixtureRoom=0xffff;
+    nav::fixtureWaiting=false;fixtureRoom=100;
     const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
     check(repeats==beforeRepeat,"F11 is handed back on the ordinary field after leaving a trial");
     check(keys.count(VK_F11|0x100)!=0,"Shift F11 registers its ordinary-field guide explanation chord");

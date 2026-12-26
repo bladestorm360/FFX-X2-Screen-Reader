@@ -11,6 +11,20 @@ language. Shop, line review, displayed controls and Sensor tips use the same
 availability checks as their commands. Cloister, Via Purifico and Gagazet
 guides have separate instructions.
 
+## FFX mod menu context
+
+Open **F8** on the title screen, during controllable field play or from a
+supported native game menu. The opening and attract sequences, movie
+playback and loading release the mod menu and pass the shortcut through.
+If the attract demo starts while settings are open, the overlay closes
+and the game runs the demo normally.
+
+The input owner uses the native room and menu state. The movie reader
+publishes the current playback episode from its existing update callback.
+The gate applies even when the clip is muted or paused. Leaving a valid
+context releases capture silently at the native input boundary. The
+title countdown stays under game control.
+
 ## Field item focus and system popups
 
 Items, Key Items and Abilities keep the native two-column focus order. A

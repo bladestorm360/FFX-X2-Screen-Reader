@@ -110,7 +110,9 @@ Mesh readMesh() { Mesh mesh; mesh.openPlane=true; mesh.fixedHeight=true; mesh.pl
 bool faceNavigationTarget(const Entity&) { ++faces; return true; }
 bool faceNavigationTarget(const NativeRouteTarget&) {++faces;return true;}
 bool autoWalkActive() { return walking; }
-void stopAutoWalk() { walking=false; }
+unsigned walkInputRevision=1;
+unsigned autoWalkInputRevision() {return walkInputRevision;}
+void stopAutoWalk() { walking=false; ++walkInputRevision; }
 void finishPedestalApproach() { stopAutoWalk(); }
 void startAutoWalk() { walking=true; ++starts; }
 void routeNavAudio(const std::vector<Point>& points,const Entity&) { route=points; }
@@ -528,6 +530,20 @@ int main() {
     refreshTargetZone(target,worker(13),1);
     check(target.zone.crossing && target.zone.shape==2,"live target refresh preserves the consented entrance crossing");
     request(39,6); check(frame()==0 && !walking,"native Bevelle entrance ride ends injected walking and drains consent");
+
+    target=setup(7,13,{-20.26033,-460.016,-36.25044});
+    write<uint8_t>(read<uintptr_t>(worker(39)),2);
+    position(worker(39)+0x54c,{-30.253,-459.998,-44.302});
+    position(worker(39)+0x57c,{-9.742,-459.998,-44.302});
+    refreshTargetZone(target,worker(13),1);
+    OwnedNavTarget entrance;
+    check(captureOwnedNavTarget(target,entrance),"verified entrance staging fits the owned route");
+    armPedestalOwned(entrance.native,script,currentPedestalPlan(target),true);
+    position(playerActor(),target.zone.center);
+    check(frame(0)==0 && walking,"an explicit entrance path crosses after the stand without held Confirm");
+    ++walkInputRevision;
+    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed,
+        "manual input retires the entrance action before another synthetic move");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1;
     write<unsigned>(base+0x1600000+0x60+5*4,29); ready(target);
     check(!pedestalConsentKey(0xc8),"movement-overlapping push never disables manual movement priority");
