@@ -32,6 +32,14 @@ readers and accessible player installation belong to their own milestones.
 The [FFX-2 merge plan](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/48)
 tracks the order for those submissions.
 
+The bounded x86 build at `323a919` staged the FFX-2 DLL and left the two
+normal FFX DLL paths unchanged. An FFX-2 build with the normal deployment
+flag was rejected before building. The existing focused FFX-2 boot, input
+and settings checks passed, along with navigation cues and Auto walk.
+The navigation checks used the current combined source. The x86 build
+digest and command receipts are retained next to the external PR review
+under `Analysis/FFX/PR-review-49-73`.
+
 ## December17 Besaid destination filter
 
 The owner approved hiding destinations until their native prerequisites open
