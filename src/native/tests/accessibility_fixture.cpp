@@ -753,6 +753,28 @@ int main() {
     menuKeyForTest(VK_RETURN);patternReady=false;menuKeyForTest(VK_DOWN);check(!modMenuActive(),"retired pattern context closes the review buffer");
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
+    drainSettingsForTest();
+    fixtureRoom=23;title.setup();title.idle=1198;title.tick();title.drain();
+    check(title.idle==1199,"closed F8 leaves title inactivity untouched");
+    pressForTest(VK_F8);title.tick();
+    check(title.idle==1200,"title reset waits for the native return boundary");
+    title.drain();
+    check(title.idle==0 && modMenuActive(),"F8 reset lands at the native return boundary");
+    selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+    for(int i=0;i<2401;++i) {title.tick();title.drain();}
+    check(title.idle==0 && title.resets==2402 && modMenuActive(),"an idle F8 submenu survives two demo periods");
+    fixtureRoom=349;title.tick();title.drain();fixtureRoom=23;
+    title.checksum^=1;title.tick();title.drain();title.checksum^=1;
+    title.chunk[232]=4;title.tick();title.drain();title.chunk[232]=0;
+    title.signal[8]=3;title.tick();title.drain();title.signal[8]=2;
+    title.tick();++title.serial;title.drain();
+    title.tick();menuKeyForTest(VK_F8);title.drain();
+    check(title.resets==2402 && !modMenuActive(),"foreign room, script, variable, entry, new allocation and closed F8 refuse reset");
+    title.idle=0;
+    for(int i=0;i<1200;++i) {title.tick();title.drain();}
+    check(title.idle==1200,"normal title demo resumes after F8 closes");
+    fixtureRoom=0xffff;
+    puts("PASS: title idle counter follows F8 ownership and the native title script.");
 #if FFX2_SUPPORT
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installModMenu();
@@ -777,26 +799,5 @@ int main() {
 #endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
     drainSettingsForTest();
-    fixtureRoom=23;title.setup();title.idle=1198;title.tick();title.drain();
-    check(title.idle==1199,"closed F8 leaves title inactivity untouched");
-    pressForTest(VK_F8);title.tick();
-    check(title.idle==1200,"title reset waits for the native return boundary");
-    title.drain();
-    check(title.idle==0 && modMenuActive(),"F8 reset lands at the native return boundary");
-    selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
-    for(int i=0;i<2401;++i) {title.tick();title.drain();}
-    check(title.idle==0 && title.resets==2402 && modMenuActive(),"an idle F8 submenu survives two demo periods");
-    fixtureRoom=349;title.tick();title.drain();fixtureRoom=23;
-    title.checksum^=1;title.tick();title.drain();title.checksum^=1;
-    title.chunk[232]=4;title.tick();title.drain();title.chunk[232]=0;
-    title.signal[8]=3;title.tick();title.drain();title.signal[8]=2;
-    title.tick();++title.serial;title.drain();
-    title.tick();menuKeyForTest(VK_F8);title.drain();
-    check(title.resets==2402 && !modMenuActive(),"foreign room, script, variable, entry, new allocation and closed F8 refuse reset");
-    title.idle=0;
-    for(int i=0;i<1200;++i) {title.tick();title.drain();}
-    check(title.idle==1200,"normal title demo resumes after F8 closes");
-    fixtureRoom=0xffff;
-    puts("PASS: title idle counter follows F8 ownership and the native title script.");
     DeleteFileW(testIni.c_str());
 }
