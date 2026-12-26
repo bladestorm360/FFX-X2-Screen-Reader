@@ -76,6 +76,74 @@ void socketArrivalFixtures() {
     }
 }
 
+// The copied pose has settled, but the final input poll can still coast
+// outside before native facing. Replay the fork's ramp and pipeline cases
+// against the current ticket handoff and interaction-zone implementation.
+void interactionHomeFixtures() {
+    Mesh mesh;mesh.openPlane=mesh.fixedHeight=true;
+    static nav::Scene observation;
+    observation.control=observation.controlled=observation.allowed=observation.cameraValid=true;
+    observation.epoch=epoch;observation.forward={0,0,1};observation.right={1,0,0};
+    speechq::Header header{};header.generation=epoch;
+    unsigned cases=0;uint64_t longest=0;
+    for(double speed:{10.0,50.0}) for(unsigned frameMs:{17u,33u})
+    for(unsigned latency:{1u,2u}) for(bool warm:{false,true}) for(bool blocked:{false,true})
+    for(double outside:{.2,2.0,4.5}) for(unsigned endpoint:{0u,1u,2u,3u}) {
+        const double goal=endpoint==3?22.5:endpoint?17.0:17.5;
+        nativeOwner=true;stopAutoWalk();player={0,0,12};forward={0,0,1};
+        Entity target;target.worker=35;target.name=L"Lower Kilika Sphere recess";
+        auto& zone=target.zone;target.position=zone.center={0,0,20};
+        zone.valid=zone.talk=true;zone.shape=3;zone.width=zone.depth=3;zone.height=5;
+        if(endpoint==2) {zone.obstacle={100,0,100};zone.obstacleRadius=7;}
+        const auto publish=[&] {
+            observation.audioContext=navAudioContextSerial();observation.collisionSerial=navCollisionSerial();
+            observation.player=player;++observation.observationSerial;
+            nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");nativeOwner=true;
+        };
+        publish();nativeOwner=false;routeNavAudio({player,{0,0,goal}},target);nativeOwner=true;
+        startAutoWalk();speech.clear();
+        player.z=17.1;publish();publish();NavLeg current;
+        check(navLeg(current) && current.arrived && speech.empty(),"transient recess entry waits for native arrival confirmation");
+        player.z=17-outside;std::array<unsigned,2> pending{};std::array<double,4> ramps{};
+        const auto originalTicket=current.arrivalTicket;
+        publish();
+        check(navLeg(current) && current.arrived && current.arrivalTicket==originalTicket &&
+            current.goal.z>=17 && current.goal.z<=17.25,
+            "the worker selects the nearest reachable point inside on the same arrival ticket");
+        if(warm) {pending.fill(4);ramps[2]=256;}
+        const auto began=clockValue;
+        for(unsigned frame=0;frame<16000/frameMs && autoWalkActive();++frame) {
+            faceResult=inInteractionZone(zone,player);
+            clockValue+=frameMs;updateAutoWalk();const auto keys=keyboard();
+            const unsigned bits=(keys[0xc8]?1u:0)|(keys[0xcb]?2u:0)|(keys[0xd0]?4u:0)|(keys[0xcd]?8u:0);
+            const auto consumed=pending[0];
+            if(latency==2) pending[0]=pending[1];
+            pending[latency-1]=bits;
+            for(unsigned i=0;i<4;++i) ramps[i]=std::clamp(ramps[i]+(consumed&(1u<<i)?32:-32),0.0,256.0);
+            const auto x=ramps[3]-ramps[1],z=ramps[0]-ramps[2],length=std::hypot(x,z);
+            if(!blocked && length>=48) {
+                const auto scale=std::min(1.0,length/256)*speed*frameMs/1000;
+                player.x+=scale*x/length;player.z+=scale*z/length;
+            }
+            publish();
+        }
+        publish();
+        check(!autoWalkActive() && speech.size()==1,"recess homing has one final outcome");
+        if(blocked) check(speech.back()==L"Auto walk stopped: not in interaction range" && clockValue-began<=3500,
+            "a blocked correction stops without first announcing arrival");
+        else if(!inInteractionZone(zone,player) || speech.back()!=L"Lower Kilika Sphere recess: route destination reached") {
+            std::fprintf(stderr,"homing speed %.1f frame %u latency %u warm %d outside %.1f goal %.2f final %.3f elapsed %llu: %ls\n",
+                speed,frameMs,latency,warm,outside,goal,player.z,static_cast<unsigned long long>(clockValue-began),speech.back().c_str());
+            check(false,"a successful correction settles inside before the sole arrival announcement");
+        }
+        longest=std::max(longest,clockValue-began);++cases;
+        nativeOwner=false;clearNavRoute();nativeOwner=true;
+    }
+    faceResult=true;
+    std::printf("PASS: %u ordinary arrival ramp cases, cold/warm, 17/33ms, one/two-frame pipelines and blocked recovery, longest %llums.\n",
+        cases,static_cast<unsigned long long>(longest));
+}
+
 int main() {
     using namespace ffx;
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
@@ -111,6 +179,7 @@ int main() {
     check(crossedExitBoundary(exitLine,{0,0,-2},{0,0,2}) && !crossedExitBoundary(exitLine,{6,0,-2},{6,0,2}) &&
         !crossedExitBoundary(exitLine,{0,3,-2},{0,3,2}),"exit crossing requires the actual segment and floor");
     socketArrivalFixtures();
+    interactionHomeFixtures();
     // Feed the two recorded poses through the ordinary (height-sensitive)
     // waypoint owner. The log does not contain the intervening movement.
     {

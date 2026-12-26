@@ -3,6 +3,7 @@
 // Real archived code identities, synthetic memory/native API boundaries.
 // No game process or desktop window is opened.
 #include "../events.hpp"
+#include "../camera_direction.hpp"
 #include "../utilities.hpp"
 #include "../utility_trials.hpp"
 #include "../utility_trials_data.hpp"

@@ -233,7 +233,7 @@ bool nearWalkable(const Mesh& mesh, Point p, double threshold) {
     }
     return false;
 }
-bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
+static bool portalEdge(const Triangle& a,const Triangle& b,Point& first,Point& second) {
     // Every graph traversal tests neighbouring edges. Most vertex pairs are
     // identical or differ by a whole floor unit. Reserve hypot for seams
     // close on both axes, where the radial tolerance decides the result.
@@ -260,8 +260,11 @@ bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
     // Native swimming adjacency includes vertical connector triangles. Their
     // projected duplicate vertices still form one physical edge, not three.
     if(count!=2) return false;
-    const auto x=a.points[shared[0]],y=a.points[shared[1]];
-    if(sameXZ(x,y)) return false;
+    first=a.points[shared[0]];second=a.points[shared[1]];
+    return !sameXZ(first,second);
+}
+bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
+    Point x,y;if(!portalEdge(a,b,x,y)) return false;
     midpoint={(x.x+y.x)/2,(x.y+y.y)/2,(x.z+y.z)/2}; return true;
 }
 std::vector<int> path(const Mesh& mesh, int start, int end,bool requirePortal,const Point* origin) {
@@ -408,7 +411,27 @@ std::vector<Point> panelSafeRoute(const Mesh& mesh,const Entity& target,const st
     for(auto i=goal;i!=0;i=previous[i]) result.push_back(nodes[i]);
     result.push_back(base.front());std::reverse(result.begin(),result.end());return result;
 }
-std::vector<Point> smooth(const Mesh& mesh, const std::vector<Point>& points) {
+// Projected visibility can join stacked decks wherever their eight-unit
+// height bands overlap. On a change of level, require a shortcut to cross
+// the actual shared floor edges in order. Otherwise retain the turn.
+static bool followsRamp(const Mesh& mesh,const std::vector<int>& route,Point a,Point b,size_t i,size_t j) {
+    const double x=b.x-a.x,z=b.z-a.z;
+    double previous=0;
+    for(size_t k=i;k+1<j;++k) {
+        nav::checkComputation();
+        Point p,q;
+        if(!portalEdge(mesh.triangles[route[k]],mesh.triangles[route[k+1]],p,q)) return false;
+        const double u=q.x-p.x,v=q.z-p.z,d=x*v-z*u;
+        if(std::abs(d)<1e-8) return false;
+        const double t=((p.x-a.x)*v-(p.z-a.z)*u)/d;
+        const double side=((p.x-a.x)*z-(p.z-a.z)*x)/d;
+        if(t<previous-.000001 || t>1.000001 || side<-.000001 || side>1.000001 ||
+            std::abs(a.y+t*(b.y-a.y)-p.y-side*(q.y-p.y))>8) return false;
+        previous=t;
+    }
+    return true;
+}
+static std::vector<Point> smoothPath(const Mesh& mesh,const std::vector<Point>& points,const std::vector<int>* ramp) {
     if(!mesh.events.ready) return {};
     for(size_t i=1;i<points.size();++i) if(!routeSegmentAllowed(mesh,points[i-1],points[i])) return {};
     if (points.size() <= 2) return points;
@@ -420,11 +443,17 @@ std::vector<Point> smooth(const Mesh& mesh, const std::vector<Point>& points) {
     for (size_t i = 0; i < points.size() - 1;) {
         nav::checkComputation();
         size_t next = i + 1;
-        for (size_t j = points.size() - 1; j > i + 1; --j) if (lineOfSight(mesh,visibility,points[i],points[j],intervals)) { next = j; break; }
+        // Bound the extra ordered portal proof on long ramps. Original portal
+        // segments remain usable even when a longer shortcut is skipped.
+        constexpr size_t MaxRampSpan=64;
+        const auto last=ramp?std::min(points.size()-1,i+MaxRampSpan):points.size()-1;
+        for (size_t j = last; j > i + 1; --j) if ((!ramp || followsRamp(mesh,*ramp,points[i],points[j],i,j)) &&
+            lineOfSight(mesh,visibility,points[i],points[j],intervals)) { next = j; break; }
         out.push_back(points[next]); i = next;
     }
     return out;
 }
+std::vector<Point> smooth(const Mesh& mesh,const std::vector<Point>& points) {return smoothPath(mesh,points,nullptr);}
 std::vector<Point> routePoints(const Mesh& mesh,Point start,Point end) {
     return routePoints(mesh,start,end,findTriangle(mesh,end));
 }
@@ -462,7 +491,8 @@ std::vector<Point> routePoints(const Mesh& mesh,Point start,Point end,int endTri
     // Native swimming X/Z follows this component independently of Y. A cached
     // projection must not lose its route when native buoyancy changes depth.
     if(mesh.fixedHeight) for(auto& point:points) point.y=start.y;
-    return smooth(mesh,points);
+    const auto levels=std::minmax_element(points.begin(),points.end(),[](Point a,Point b){return a.y<b.y;});
+    return smoothPath(mesh,points,levels.second->y-levels.first->y>8?&route:nullptr);
 }
 unsigned nearbyWalls(const Mesh& mesh,Point position,Point forward,Point right,double range) {
     unsigned walls=0;

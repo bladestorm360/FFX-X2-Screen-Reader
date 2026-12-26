@@ -22,8 +22,19 @@ inline std::atomic<bool> navRouteObservationPending{false};
 inline std::atomic<unsigned> navRouteObservationRevision{0};
 struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=0,front=1,steps=0; unsigned walls=0; bool beacon=false,active=false; };
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
-    unsigned collisionSerial=navCollisionSerial();bool pendingCollision=false,pendingObservation=false;
-    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0; };
+    unsigned collisionSerial=navCollisionSerial(),arrivalTicket=0;bool pendingCollision=false,pendingObservation=false;
+    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0;unsigned waypoint=0;bool standCorrection=false; };
+// Native facing returns one bounded result for this exact route. The worker
+// owns arrival text/audio and ignores receipts belonging to replaced routes.
+inline std::atomic<unsigned> navArrivalResult{0};
+// The native owner publishes only the route ticket its engaged walk can confirm.
+inline std::atomic<unsigned> navDrivingArrivalTicket{0};
+inline void reportNavArrival(const NavLeg& leg,bool okay) noexcept {
+    if(leg.arrivalTicket) navArrivalResult.store(leg.arrivalTicket*2+unsigned(okay),std::memory_order_release);
+}
+// A blocked interaction requests a new route to the same owned target.
+// Only that ticket's worker may consume the request.
+inline std::atomic<unsigned> navReplanTicket{0};
 bool navLeg(NavLeg&);
 void publishNavAudio(const NavAudioState&);
 void pauseNavAudio();

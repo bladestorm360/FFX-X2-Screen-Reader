@@ -102,7 +102,7 @@ double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     return x*x+y*y+z*z;
 }
 template<class Zone> bool pedestalSocket(const Zone& zone) {
-    return zone.preciseTalk && zone.shape==1 && zone.approach.x!=0 && zone.obstacleRadius>0;
+    return zone.preciseTalk && zone.shape==1 && (zone.approach.x!=0 || (zone.pedestalSide && zone.approach.z!=0)) && zone.obstacleRadius>0;
 }
 // Live Djose 2026-11-28: Enter answered on a socket face at 0.7 steps
 // (under 8.35 units from the pedestal centre) and not at 0.8 steps, so a
@@ -170,6 +170,13 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
             anchors.push_back({zone.center.x+r*std::cos(a),zone.center.y,zone.center.z+r*std::sin(a)});
         }
     }
+    // Macalania's wide stand accepts drift, but the push must start on axis.
+    const double ax=zone.obstacle.x-zone.center.x,az=zone.obstacle.z-zone.center.z,axis=std::hypot(ax,az);
+    if(zone.shape==3 && !zone.talk && !zone.crossing && zone.obstacleRadius>0 && axis>1e-8 &&
+        ((std::abs(zone.width-MacalaniaStandNarrow)<.001 && std::abs(zone.depth-MacalaniaStandWide)<.001) ||
+         (std::abs(zone.depth-MacalaniaStandNarrow)<.001 && std::abs(zone.width-MacalaniaStandWide)<.001)))
+        anchors.erase(std::remove_if(anchors.begin(),anchors.end(),[&](Point p) {
+            return std::abs((p.x-zone.center.x)*az-(p.z-zone.center.z)*ax)/axis>.3;}),anchors.end());
     return anchors;
 }
 
@@ -187,8 +194,8 @@ bool clearsPedestal(const std::vector<Point>& points,const InteractionZone& zone
     }
     return true;
 }
-std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone) {
-    const auto direct=routePoints(mesh,player,goal);
+std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,int endTriangle) {
+    const auto direct=endTriangle>=0?routePoints(mesh,player,goal,endTriangle):routePoints(mesh,player,goal);
     if(clearsPedestal(direct,zone)) return direct;
     // The floor mesh omits actor collisions. Try both arcs around the live
     // target cylinder, validating each leg against the actual connected floor.
@@ -227,7 +234,7 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
             at=(at+side+count)%count;
         }
         if(!valid) continue;
-        const auto final=routePoints(mesh,candidate.back(),goal);
+        const auto final=endTriangle>=0?routePoints(mesh,candidate.back(),goal,endTriangle):routePoints(mesh,candidate.back(),goal);
         if(!clearsPedestal(final,zone)) continue;
         candidate.insert(candidate.end(),final.begin()+1,final.end());
         if(!clearsPedestal(candidate,zone)) continue;
@@ -239,9 +246,9 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
 std::vector<Point> avoidingRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,int endTriangle=-1) {
     if(zone.obstacleRadius>0) {
         auto obstacle=zone; obstacle.center=zone.obstacle; obstacle.contactRadius=zone.obstacleRadius;
-        return contactRoute(mesh,player,goal,obstacle);
+        return contactRoute(mesh,player,goal,obstacle,endTriangle);
     }
-    return zone.contactRadius>0?contactRoute(mesh,player,goal,zone):
+    return zone.contactRadius>0?contactRoute(mesh,player,goal,zone,endTriangle):
         endTriangle>=0?routePoints(mesh,player,goal,endTriangle):routePoints(mesh,player,goal);
 }
 
@@ -266,6 +273,7 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         const bool socket=pedestalSocket(zone);
         const auto origin=socket?zone.obstacle:zone.center;
         const double x=p.x-origin.x,z=p.z-origin.z,along=x*zone.approach.x+z*zone.approach.z;
+        if(socket && zone.approach.z!=0 && along<=zone.obstacleRadius+.05) return false;
         if(socket && along<=2) return false; // W42 never assigns a socket side inside two units.
         // W42 assigns a socket side within 2.4 units of the face centre line.
         if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>(socket?1.2:.65)) return false;

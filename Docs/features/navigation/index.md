@@ -203,9 +203,57 @@ worker/SDK failure without waiting for a mod result.
 The native control-disable event owns immediate handback for scripted
 transitions. On ordinary arrivals, the worker can extend the approach by up to
 one step, using a single clear segment inside the validated interaction zone.
-The native update releases assisted input at the endpoint and faces the target
-once on the next update. The final check still requires the controlled actor
-and valid interaction geometry. Pedestals keep their native push position.
+Talk arrival waits for a stationary released pose and native facing before
+speech or audio. A late drift can use short corrections along a checked
+final leg. The final check still requires the controlled actor and valid
+interaction geometry. Pedestals keep their native push position.
+
+A stopped walk reports its reason without interrupting other speech. Native
+control loss releases movement immediately, even when no dialogue follows.
+A confirmed arrival uses the destination announcement. Each straight-line
+distance uses X and Z. The route can be much longer when the destination is
+on another level. A shortcut between levels must cross the connected floor
+edges in order. Progress is measured against the current waypoint.
+
+A blocked talk route can request one fresh worker route from the current
+position. The request identifies the existing route, so a sphere recess
+cannot turn into a push on the same worker. Movement stays released until
+the replacement is ready. The existing 600 ms recovery bound applies.
+The Macalania sphere recess uses the native pedestal clearance and the
+negative Z face, or positive Z on the walkway. The guide and arrival use the
+current camera for socket and push directions. A camera turn can change the
+words for the same face. Follow the directions at arrival.
+
+The first mound and lower bridge support both use W29 side 2. At e0a1
+the script requires the player to be more than 2 and less than 9.6 units
+behind the pedestal on Z. At e283 it checks for 15 matching input updates.
+If the player coasts behind the stand, holding the push control requests
+a corrective walk. The same held approach keeps its previous arrival cue.
+Reaching the stand hands movement to the push without a cancellation cue.
+A real cancellation or failed walk still reports its reason.
+
+Development builds log the copied camera yaw for the pedestal guide and
+arrival in degrees from positive Z toward positive X. The guide names the
+socket face. Arrival uses the actual player offset, also included in the log.
+
+The active guide says "Bridge restored" once when mcyt0500 flag 0xca rises.
+W29 sets it after W18 entry 27 waits for effect 9 and opens wall 56. Loading
+an already restored bridge stays quiet.
+
+When a walk reaches the correct Djose or Macalania push stand on the same
+floor, an earlier turn around the pedestal no longer draws the player back
+out of the stand. The side rectangle and floor checks still apply.
+The native walk starts from the leg approved for that request. If the worker
+is publishing a new leg, steering stays released until a complete read.
+A cleared route or changed map still invalidates the previous leg.
+
+In Macalania, approach the center of the push stand in short steps. Hold
+the announced push control until “Pedestal push complete.” The first
+“Pushing pedestal” announces assisted input. Releasing before the game
+starts the motion cancels assistance and explains how to request the
+route again. Once the game starts the motion, release stops assisted
+input and leaves the completion announcement armed.
+
 The first complete observation that lacks the destination invalidates the
 current synthetic input. The next complete observation either supplies the
 target again or retires the route. Incomplete or blocked observations do not

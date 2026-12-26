@@ -23,6 +23,9 @@ namespace ffx::nav {
 namespace {
 constexpr unsigned Slots=4,Writing=0x80000000u,Held=0x40000000u;
 struct Frame {
+    // Native preparation and invocation share this ticket. Reading the leg
+    // again after approval can overlap a publish and silently drop the start.
+    NavLeg approvedLeg;
     NativeRouteTarget target;AtelSpan span;AtelIdentity script;PedestalPlan plan;SceneBindings bindings;RouteEvents events;
     AtelSavedFacts saved;std::array<uint8_t,0x68c0-0x1ec> currentSaved;
     std::array<uint8_t,0x4c> geometry;
@@ -56,7 +59,9 @@ bool qualify(unsigned slot,unsigned token) {
     auto& f=frames.get()[slot];const auto now=GetTickCount64();
     if(f.epoch!=generation()) return rejected("map generation",f.epoch,generation());
     if(f.revision!=revision.load(std::memory_order_acquire)) return rejected("navigation command revision",f.revision,revision.load(std::memory_order_acquire));
-    if(f.manual!=autoWalkInputRevision()) return rejected("manual input revision",f.manual,autoWalkInputRevision());
+    if(f.manual!=autoWalkInputRevision()) {
+        return rejected(f.kind==Intent::UpdatePedestal?"pedestal update manual input revision":"manual input revision",f.manual,autoWalkInputRevision());
+    }
     if(f.capturedAt>now || now-f.capturedAt>250) return rejected("observation age ms",static_cast<unsigned>(now-f.capturedAt),250u);
     if(!nativeReaderResourcesReady()) return rejected("reader resources");
     if(scene) {lastRejection=IntentRejection::Message;return rejected("message or scene open",static_cast<unsigned>(scene.load()));}
@@ -106,7 +111,8 @@ bool qualify(unsigned slot,unsigned token) {
         // movement starts. Never start a route against obsolete ledge facts.
         if(f.collisionSerial!=navCollisionSerial() || !f.events.ready || !sameRouteEvents(f.events,captureRouteEvents(controller))) return rejected("collision serial or route events",f.collisionSerial,navCollisionSerial());
         if(f.panelRevision && !panelMovementFresh(f.panelRevision,f.capturedAt,now)) return rejected("floor panel state");
-        NavLeg leg;if(!navLeg(leg) || leg.pendingObservation || leg.pendingCollision || leg.panelRevision!=f.panelRevision || leg.target.panelLocal!=f.target.panelLocal || leg.target.worker!=f.target.worker || leg.target.id!=f.target.id || leg.target.pushControl!=f.target.pushControl || leg.target.pushLocal!=f.target.pushLocal) return rejected("route leg");
+        auto& leg=f.approvedLeg;
+        if(navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) || leg.pendingObservation || leg.pendingCollision || leg.panelRevision!=f.panelRevision || leg.target.panelLocal!=f.target.panelLocal || leg.target.worker!=f.target.worker || leg.target.id!=f.target.id || leg.target.pushControl!=f.target.pushControl || leg.target.pushLocal!=f.target.pushLocal) return rejected("route leg");
         if(f.pointOnly && distanceXZ(leg.final,f.target.position)>.1) return rejected("route end");
     }
     return true;
@@ -118,7 +124,7 @@ void invoke(unsigned slot) {
     else if(f.kind==Intent::AssistFailed) cancelPedestal();
     else {
         if(f.kind==Intent::ArmAndStart || f.kind==Intent::ArmAndFace) {UtilityScript script;if(!scriptFor(f,script)) return;armPedestalOwned(f.target,script,f.plan);}
-        if(f.kind==Intent::ArmAndFace) faceNavigationTarget(f.target);else startAutoWalk();
+        if(f.kind==Intent::ArmAndFace) faceNavigationTarget(f.target);else startAutoWalk(f.approvedLeg);
     }
 }
 }

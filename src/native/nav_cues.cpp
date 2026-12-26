@@ -34,6 +34,7 @@ async::AtomicSnapshot<CameraCapture> latestCamera;
 ProcessStorage<std::array<RouteCapture,Slots>> captures;
 std::array<std::atomic<unsigned>,Slots> tickets{};
 std::atomic<unsigned> nextTicket{0},clearRevision{1};
+unsigned nextArrivalTicket=0; // preparation owner only
 std::atomic<bool> known{false};
 std::atomic<DWORD> preparationOwner{0};
 bool onOwner() {return !nativeGameThread() && preparationOwner.load(std::memory_order_acquire)==GetCurrentThreadId();}
@@ -41,10 +42,9 @@ struct LegSnapshot {NavLeg leg;unsigned revision=0,valid=0;};
 async::AtomicSnapshot<LegSnapshot> publishedLeg;
 // The leg is about 60 KB, so a game-thread read can overlap a worker publish and fail.
 // The worker skips republishing an unchanged leg, and the game thread keeps its last
-// whole read for one overlap. That copy may withhold input but cannot steer.
+// whole read until the next one. That copy may withhold input but cannot steer.
 std::array<unsigned char,sizeof(LegSnapshot)> lastPublished{};
 LegSnapshot heldLeg;
-bool heldAvailable=false;
 void publishSnapshot(LegSnapshot& p) {
     if(!std::memcmp(lastPublished.data(),&p,sizeof(p))) return;
     std::memcpy(lastPublished.data(),&p,sizeof(p));publishedLeg.publish(p);
@@ -67,7 +67,8 @@ struct State {
     // The game took player control during this route, such as a floor control scene.
     bool activationContact=false;
     // Consecutive complete, controllable field observations without the target.
-    unsigned missing=0;
+    unsigned missing=0,arrivalTicket=0;
+    bool corrected=false;
     speechq::Header header{};
     nav::CopiedCamera camera;
 } ;
@@ -84,6 +85,7 @@ void publishLeg() {
     auto& s=owned();LegSnapshot p;std::memset(&p,0,sizeof(p));p.revision=s.revision;
     if(s.legs.size()>1 && s.nextLeg<s.legs.size() && !s.destination.empty() && (s.routeEpoch==s.epoch || s.arrived)) {
         p.valid=1;p.leg.start=s.legs[s.nextLeg-1];p.leg.goal=s.legs[s.nextLeg];p.leg.final=s.legs.back();p.leg.epoch=s.epoch;p.leg.arrived=s.arrived;p.leg.collisionSerial=s.routeCollisionSerial;
+        p.leg.arrivalTicket=s.arrivalTicket;p.leg.waypoint=static_cast<unsigned>(s.nextLeg);
         p.leg.pendingObservation=!s.allowed || s.missing!=0 || s.awaitingRest;
         if(s.collision.panels.required) {
             const auto& panels=s.collision.panels;
@@ -94,6 +96,7 @@ void publishLeg() {
         OwnedNavTarget copied;if(!captureOwnedNavTarget(s.target,copied)) {publishEmpty();return;}
         if(s.target.onwardInstruction) std::copy_n(s.destination.c_str(),s.destination.size()+1,copied.native.name.begin());
         p.leg.target=copied.native;
+        p.leg.standCorrection=s.arrivalReported && s.target.pushControl==4;
     }
     publishSnapshot(p);
 }
@@ -116,7 +119,7 @@ bool sameTarget(const Entity& a,const Entity& b) {
         a.inactive==b.inactive && distanceXZ(a.position,b.position)<.1 && std::abs(a.position.y-b.position.y)<.1;
 }
 bool sameHeldStand(const State& s,const Entity& target) {
-    return s.heldPushWorker>=0 && target.worker==s.heldPushWorker && target.pushControl==3 && !target.zone.talk &&
+    return s.heldPushWorker>=0 && target.worker==s.heldPushWorker && (target.pushControl==3 || target.pushControl==4) && !target.zone.talk &&
         target.worker==s.target.worker && target.pushControl==s.target.pushControl && target.id==s.target.id && target.actor==s.target.actor;
 }
 void setRoute(const std::vector<Point>& points,const Entity& target,bool newRoute=false) {
@@ -127,7 +130,21 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
         s.legs=std::move(safe);
     } else s.legs=points;
     s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.activationContact=false;s.missing=0;
-    s.awaitingRest=false;
+    s.awaitingRest=s.corrected=false;
+    s.arrivalTicket=nextArrivalTicket=nextArrivalTicket%0x7fffffff+1;
+#ifdef FFX_DEV_UTILITIES
+    // Log only bounded route data on the preparation owner. Distance speech
+    // uses X/Z, while a connected path can change decks several times.
+    if(target.authoredTrialControl && s.legs.size()>1) {
+        recordLog("trial route ticket=%u worker=%d direct=%.2f target=%.2f,%.2f,%.2f points=%u",
+            s.arrivalTicket,target.worker,distanceXZ(s.legs.front(),target.position),
+            target.position.x,target.position.y,target.position.z,static_cast<unsigned>(s.legs.size()));
+        for(unsigned i=0;i<s.legs.size() && i<16;++i) {
+            const auto p=s.legs[i];
+            recordLog("trial waypoint ticket=%u index=%u point=%.2f,%.2f,%.2f",s.arrivalTicket,i,p.x,p.y,p.z);
+        }
+    }
+#endif
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
     // The staged row retains the final selection. Arrival and Auto walk
     // speak the actual prerequisite. Remiem's feather is a talk zone and
@@ -146,6 +163,14 @@ bool passedLegEndpoint(Point start,Point goal,Point player) {
 // A guide walk has no selected list row, so it has no copied push text. Push
 // stands and Djose socket faces still name the side the player stands on.
 std::wstring arrivalDetail(const State& s) {
+#ifdef FFX_DEV_UTILITIES
+    if(s.target.pushControl==4 || s.target.zone.pedestalSide) {
+        const auto center=s.target.zone.obstacleRadius>0?s.target.zone.obstacle:s.target.position;
+        recordLog("trial bearing source=arrival ticket=%u worker=%d camera-valid=%d yaw-deg=%.5f forward=%.5f,%.5f offset=%.3f,%.3f",
+            s.arrivalTicket,s.target.worker,s.camera.valid?1:0,nav::cameraYawDegrees(s.camera.forward),
+            s.camera.forward.x,s.camera.forward.z,s.player.x-center.x,s.player.z-center.z);
+    }
+#endif
     if(s.target.pushControl && !s.pedestal.empty()) return s.pedestal;
     const auto& z=s.target.zone;
     if(s.target.pushControl!=3 && !z.pedestalSide) return {};
@@ -168,6 +193,24 @@ bool interactionSettled(State& s) {
     s.awaitingRest=true;s.settleObservation=s.observationSerial;s.settlePosition=s.player;
     nav::requestNavigationScene();return false;
 }
+bool needsNativeArrival(const State& s) {
+    return setting(Setting::AutoWalk) && s.target.zone.talk && !s.target.zone.crossing && !s.target.swimDepth && !s.target.butterfly &&
+        (autoWalkActive() || navDrivingArrivalTicket.load(std::memory_order_acquire)==s.arrivalTicket);
+}
+void finishArrival(State& s) {
+    if(!s.arrived || !s.routeEpoch) return;
+    if(needsNativeArrival(s)) {
+        const auto result=navArrivalResult.load(std::memory_order_acquire);
+        if(result/2!=s.arrivalTicket) return;
+        if(!(result&1)) {s.routeEpoch=0;return;}
+    }
+    if(!s.arrivalReported) {
+        const auto detail=arrivalDetail(s);
+        emit(s.destination+L": route destination reached"+(detail.empty()?L"":L". "+detail),"navigation-arrival");
+        if(setting(Setting::Beacon) && setting(Setting::Arrival)) navAudioArrival();
+    }
+    s.arrivalReported=true;s.routeEpoch=0;
+}
 void advance() {
     reconcile();auto& s=owned();if(!s.ready || !s.allowed || !current() || s.collisionSerial!=navCollisionSerial()) {pauseNavRouteAudio();return;}
     nav::CameraScope camera(s.camera.forward,s.camera.right,s.camera.valid);
@@ -185,7 +228,13 @@ void advance() {
         }
         s.target=*fresh;
     }
-    if(s.routeEpoch==s.epoch && s.legs.size()>1 && !s.arrived) {
+    // A later pose can still drift out after the settled handoff. Select the
+    // nearest reachable endpoint once and keep it stable while input pulses.
+    const bool lateCoast=s.routeEpoch==s.epoch && s.arrived && !s.corrected && !s.collision.panels.required &&
+        !s.target.swimApproach && s.target.zone.talk &&
+        needsNativeArrival(s) && navArrivalResult.load(std::memory_order_acquire)/2!=s.arrivalTicket &&
+        !inInteractionZone(s.target.zone,s.player);
+    if(s.routeEpoch==s.epoch && s.legs.size()>1 && (!s.arrived || lateCoast)) {
         const bool horizontal=s.collision.fixedHeight && !s.target.swimDepth;
         while(s.nextLeg+1<s.legs.size() && (horizontal || std::abs(s.player.y-s.legs[s.nextLeg].y)<=8)) {
             const auto goal=s.legs[s.nextLeg],prior=s.legs[s.nextLeg-1];
@@ -193,27 +242,32 @@ void advance() {
         }
         // Held push checks the live stand directly. A list walk can also
         // enter it before a copied tangent waypoint advances.
-        if(s.nextLeg+1<s.legs.size() && s.target.pushControl==3 && s.target.zone.shape==3 &&
-            !s.target.zone.talk && std::abs(s.player.y-s.legs.back().y)<=8 && navigationTargetReached(s.target,s.player))
+        if(s.nextLeg+1<s.legs.size() &&
+            (((s.target.pushControl==3 || s.target.pushControl==4) && s.target.zone.shape==3 && !s.target.zone.talk) ||
+             (s.target.zone.valid && s.target.zone.talk && !s.target.zone.crossing)) &&
+            std::abs(s.player.y-s.legs.back().y)<=8 && navigationTargetReached(s.target,s.player))
             s.nextLeg=s.legs.size()-1;
         const auto goal=s.legs[s.nextLeg];const double steps=distanceXZ(s.player,goal)/11.13;
         const bool autoWalk=setting(Setting::AutoWalk)!=0;
         const auto pointRange=autoWalk?1.0:11.13;
         const bool closeEnough=!autoWalk || horizontal || !s.target.zone.valid || s.target.zone.crossing ||
-            s.target.pushControl || s.target.butterfly || distanceXZ(s.player,goal)<=pointRange ||
+            s.target.pushControl || s.target.butterfly || s.target.zone.talk || distanceXZ(s.player,goal)<=pointRange ||
             (steps<=1 && passedLegEndpoint(s.legs[s.nextLeg-1],goal,s.player));
         // A floor panel is reached once the player stands inside its trigger.
         if(s.target.panelLocal?insidePanel(s.collision.panels.rows[s.target.panelLocal-57],s.player):
             s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):closeEnough &&
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8))) {
             // Starter contact belongs to the hunt's own start announcement.
-            s.arrived=!s.target.butterflyStart && interactionSettled(s);if(s.arrived && !s.arrivalReported) {const auto detail=arrivalDetail(s);emit(s.destination+L": route destination reached"+(detail.empty()?L"":L". "+detail),"navigation-arrival");}
-        } else if(s.awaitingRest) {
+            s.arrived=!s.target.butterflyStart && interactionSettled(s);
+        } else if(s.awaitingRest || lateCoast) {
             // Coast carried the player off the face. The correction must still
             // respect the pedestal body if Tidus has gone around a corner.
             auto correction=navigationRouteOwned(s.collision,s.player,s.target,s.live);
             s.awaitingRest=false;
             if(correction.size()<2) {loseNavRoute(L"no connected interaction approach");return;}
+            // Resume normal waypoint steering for a detour. A direct correction
+            // keeps the ticket in the native arrival phase for precision pulses.
+            s.arrived=s.corrected=lateCoast && correction.size()==2;
             s.legs=std::move(correction);s.nextLeg=1;
         } else if(!s.target.swimDepth || distanceXZ(s.player,goal)>.1) {
             double pan=0,front=1;
@@ -222,7 +276,7 @@ void advance() {
     }
     if(!current()) return;
     publishLeg();publishNavAudio(audio);
-    if(s.arrived && s.routeEpoch) {if(!s.arrivalReported && setting(Setting::Beacon) && setting(Setting::Arrival)) navAudioArrival();s.arrivalReported=true;s.routeEpoch=0;}
+    finishArrival(s);
 }
 void process(const speechq::Header& header,const std::wstring& bytes) {
     preparationOwner.store(GetCurrentThreadId(),std::memory_order_release);
@@ -283,13 +337,12 @@ bool captureRoute(unsigned kind,const std::vector<Point>& points,const Entity& t
 bool navRouteKnown() {return known.load(std::memory_order_acquire);}
 bool navLeg(NavLeg& leg) {
     // tryRead writes its result only on success, so a failed native read leaves the held leg intact.
-    const bool native=nativeGameThread();LegSnapshot local;const char* reason=nullptr;
+    // Live round 38: a held leg that served one overlap only reported "busy" on the
+    // second overlap in a row, and that ended a walk. An overlap is no new data.
+    const bool native=nativeGameThread();LegSnapshot local;
     LegSnapshot& p=native?heldLeg:local;
     const bool overlapping=!publishedLeg.tryRead(p);
-    if(!overlapping) {if(native) heldAvailable=true;}
-    else if(!native || !heldAvailable) reason="busy";
-    else heldAvailable=false;
-    if(!reason) reason=p.revision!=clearRevision.load(std::memory_order_acquire)?"cleared":p.leg.epoch!=generation()?"map changed":!p.valid?"no route":nullptr;
+    const char* reason=overlapping && !native?"busy":p.revision!=clearRevision.load(std::memory_order_acquire)?"cleared":p.leg.epoch!=generation()?"map changed":!p.valid?"no route":nullptr;
     if(reason) {if(native) recordLog("navigation leg unavailable: %s",reason);return false;}
     leg=p.leg;leg.pendingObservation=leg.pendingObservation || overlapping;
     leg.pendingCollision=leg.collisionSerial!=navCollisionSerial();return true;
@@ -304,7 +357,8 @@ void clearNavRoute() {clearRevision.fetch_add(1,std::memory_order_acq_rel);known
 void loseNavRoute(const wchar_t* reason) {
     // A battle-confirmed resume speaks its own outcome ("not found" when the
     // destination is really gone). Unconfirmed control loss still reports it.
-    const bool announce=onOwner() && current() && known.load(std::memory_order_acquire) && !owned().arrived && !autoWalkResumePending() && claimNavRouteStopSpeech();
+    const bool announce=onOwner() && current() && known.load(std::memory_order_acquire) &&
+        (!owned().arrived || (autoWalkActive() && !owned().arrivalReported)) && !autoWalkResumePending() && claimNavRouteStopSpeech();
     releaseAutoWalk();clearNavRoute();
     if(announce) emit(L"Route lost: "+std::wstring(reason),"navigation-route-lost");
 }
@@ -358,7 +412,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
             inInteractionZone(s.target.zone,observation.player)) s.activationContact=true;
     }
     const auto& push=observation.pedestal;
-    const int held=push.armed && push.held && push.epoch==s.epoch && push.control==3?push.worker:-1;
+    const int held=push.armed && push.held && push.epoch==s.epoch && (push.control==3 || push.control==4)?push.worker:-1;
     const unsigned direction=held>=0 && !push.plan.moves.empty()?push.plan.moves.front().held:0;
     if(s.heldPushWorker>=0 && (held!=s.heldPushWorker || direction!=s.heldDirection)) s.arrivalReported=false;
     s.heldPushWorker=held;s.heldDirection=direction;
@@ -427,7 +481,8 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         // Collision gates may change without any destination movement. Rebuild
         // the complete route once for a new native serial/remap snapshot. Do
         // not scan every retained leg against every floor triangle on movement.
-        bool valid=!resuming && s.collision.events.ready && s.routeCollisionSerial==s.collisionSerial &&
+        const bool requested=s.arrivalTicket && navReplanTicket.load(std::memory_order_acquire)==s.arrivalTicket;
+        bool valid=!requested && !resuming && s.collision.events.ready && s.routeCollisionSerial==s.collisionSerial &&
             s.routeCollision.actorFlags==s.copiedCollision.actorFlags && s.routeCollision.actorIsControlled==s.copiedCollision.actorIsControlled &&
             s.routeCollision.remaps==s.copiedCollision.remaps;
         Point previous=s.player;

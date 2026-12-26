@@ -26,6 +26,7 @@ void stopAutoWalk() {++autoWalkStops;}
 void releaseAutoWalk() {++autoWalkStops;}
 bool resumePending=false;
 bool autoWalkResumePending() {return resumePending;}
+bool autoWalkActive() {return false;}
 unsigned wallCaptures=0,fixtureWallMask=0;
 std::atomic<int> scene{0};
 bool focused=true,menu=false,battle=false,beacon=true,arrival=true,autoWalk=false;
@@ -195,7 +196,38 @@ void socketCoastFixtures() {
     autoWalk=true;
     const Mesh previousFloor=fixtureFloor;
     fixtureFloor={};fixtureFloor.openPlane=true;
+    {
+        Entity sphere;sphere.worker=39;sphere.name=L"Central Glyph Sphere recess";
+        auto& z=sphere.zone;z.talk=z.valid=true;z.shape=1;z.range=8;z.height=5;z.viewAngle=3.14;
+        player={0,0,-25};fixtureRouteNavAudio({player,{0,0,-3}},sphere);
+        const auto before=arrivals;NavLeg leg;player={0,0,-3};pump();
+        check(navLeg(leg) && !leg.arrived && arrivals==before,"talk arrival waits for the released pose");
+        player={0,0,10};pump();
+        check(navLeg(leg) && !leg.arrived && inInteractionZone(z,leg.final) && arrivals==before,
+            "coast out of a sphere starts a checked correction without a false arrival");
+        player=leg.final;navDrivingArrivalTicket=leg.arrivalTicket;pump();pump();
+        check(navLeg(leg) && leg.arrived && arrivals==before,"a settled sphere waits for native facing");
+        const auto ticket=leg.arrivalTicket;leg.arrivalTicket=ticket+1;reportNavArrival(leg,true);pump();
+        check(arrivals==before,"an unrelated facing receipt cannot announce this sphere");
+        leg.arrivalTicket=ticket;reportNavArrival(leg,true);pump();pump();
+        check(arrivals==before+1,"successful facing reports arrival once");
+        navDrivingArrivalTicket=0;
+        player={0,0,-25};fixtureRouteNavAudio({player,{100,0,-25},{0,0,-3}},sphere);
+        check(navLeg(leg) && leg.goal.x==100,"a fresh route starts at its first waypoint");
+        navReplanTicket=leg.arrivalTicket;player={0,0,-12};pump();
+        check(navLeg(leg) && leg.arrivalTicket!=navReplanTicket && leg.start.z==-12 && leg.goal.x==0,
+            "replan uses the current player and the same owned destination");
+        navReplanTicket=0;clearNavRoute();
+    }
     for(const double face:{1.0,-1.0}) {
+        InteractionZone ice;ice.talk=ice.valid=ice.preciseTalk=ice.pedestalSide=true;ice.shape=1;ice.range=9.6;ice.height=9.5;
+        ice.viewAngle=3.14;ice.approach={0,0,face};ice.obstacleRadius=7.4;
+        check(!inInteractionZone(ice,{0,0,face*6}) && !inInteractionZone(ice,{0,0,-face*8}) &&
+            !inInteractionZone(ice,{2,0,face*8}) && inInteractionZone(ice,{0,0,face*8}),
+            "the Macalania recess requires the correct face clear of pedestal contact");
+        const auto iceRoute=interactionRoute(fixtureFloor,{0,0,-face*20},ice);
+        check(iceRoute.size()>2 && inInteractionZone(ice,iceRoute.back()) && iceRoute.back().z*face>7.4,
+            "the opposing approach routes around the Macalania pedestal to the socket");
         Entity socket;socket.worker=1;socket.name=L"Pedestal sphere recess";
         auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
         z.approach={face,0,0};z.obstacleRadius=6;
@@ -248,6 +280,22 @@ void socketCoastFixtures() {
         "a guide walk to a socket face names the pedestal side on arrival");
     clearNavRoute();fixturePedestal=L"Fixture push action";
     fixtureFloor=previousFloor;autoWalk=false;
+}
+void macalaniaStandBeforeTurn() {
+    autoWalk=true;
+    Entity stand;stand.worker=1;stand.pushControl=4;stand.name=L"Pedestal";stand.position={40,0,5};
+    stand.zone.valid=true;stand.zone.shape=3;stand.zone.center={31.9,0,5};
+    stand.zone.width=stand.zone.depth=.4;stand.zone.height=9.5;
+    stand.zone.obstacle=stand.position;stand.zone.obstacleRadius=7.4;
+    player={28,0,12};fixtureRouteNavAudio({player,{29,0,5},stand.zone.center},stand);
+    NavLeg leg;player={31.9,0,5.5};pump();
+    check(navLeg(leg) && !leg.arrived,"Macalania walk still requires the push side rectangle");
+    player={31.9,9,5};pump();
+    check(navLeg(leg) && !leg.arrived,"Macalania walk cannot finish from another floor");
+    player=stand.zone.center;pump();
+    check(navLeg(leg) && leg.arrived && distanceXZ(leg.goal,stand.zone.center)<.01,
+        "Macalania list walk stops at the push stand before an outstanding detour");
+    clearNavRoute();autoWalk=false;
 }
 void djoseStandBeforeTurn() {
     Entity stand;stand.worker=1;stand.pushControl=3;stand.name=L"Pedestal";stand.position={40,0,5};
@@ -403,6 +451,7 @@ int main(int argc,char**) {
     player={45,0,5}; pump(); pump();
     check(arrivals==1 && said.size()==1 && !published.beacon,"arrival sounds and speech happen once");
     djoseStandBeforeTurn();
+    macalaniaStandBeforeTurn();
     socketCoastFixtures();
     player={5,0,5}; fixtureRouteNavAudio({player,target.position},target);
     target.position={5,0,50}; fixtureUpdateNavTarget(target); pump();
@@ -430,18 +479,19 @@ int main(int argc,char**) {
     check(published.beacon && arrivals==priorArrival,"moving NPC updates arrival zone as well as route");
     target.zone.range=10; fixtureUpdateNavTarget(target); player={52,0,5}; pump();
     check(arrivals==priorArrival+1 && !published.beacon,"geometry-only range change refreshes the strict arrival zone");
-    for(auto stand:{Point{55,0,5},Point{60,0,0}}) {
-        auto push=target;push.worker=1;push.pushControl=3;push.pushLocal=1;push.position={60,0,5};
+    for(unsigned control:{3u,4u}) for(auto stand:{Point{55,0,5},Point{60,0,0}}) {
+        auto push=target;push.worker=1;push.pushControl=control;push.pushLocal=1;push.position={60,0,5};
         push.zone={};push.zone.valid=true;push.zone.shape=3;push.zone.center=stand;
         push.zone.width=push.zone.depth=1;push.zone.height=2;
-        auto& hold=sceneFacts.pedestal;hold={};hold.armed=hold.held=true;hold.control=3;
+        auto& hold=sceneFacts.pedestal;hold={};hold.armed=true;hold.held=control==3;hold.control=control;
         hold.epoch=epoch;hold.local=1;hold.worker=1;hold.id=push.id;
         hold.plan.moves.push_back({push.position,stand.x<60?0x2000u:0x1000u});
         player=stand;const auto priorSpeechCount=said.size();const auto sounds=arrivals;
         fixtureRouteNavAudio({player,stand},push);
-        player.x+=3;push.position.x+=.25;push.zone.center.x+=.25;
+        hold.held=true;player.x+=3;push.position.x+=.25;push.zone.center.x+=.25;
         fixtureRouteNavAudio({player,push.zone.center},push);NavLeg correction;
         check(navLeg(correction) && !correction.arrived,"same held push can correct its stand");
+        check(correction.standCorrection==(control==4),"only the announced Macalania stand omits the repeat start");
         player=stand;pump();fixtureRouteNavAudio({player,stand},push);
         check(said.size()==priorSpeechCount+1 && arrivals==sounds+1,"one arrival and one sound through held stand retries");
         hold.plan.moves.front().held^=0x3000;fixtureRouteNavAudio({player,stand},push);
@@ -562,17 +612,20 @@ int main(int argc,char**) {
             }
         });
         while(!writes.load()) std::this_thread::yield();
-        nativeOwner=true;unsigned reads=0,ready=0,invalid=0;
+        nativeOwner=true;unsigned reads=0,ready=0,invalid=0,lost=0;
         const auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(300);
         while(std::chrono::steady_clock::now()<until) {
             ++reads;
-            if(navLeg(raced) && !raced.pendingObservation) {
+            if(!navLeg(raced)) ++lost;
+            else if(!raced.pendingObservation) {
                 ++ready;if(raced.goal.x!=25 || (raced.goal.z!=4 && raced.goal.z!=6)) ++invalid;
             }
         }
         nativeOwner=false;running=false;worker.join();
-        std::printf("METRIC native leg reads=%u ready=%u invalid=%u during %u worker publishes.\n",reads,ready,invalid,writes.load());
+        std::printf("METRIC native leg reads=%u ready=%u invalid=%u lost=%u during %u worker publishes.\n",reads,ready,invalid,lost,writes.load());
         check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
+        // Live round 38: two overlaps in a row reported "busy" and ended a walk.
+        check(!lost,"overlapping publications never lose the native leg");
     }
     gapSwitchCoastFixture();
     chargingWallCoastFixture();

@@ -78,6 +78,9 @@ bool inInteractionZone(const NativeInteractionZone&,Point);
 bool navigationExitCallback(const Event&,int worker);
 bool crossedExitBoundary(const InteractionShape&,Point from,Point to);
 // A small walk-in circle on a floor tile whose own entry region is unusable.
+// Macalania push stand rectangle (macalaniaPushStand). interactionAnchors
+// recognises the stand by this size.
+constexpr double MacalaniaStandNarrow=.6,MacalaniaStandWide=1.0;
 InteractionZone guideTileZone(const Entity& tile);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);

@@ -23,6 +23,16 @@ InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius)
     zone.obstacle=pedestal;zone.obstacleRadius=bodyRadius;
     return zone;
 }
+InteractionZone macalaniaPushStand(Point pedestal,Point direction,double bodyRadius) {
+    // Native side reach is 9.6; observed body contact starts near 7.4.
+    // Leave room for a digital stride along the axis without widening the side.
+    InteractionZone zone;zone.shape=3;zone.height=9.5;
+    zone.width=direction.x?MacalaniaStandNarrow:MacalaniaStandWide;zone.depth=direction.x?MacalaniaStandWide:MacalaniaStandNarrow;
+    zone.center={pedestal.x-direction.x*8.8,pedestal.y,pedestal.z-direction.z*8.8};
+    zone.obstacle=pedestal;zone.obstacleRadius=bodyRadius;
+    zone.valid=std::isfinite(bodyRadius) && bodyRadius>0;
+    return zone;
+}
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot& s) {
     PedestalPlan plan;
     const auto p=s.position;
