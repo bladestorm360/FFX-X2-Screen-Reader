@@ -611,8 +611,12 @@ Release it or use manual movement to cancel assistance. Each scripted animation
 stops assistance after that action; request the next push separately.
 Sphere placement and removal use the separate
 **Pedestal sphere recess** destination. Upper Djose and Zanarkand one-shot
-animations remain distinct from held push actions. Bevelle rail turns and
-Zanarkand floor patterns retain their ordinary guide actions.
+animations remain distinct from held push actions. In Bevelle, read the
+current trial step for the boarding direction. Walk to the boarding position
+and hold the stated direction until the pedestal moves. Confirm a turn when
+the junction cue sounds. For the optional chest, walk into the rail pedestal
+call point, then board the pedestal at the upper platform. Zanarkand floor
+patterns retain their ordinary guide actions.
 
 Swimming **Return to ship** and **Dive** prompts announce their native button
 bindings; **Examine** announces the configured Confirm control. With standard

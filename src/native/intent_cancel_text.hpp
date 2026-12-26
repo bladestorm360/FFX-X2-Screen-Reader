@@ -7,7 +7,7 @@ namespace ffx::nav {
 // Changed: the player, input, destination or route moved on since the request.
 // Message: a message box, dialogue or scripted scene holds the field.
 // Context: focus, a menu, the console or a battle; the player caused it.
-enum class IntentRejection : unsigned {Changed,Message,Context};
+enum class IntentRejection : unsigned {Changed,Message,Context,PedestalBinding};
 inline const wchar_t* intentCancelText(IntentRejection reason) {
     switch(reason) {
     case IntentRejection::Message: return L"Navigation action skipped while a message or scene is open. Request the route again after it closes.";
