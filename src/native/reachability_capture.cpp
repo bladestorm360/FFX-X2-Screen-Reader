@@ -46,20 +46,22 @@ reach::Target target(const Entity& e,bool ownedFacts=false) {
 }
 // Use a conservative band for the worker's non-exit endpoint proof. Only
 // observations inside that same band can borrow its unreachable verdict.
-constexpr double idleContactTolerance=.1;
 reach::Target ownedProofTarget(const Entity& entity) {
     auto proof=target(entity,true);
-    if(!proof.exit && proof.contactRadius>0 && proof.minY<=proof.maxY &&
+    if(!proof.exit && proof.contactRadius>0 && proof.maxY-proof.minY>=2*reach::IdleContactTolerance &&
         std::isfinite(proof.minY) && std::isfinite(proof.maxY)) {
-        proof.minY-=idleContactTolerance;
-        proof.maxY+=idleContactTolerance;
+        proof.minY-=reach::IdleContactTolerance;
+        proof.maxY+=reach::IdleContactTolerance;
+        proof.contactEnvelope=true;
     }
     return proof;
 }
 bool matchesOwnedRequest(const reach::Target& requested,reach::Target observed) {
-    if(!requested.exit && requested.contactRadius>0 && observed.minY<=observed.maxY &&
-        observed.minY>=requested.minY && observed.maxY<=requested.maxY) {
-        observed.minY=requested.minY;observed.maxY=requested.maxY;
+    if(requested.contactEnvelope && observed.minY<=observed.maxY &&
+        observed.minY>=requested.minY && observed.maxY<=requested.maxY &&
+        observed.minY<=requested.minY+2*reach::IdleContactTolerance &&
+        observed.maxY>=requested.maxY-2*reach::IdleContactTolerance) {
+        observed.minY=requested.minY;observed.maxY=requested.maxY;observed.contactEnvelope=true;
     }
     return reach::sameTarget(requested,observed);
 }

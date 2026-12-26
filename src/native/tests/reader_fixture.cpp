@@ -127,6 +127,7 @@ void startAutoWalk(const NavLeg&) { ++autoStarts; }
 void installAutoWalk() {}
 void armPedestal(const Entity&) {}
 void cancelPedestal() {}
+bool pedestalRailUpdateMatches(unsigned,int,unsigned,unsigned) {return false;}
 void installPedestal() {}
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }

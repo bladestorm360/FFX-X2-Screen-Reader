@@ -2,9 +2,40 @@
 #include "menu_list_text.hpp"
 
 namespace ffx {
-inline constexpr wchar_t controllerMenuHelp[] =
-    L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. "
-    L"South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.";
+struct ControllerHelpLabels {
+    const wchar_t *menu,*trial,*field,*previousStep,*nextStep,*route,
+        *previousTarget,*nextTarget,*previousCategory,*nextCategory,*routes,
+        *beacon,*filter,*gil,*map,*cloisterMenu,*modMenu;
+};
+inline const ControllerHelpLabels& controllerHelpLabels(unsigned locale) {
+    static constexpr ControllerHelpLabels catalog[]={
+        {L"\u5341\u5b57\u30ad\u30fc\u306e\u4e0a\u4e0b\u3067\u9078\u629e\u3001\u5de6\u53f3\u3067\u5024\u3092\u5909\u66f4\u3057\u307e\u3059\u3002\u53f3\u307e\u305f\u306f\u4e0b\u5074\u306e\u30dc\u30bf\u30f3\u3067\u30b5\u30d6\u30e1\u30cb\u30e5\u30fc\u3092\u958b\u304d\u307e\u3059\u3002\u4e0b\u3067\u6c7a\u5b9a\u3001\u5de6\u3067\u8aac\u660e\u3001\u53f3\u5074\u306e\u30dc\u30bf\u30f3\u3067\u623b\u308a\u307e\u3059\u3002\u5de6\u53f3\u306e\u30b7\u30e7\u30eb\u30c0\u30fc\u3067\u6700\u521d\u3068\u6700\u5f8c\u306e\u9805\u76ee\u306b\u79fb\u52d5\u3057\u307e\u3059\u3002",
+         L"\u8a66\u7df4\u306e\u64cd\u4f5c: ", L"\u30d5\u30a3\u30fc\u30eb\u30c9\u306e\u64cd\u4f5c: ", L"\u524d\u306e\u624b\u9806", L"\u6b21\u306e\u624b\u9806", L"\u7d4c\u8def", L"\u524d\u306e\u76ee\u7684\u5730", L"\u6b21\u306e\u76ee\u7684\u5730",
+         L"\u524d\u306e\u5206\u985e", L"\u6b21\u306e\u5206\u985e", L"\u7d4c\u8def", L"\u8a98\u5c0e\u97f3", L"\u5230\u9054\u53ef\u80fd\u306a\u5834\u6240\u306e\u7d5e\u308a\u8fbc\u307f", L"\u30ae\u30eb", L"\u30de\u30c3\u30d7\u540d", L"\u8a66\u7df4\u30e1\u30cb\u30e5\u30fc.", L"\u30e2\u30c3\u30c9\u30e1\u30cb\u30e5\u30fc."},
+        {L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.",
+         L"Trial controls: ", L"Field controls: ", L"previous step", L"next step", L"route", L"previous destination", L"next destination",
+         L"previous category", L"next category", L"routes", L"beacon", L"unreachable filter", L"gil", L"map name", L"Cloister submenu.", L"mod menu."},
+        {L"Haut et bas de la croix directionnelle s\u00e9lectionnent. Gauche et droite changent la valeur. Droite ou le bouton du bas ouvre un sous-menu. Le bouton du bas valide, celui de gauche d\u00e9crit et celui de droite revient. Les boutons d\u2019\u00e9paule vont au d\u00e9but et \u00e0 la fin.",
+         L"Commandes de l\u2019\u00e9preuve: ", L"Commandes sur le terrain: ", L"\u00e9tape pr\u00e9c\u00e9dente", L"\u00e9tape suivante", L"itin\u00e9raire", L"destination pr\u00e9c\u00e9dente", L"destination suivante",
+         L"cat\u00e9gorie pr\u00e9c\u00e9dente", L"cat\u00e9gorie suivante", L"itin\u00e9raires", L"balise", L"filtre des destinations inaccessibles", L"gils", L"nom de la carte", L"sous-menu de l\u2019\u00e9preuve.", L"menu du mod."},
+        {L"Arriba y abajo en la cruceta seleccionan. Izquierda y derecha cambian el valor. Derecha o el bot\u00f3n inferior abre un submen\u00fa. El bot\u00f3n inferior confirma, el izquierdo describe y el derecho vuelve. Los botones superiores saltan a la primera y \u00faltima fila.",
+         L"Controles de la prueba: ", L"Controles de campo: ", L"paso anterior", L"paso siguiente", L"ruta", L"destino anterior", L"destino siguiente",
+         L"categor\u00eda anterior", L"categor\u00eda siguiente", L"rutas", L"baliza", L"filtro de destinos inaccesibles", L"guiles", L"nombre del mapa", L"submen\u00fa de la prueba.", L"men\u00fa del mod."},
+        {L"Steuerkreuz hoch und runter w\u00e4hlen aus. Links und rechts \u00e4ndern den Wert. Rechts oder die untere Aktionstaste \u00f6ffnet ein Untermen\u00fc. Unten best\u00e4tigt, links beschreibt und rechts geht zur\u00fcck. Die Schultertasten springen zur ersten und letzten Zeile.",
+         L"Steuerung der Pr\u00fcfung: ", L"Feldsteuerung: ", L"voriger Schritt", L"n\u00e4chster Schritt", L"Route", L"voriges Ziel", L"n\u00e4chstes Ziel",
+         L"vorige Kategorie", L"n\u00e4chste Kategorie", L"Routen", L"Signalton", L"Filter f\u00fcr unerreichbare Ziele", L"Gil", L"Kartenname", L"Untermen\u00fc der Pr\u00fcfung.", L"Mod-Men\u00fc."},
+        {L"Su e gi\u00f9 sulla croce direzionale selezionano. Sinistra e destra cambiano il valore. Destra o il tasto inferiore apre un sottomenu. Il tasto inferiore conferma, quello sinistro descrive e quello destro torna indietro. I dorsali vanno alla prima e all\u2019ultima riga.",
+         L"Comandi della prova: ", L"Comandi sul campo: ", L"passo precedente", L"passo successivo", L"percorso", L"destinazione precedente", L"destinazione successiva",
+         L"categoria precedente", L"categoria successiva", L"percorsi", L"segnale", L"filtro delle destinazioni irraggiungibili", L"gil", L"nome della mappa", L"sottomenu della prova.", L"menu della mod."},
+        {L"\u65b9\u5411\u952e\u4e0a\u4e0b\u9009\u62e9\uff0c\u5de6\u53f3\u66f4\u6539\u6570\u503c\u3002\u65b9\u5411\u952e\u53f3\u952e\u6216\u4e0b\u65b9\u52a8\u4f5c\u952e\u6253\u5f00\u5b50\u83dc\u5355\u3002\u4e0b\u65b9\u52a8\u4f5c\u952e\u786e\u8ba4\uff0c\u5de6\u65b9\u52a8\u4f5c\u952e\u8bfb\u8bf4\u660e\uff0c\u53f3\u65b9\u52a8\u4f5c\u952e\u8fd4\u56de\u3002\u5de6\u53f3\u80a9\u952e\u8df3\u5230\u9996\u884c\u548c\u672b\u884c\u3002",
+         L"\u8bd5\u70bc\u64cd\u4f5c: ", L"\u573a\u666f\u64cd\u4f5c: ", L"\u4e0a\u4e00\u6b65", L"\u4e0b\u4e00\u6b65", L"\u8def\u7ebf", L"\u4e0a\u4e00\u4e2a\u76ee\u7684\u5730", L"\u4e0b\u4e00\u4e2a\u76ee\u7684\u5730",
+         L"\u4e0a\u4e00\u7c7b\u522b", L"\u4e0b\u4e00\u7c7b\u522b", L"\u8def\u7ebf", L"\u97f3\u9891\u4fe1\u6807", L"\u4e0d\u53ef\u8fbe\u76ee\u7684\u5730\u7b5b\u9009", L"\u91d1\u94b1", L"\u5730\u56fe\u540d\u79f0", L"\u8bd5\u70bc\u5b50\u83dc\u5355.", L"\u6a21\u7ec4\u83dc\u5355."},
+        {L"\uc2ed\uc790 \ud0a4 \uc704\uc544\ub798\ub85c \uc120\ud0dd\ud558\uace0 \uc88c\uc6b0\ub85c \uac12\uc744 \ubc14\uafc9\ub2c8\ub2e4. \uc2ed\uc790 \ud0a4 \uc624\ub978\ucabd \ub610\ub294 \uc544\ub798\ucabd \ubc84\ud2bc\uc73c\ub85c \ud558\uc704 \uba54\ub274\ub97c \uc5fd\ub2c8\ub2e4. \uc544\ub798\ucabd \ubc84\ud2bc\uc73c\ub85c \ud655\uc778\ud558\uace0 \uc67c\ucabd \ubc84\ud2bc\uc73c\ub85c \uc124\uba85\uc744 \ub4e3\uace0 \uc624\ub978\ucabd \ubc84\ud2bc\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4. \uc88c\uc6b0 \uc204\ub354 \ubc84\ud2bc\uc740 \ucc98\uc74c\uacfc \ub9c8\uc9c0\ub9c9 \ud56d\ubaa9\uc73c\ub85c \uc774\ub3d9\ud569\ub2c8\ub2e4.",
+         L"\uc2dc\ub828 \uc870\uc791: ", L"\ud544\ub4dc \uc870\uc791: ", L"\uc774\uc804 \ub2e8\uacc4", L"\ub2e4\uc74c \ub2e8\uacc4", L"\uacbd\ub85c", L"\uc774\uc804 \ubaa9\uc801\uc9c0", L"\ub2e4\uc74c \ubaa9\uc801\uc9c0",
+         L"\uc774\uc804 \ubc94\uc8fc", L"\ub2e4\uc74c \ubc94\uc8fc", L"\uacbd\ub85c", L"\uc2e0\ud638\uc74c", L"\ub3c4\ub2ec \ubd88\uac00 \ubaa9\uc801\uc9c0 \ud544\ud130", L"\uae38", L"\uc9c0\ub3c4 \uc774\ub984", L"\uc2dc\ub828 \ud558\uc704 \uba54\ub274.", L"\ubaa8\ub4dc \uba54\ub274."},
+    };
+    return catalog[menuLanguageIndex(locale)];
+}
 struct ContextHelpText {
     const wchar_t *label, *settings, *planner, *reels, *naming, *battle, *grid,
         *menu, *cloister, *via, *gagazet, *field, *sensor, *shop, *review, *footer, *repeat;

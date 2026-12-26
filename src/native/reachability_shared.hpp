@@ -14,8 +14,9 @@ struct Target {
     double contactRadius=0,minY=0,maxY=0,obstacleRadius=0;
     std::array<InteractionShape,MaxCompetitors> competing{};
     unsigned count=0,id=0,pushControl=0;int actor=-1,worker=-1;
-    bool exit=false,swimApproach=false,swimDepth=false,inactive=false,unsupported=false;
+    bool exit=false,swimApproach=false,swimDepth=false,inactive=false,unsupported=false,contactEnvelope=false;
 };
+inline constexpr double IdleContactTolerance=.1;
 constexpr unsigned SnapshotSlots=4,NoSnapshot=SnapshotSlots,MaxTriangles=32767,MaxVertices=32767;
 struct Snapshot {
     unsigned request=0,count=0;Context context;bool geometryCopied=false;

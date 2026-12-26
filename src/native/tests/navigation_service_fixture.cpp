@@ -39,7 +39,8 @@ bool deferNativeAction(NativeAction action) {
     if(ready) {action.invoke(action);++actions;}else ++refusals;
     if(action.complete) action.complete(action,ready);if(action.retire) action.retire(action);return true;
 }
-void installAutoWalk() {}void installPedestal() {}
+void installAutoWalk() {}bool pedestalRailUpdateMatches(unsigned,int,unsigned,unsigned) {return false;}
+void installPedestal() {}
 bool autoWalkActive() {return false;}
 void stopAutoWalk() {++manualInputRevision;}
 void startAutoWalk(const NavLeg&) {check(nativeOwner,"approved start stays Native");++starts;}

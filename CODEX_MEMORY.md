@@ -1,5 +1,11 @@
 # FFX current memory — December17
 
+[Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
+records the integrated FFX fixes and owner decisions still open for #66 and
+#72. FFX-2 main story and Last Mission are full public release targets. The
+separately staged #68 foundation supplies startup and mode identity for
+later mode-specific readers.
+
 [Field camera cues](Docs/features/navigation/index.md) use the cut's own
 speech request outside a route. Movement can cancel an earlier observation
 without silencing a subsequent camera change.

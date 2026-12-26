@@ -139,6 +139,12 @@ TextRef recipeRow(TextPlan& p) {
         const auto& text=menuAvailabilityText(nativeMenuLanguage());
         return planSuffix(p,planLiteral(p,text.option),planLiteral(p,setting(Setting::UnavailableCue)?text.on:text.off),L": ");
     }
+    if(item==option(Setting::CameraCuts)) {
+        const auto locale=nativeMenuLanguage();
+        const auto& values=menuAvailabilityText(locale);
+        return planSuffix(p,planLiteral(p,cameraCutText(menuLanguageIndex(locale)).option),
+            planLiteral(p,setting(Setting::CameraCuts)?values.on:values.off),L": ");
+    }
     if(item==option(Setting::SphereNodeNumbers)) {
         const auto locale=nativeMenuLanguage();
         const auto& values=menuAvailabilityText(locale);
@@ -226,6 +232,7 @@ void description() {
             if(nativeProfile==NativeProfile::Ffx2) {emitReady(description);return;}
 #endif
             if(item==option(Setting::UnavailableCue)) emitReady(menuAvailabilityText(nativeMenuLanguage()).description);
+            else if(item==option(Setting::CameraCuts)) emitReady(cameraCutText(menuLanguageIndex(nativeMenuLanguage())).description);
             else if(item==option(Setting::SphereNodeNumbers)) emitReady(sphereUiText(nativeMenuLanguage()).numberHelp);
             else if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
                 const auto controls=planPair(p,TextPlanOp::Or,named,planLiteral(p,L"Press the game's configured dodge action once when the beep begins."));p.headline=planConcat(p,planConcat(p,planLiteral(p,description),planLiteral(p,L" ")),controls);commitTextPlan(p); }
@@ -238,7 +245,7 @@ void description() {
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Help) speakHelp(true);
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
-        else if(nativeInputUsesController()) emitReady(controllerMenuHelp);
+        else if(nativeInputUsesController()) emitReady(controllerHelpLabels(nativeMenuLanguage()).menu);
         else emitReady(L"Up and Down select. Left and Right change a value. Right or Enter opens a submenu. Enter activates. I reads the description. Escape returns. Home and End go to the first and last row.");
     }
 }
@@ -373,30 +380,31 @@ bool guideKeyAvailableOrWaiting() {
 }
 // Copy the published bindings into the normal text plan. Joins and speech
 // stay with the preparation worker, including when Help owns the mod menu.
-TextRef controllerHelpText(TextPlan& plan,bool trial) {
+TextRef controllerHelpText(TextPlan& plan,bool trial,unsigned locale) {
+    const auto& labels=controllerHelpLabels(locale);
     TextRef commands=0;
     const auto add=[&](int command,bool layer,const wchar_t* action) {
         const auto control=spokenControllerBinding(command);
         if(control<0 || control>=pad::Count) return;
         auto button=planLiteral(plan,pad::controlNames[control]);
-        if(layer) button=planConcat(plan,planLiteral(plan,inputHelpText(1).viewThen),button);
+        if(layer) button=planConcat(plan,planLiteral(plan,inputHelpText(locale).viewThen),button);
         commands=planJoin(plan,commands,planSuffix(plan,button,planLiteral(plan,action),L" "));
     };
     if(trial) {
-        add(pad::PuzzleStep,true,L"previous step");add(pad::PuzzlePath,true,L"next step");
-        add(pad::Route,false,L"route");
+        add(pad::PuzzleStep,true,labels.previousStep);add(pad::PuzzlePath,true,labels.nextStep);
+        add(pad::Route,false,labels.route);
     } else {
-        add(pad::PreviousTarget,false,L"previous destination");add(pad::NextTarget,false,L"next destination");
-        add(pad::PreviousCategory,false,L"previous category");add(pad::NextCategory,false,L"next category");
-        add(pad::Route,false,L"routes");add(pad::Beacon,false,L"beacon");add(pad::Filter,false,L"unreachable filter");
-        add(pad::Gil,true,L"gil");add(pad::Map,true,L"map name");
+        add(pad::PreviousTarget,false,labels.previousTarget);add(pad::NextTarget,false,labels.nextTarget);
+        add(pad::PreviousCategory,false,labels.previousCategory);add(pad::NextCategory,false,labels.nextCategory);
+        add(pad::Route,false,labels.routes);add(pad::Beacon,false,labels.beacon);add(pad::Filter,false,labels.filter);
+        add(pad::Gil,true,labels.gil);add(pad::Map,true,labels.map);
     }
     const auto menu=planLiteral(plan,modKeyName(ModKey::ModMenu,true).c_str());
-    commands=planJoin(plan,commands,planSuffix(plan,menu,planLiteral(plan,trial?L"Cloister submenu.":L"mod menu."),L" "));
-    return planConcat(plan,planLiteral(plan,trial?L"Trial controls: ":L"Field controls: "),commands);
+    commands=planJoin(plan,commands,planSuffix(plan,menu,planLiteral(plan,trial?labels.cloisterMenu:labels.modMenu),L" "));
+    return planConcat(plan,planLiteral(plan,trial?labels.trial:labels.field),commands);
 }
 const wchar_t* menuHelp(const ContextHelpText& text,unsigned locale) {
-    return locale==1 && nativeInputUsesController()?controllerMenuHelp:text.settings;
+    return nativeInputUsesController()?controllerHelpLabels(locale).menu:text.settings;
 }
 TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     const bool onPad=nativeInputUsesController();
@@ -417,7 +425,7 @@ TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     }
     if(gagazetActive()) return line(text.gagazet);
     if(viaPurificoActive()) return line(text.via);
-    if(onPad && locale==1) return controllerHelpText(plan,guideKeysAvailable());
+    if(onPad) return controllerHelpText(plan,guideKeysAvailable(),locale);
     if(guideKeysAvailable()) return line(text.cloister);
     return line(text.field);
 }

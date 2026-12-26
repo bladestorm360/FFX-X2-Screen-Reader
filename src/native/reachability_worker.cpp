@@ -53,7 +53,7 @@ bool sameTarget(const Target& a,const Target& b) {
         !samePoint(a.obstacle,b.obstacle) || a.contactRadius!=b.contactRadius || a.minY!=b.minY || a.maxY!=b.maxY ||
         a.obstacleRadius!=b.obstacleRadius || a.count!=b.count || a.id!=b.id || a.pushControl!=b.pushControl ||
         a.actor!=b.actor || a.worker!=b.worker || a.exit!=b.exit || a.swimApproach!=b.swimApproach || a.swimDepth!=b.swimDepth ||
-        a.inactive!=b.inactive || a.unsupported!=b.unsupported) return false;
+        a.inactive!=b.inactive || a.unsupported!=b.unsupported || a.contactEnvelope!=b.contactEnvelope) return false;
     for(unsigned i=0;i<a.count;++i) if(!sameShape(a.competing[i],b.competing[i])) return false;
     return true;
 }
@@ -105,7 +105,18 @@ void finish() {
             const Key key{t.actor,t.worker,t.id,t.pushControl,t.exit,t.swimDepth};
             const auto previous=checked().find(key);
             if(previous!=checked().end() && sameTarget(previous->second.target,t)) unreachable=previous->second.unreachable;
-            else { unreachable=destinationUnreachable(ownedMesh(),job().context.player,entity(t));
+            else {
+                auto target=entity(t);
+                unreachable=destinationUnreachable(ownedMesh(),job().context.player,target);
+                if(unreachable && t.contactEnvelope && target.zone.valid) {
+                    // The expanded band can rule out connected endpoints. The
+                    // core common to its eligible observations must still contain
+                    // a disconnected endpoint to rule out an unknown contact.
+                    target.zone.contactMinY+=2*IdleContactTolerance;
+                    target.zone.contactMaxY-=2*IdleContactTolerance;
+                    unreachable=target.zone.contactMinY<=target.zone.contactMaxY &&
+                        destinationUnreachable(ownedMesh(),job().context.player,target);
+                }
                 if(alive() && checked().size()<MaxTargets*2) checked()[key]={t,unreachable}; }
         }
         nav::checkComputation();batch.unreachable[i]=unreachable?1u:0u;batch.count=i+1;

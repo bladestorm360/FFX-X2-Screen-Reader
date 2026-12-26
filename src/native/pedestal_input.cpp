@@ -249,6 +249,10 @@ void freshTarget(Point position) {
 
 }
 }
+bool pedestalRailUpdateMatches(unsigned epoch,int worker,unsigned id,unsigned local) {
+    return nativeGameThread() && armed && active.epoch==epoch && active.target.pushControl==7 &&
+        active.target.worker==worker && active.target.id==id && active.target.pushLocal==local;
+}
 bool pedestalMovementHeld() {
     return nativeGameThread() && armed && active.epoch==generation() && active.held;
 }

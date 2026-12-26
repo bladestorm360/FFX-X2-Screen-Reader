@@ -13,6 +13,7 @@
 #include "camera_direction.hpp"
 #include "navigation_events.hpp"
 #include "settings.hpp"
+#include "menu_list_text.hpp"
 #include "butterfly_paths.hpp"
 #include "butterfly_navigation.hpp"
 #include "wall_cues.hpp"
@@ -67,7 +68,7 @@ struct State {
     // The game took player control during this route, such as a floor control scene.
     bool activationContact=false;
     // Consecutive complete, controllable field observations without the target.
-    unsigned missing=0,arrivalTicket=0;
+    unsigned missing=0,arrivalTicket=0,languageIndex=1;
     bool corrected=false;
     speechq::Header header{};
     nav::CopiedCamera camera;
@@ -306,7 +307,7 @@ void process(const speechq::Header& header,const std::wstring& bytes) {
         // A native pedestal push held in this room speaks its own direction.
         if(s.ready && s.epoch==header.generation && s.heldPushWorker>=0) return;
         if(setting(Setting::CameraCuts))
-            speechq::emitOwned(L"Camera changed.",header,"navigation-camera-cut",false,false);
+            speechq::emitOwned(cameraCutText(s.languageIndex).cue,header,"navigation-camera-cut",false,false);
         return;
     }
     if(kind>TargetPacket || bytes.size()*sizeof(wchar_t)!=sizeof(Packet)) return;Packet packet;std::memcpy(&packet,bytes.data(),sizeof(packet));
@@ -401,7 +402,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
     if(nativeGameThread()) return;preparationOwner.store(GetCurrentThreadId(),std::memory_order_release);reconcile();auto& s=owned();
     const bool resuming=!s.allowed;
     s.epoch=observation.epoch;s.revision=clearRevision.load(std::memory_order_acquire);s.observationSerial=observation.observationSerial;s.player=observation.player;s.audioContext=observation.audioContext;
-    s.allowed=observation.allowed && observation.control && observation.controlled && !observation.message;s.ready=true;s.header=header;s.pedestal=pedestal;
+    s.allowed=observation.allowed && observation.control && observation.controlled && !observation.message;s.ready=true;s.header=header;s.languageIndex=observation.languageIndex;s.pedestal=pedestal;
     // Only the Dome activation tile's own trigger can convert a scripted
     // control handoff into arrival. Dialogue elsewhere is just a pause.
     if(s.routeEpoch==s.epoch && s.collision.panels.ready && !observation.control &&

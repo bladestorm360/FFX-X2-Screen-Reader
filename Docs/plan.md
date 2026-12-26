@@ -1,3 +1,37 @@
+## PRs 49 through 73 and FFX-2 development
+
+The owner approved integrating the reviewed scope and accepting the
+contributor's existing testing. This checkpoint uses the combined build and
+targeted integration checks. FFX is uninstalled on the development host.
+
+- #49 through #63 and #67 integrate scoped reachability, trial key and exit
+  identity, Escape and controller Help, pedestal assistance, arrival feedback,
+  wall cues, push bindings, and build changes. Trial keys stay reserved during
+  a pending field snapshot only in a known trial room. Idle contact results
+  keep the native room and gate identity.
+- #64 restricts the moving-target fallback to actual horizontal NPC motion and
+  preserves short-range facing. #65 adds a default-Off camera change cue in
+  Navigation. An active route keeps its own cue. A standalone cue announces the
+  cut without reusing a previous destination's position.
+- #66 adopts manual boarding, call-point and rail-direction guidance and
+  retires a stale rail assist. Automatic junction Confirm remains open for the
+  owner's decision about a player-initiated ride assist.
+- #71 uses a normalized optional-hook fingerprint for the qualified Steam
+  image. The ordinary wall-contact path remains available without the hook.
+  #72 stays open for the decision about resetting the native title demo timer.
+- #73 integrates Macalania sphere approach, release and completion behavior
+  with existing interruption and arrival handling. A guide read can arm the
+  bridge cue. The native completion query owns its consumption. Ramp shortcuts
+  use a bounded proof against the original portal sequence.
+
+FFX-2 main story and Last Mission are both full public release targets. The
+[#68 startup foundation](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/68)
+stages separately from FFX and Will and uses its own settings file. It
+distinguishes the two FFX-2 modes after the native load. Later mode-specific
+readers and accessible player installation belong to their own milestones.
+The [FFX-2 merge plan](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/48)
+tracks the order for those submissions.
+
 ## December17 Besaid destination filter
 
 The owner approved hiding destinations until their native prerequisites open

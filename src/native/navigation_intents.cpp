@@ -54,9 +54,7 @@ bool rejected(const char* check,unsigned had=0,unsigned now=0) {
     recordLog("navigation action rejected: %s (%u, %u)",check,had,now);return false;
 }
 bool currentRailUpdate(const Frame& f) {
-    const auto active=capturePedestalNavigationState();
-    return active.armed && active.epoch==f.epoch && active.worker==f.target.worker && active.id==f.target.id &&
-        active.control==7 && active.local==f.target.pushLocal;
+    return pedestalRailUpdateMatches(f.epoch,f.target.worker,f.target.id,f.target.pushLocal);
 }
 bool qualify(unsigned slot,unsigned token) {
     lastRejection=IntentRejection::Changed;
