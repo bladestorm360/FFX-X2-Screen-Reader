@@ -62,7 +62,8 @@ bool inBattle() { return battle; }
 bool gameFocused() { return focused; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return false; }
-int setting(Setting id) { return id==Setting::Beacon?beacon:id==Setting::Arrival?arrival:id==Setting::AutoWalk?autoWalk:id==Setting::Walls?1:id==Setting::WallRange?2:0; }
+int cameraCuts=0;
+int setting(Setting id) { return id==Setting::Beacon?beacon:id==Setting::Arrival?arrival:id==Setting::AutoWalk?autoWalk:id==Setting::Walls?1:id==Setting::WallRange?2:id==Setting::CameraCuts?cameraCuts:0; }
 bool output(const std::wstring& text,bool,const char*) { said.push_back(text); return true; }
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) { return output(text,interrupt,producer); }
 bool hook(unsigned,Handler,Handler) { return true; }
@@ -267,6 +268,53 @@ void djoseStandBeforeTurn() {
         said.back()==L"Pedestal: route destination reached. You are on the west side of the pedestal.",
         "a guide walk to a push stand names the pedestal side instead of an empty push text");
     clearNavRoute();fixturePedestal=L"Fixture push action";
+}
+// Field camera cuts without a route: a short cue, plus the last spoken target's
+// new camera-relative direction. The bearing needs the target in the room's
+// current native entity list; there is no elapsed-time window.
+void cutWithoutRoute() {
+    nativeOwner=true;cameraForward={0,0,1};captureNavCamera();cameraForward={1,0,0};captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+}
+void cameraCueFixtures() {
+    resetNavAudio();++epoch;player={0,0,0};
+    Entity chest;chest.name=L"Chest";chest.worker=9;chest.id=4;chest.position={0,0,20};fixtureTarget=chest;pump();said.clear();
+    cutWithoutRoute();
+    check(said.empty(),"field camera cuts are quiet by default");
+    cameraCuts=1;cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"cut without a route or spoken target says only Camera changed");
+    nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    check(said.size()==1,"unchanged camera outside a route stays quiet");
+    for(unsigned i=1;i<=12;++i) {
+        const auto angle=i*10*3.14159265358979323846/180;cameraForward={std::cos(angle),0,std::sin(angle)};
+        nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    }
+    check(said.size()==1,"slow pan outside a route never counts as a cut");
+    said.clear();
+    for(unsigned gate=0;gate<5;++gate) {
+        if(gate==0) battle=true;if(gate==1) menu=true;if(gate==2) dialogue=1;if(gate==3) focused=false;
+        if(gate==4) {auto& push=sceneFacts.pedestal;push.armed=push.held=true;push.epoch=epoch;push.control=3;push.worker=9;pump();}
+        cutWithoutRoute();
+        battle=menu=false;dialogue=0;focused=true;sceneFacts.pedestal=PedestalNavigationState{};pump();
+        nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
+    }
+    check(said.empty(),"battle, menus, dialogue, focus loss and a held pedestal push keep the field camera cue quiet");
+    // The movement key cancels the last scene's speech before the new camera
+    // observation. A subsequent key must still cancel the cut itself.
+    ++speechq::fixture::cancellation;
+    cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"field cut uses its own input epoch after movement");
+    said.clear();nativeOwner=true;cameraForward={0,0,1};captureNavCamera();nativeOwner=false;
+    ++speechq::fixture::cancellation;drainSpeechDomainsForTest();
+    check(said.empty(),"a later input still cancels a queued camera cue");
+    speechq::fixture::cancellation=0;
+    Entity goal;goal.name=L"Camera goal";goal.worker=3;goal.id=21;goal.position={45,0,5};
+    fixtureRouteNavAudio({player,goal.position},goal);said.clear();cutWithoutRoute();
+    check(said.size()==1 && said.back().find(L"Camera changed")==std::wstring::npos,"an active route keeps its own hint instead of the short cue");
+    resetNavAudio();pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a cleared route falls back to the cue without a stale target");
+    fixtureTarget=chest;pump();++epoch;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a room change forgets the spoken target");
+    resetNavAudio();cameraCuts=0;
 }
 void dynamicGateFixtures() {
     // Connected two-row floor: the middle lower cell is a native mutable gate.
@@ -530,5 +578,6 @@ int main(int argc,char**) {
     chargingWallCoastFixture();
     djoseRecessCoastFixtures();
     djoseCarryFixtures();
+    cameraCueFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

@@ -1,5 +1,9 @@
 # FFX current memory — December17
 
+[Field camera cues](Docs/features/navigation/index.md) use the cut's own
+speech request outside a route. Movement can cancel an earlier observation
+without silencing a subsequent camera change.
+
 [Besaid destination filtering](Docs/plan.md#december17-besaid-destination-filter)
 uses native progression gates only with Hide unreachable destinations enabled.
 Retained scene, list and collision checks passed. The

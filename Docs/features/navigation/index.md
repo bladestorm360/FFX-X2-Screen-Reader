@@ -156,7 +156,10 @@ preview, warning, arrival, timing and position cancellation retire stale sounds.
 Settings, focus, pause and route loss gate each relevant sound.
 Wall tones use the copied field geometry even when the player has no selected
 destination. A discrete camera cut during a live route speaks only the current
-leg. Incremental camera movement and camera changes while the native field
+leg. The default-Off Camera change cue also announces sudden cuts outside a route. The cut
+uses its own speech request so a movement key can cancel older speech without
+discarding a subsequent cut. Further input still cancels the queued cue.
+Incremental camera movement and camera changes while the native field
 control is unavailable do not trigger speech.
 
 The current implementation uses stereo left/right, distinct rear pitch and

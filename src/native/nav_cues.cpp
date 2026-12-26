@@ -237,13 +237,22 @@ void process(const speechq::Header& header,const std::wstring& bytes) {
         cut.camera=latest.camera;
         auto& s=owned();
         if(header.generation!=generation() || cut.revision!=clearRevision.load(std::memory_order_acquire) ||
-            cut.serial!=cameraSerial.load(std::memory_order_acquire) || cut.audioContext!=navAudioContextSerial() || cut.collisionSerial!=navCollisionSerial() ||
-            !s.ready || !s.allowed || s.collisionSerial!=cut.collisionSerial || s.audioContext!=cut.audioContext ||
-            s.routeEpoch!=s.epoch || s.arrived || s.missing || s.nextLeg>=s.legs.size()) return;
-        s.camera=cut.camera;s.header=header;
-        const auto goal=s.legs[s.nextLeg];const Point delta{goal.x-s.player.x,0,goal.z-s.player.z};
-        if(distanceXZ(s.player,goal)>.1) emit(routeSegmentText(distanceXZ(s.player,goal)/11.13,
-            cameraDirectionLabel(delta,s.camera.forward,s.camera.valid),setting(Setting::PartialSteps)!=0),"navigation-camera-cut");
+            cut.serial!=cameraSerial.load(std::memory_order_acquire) || cut.audioContext!=navAudioContextSerial() || cut.collisionSerial!=navCollisionSerial()) return;
+        const bool route=s.ready && s.allowed && s.collisionSerial==cut.collisionSerial && s.audioContext==cut.audioContext &&
+            s.routeEpoch==s.epoch && !s.arrived && !s.missing && s.nextLeg<s.legs.size();
+        if(route) {
+            s.camera=cut.camera;s.header=header;
+            const auto goal=s.legs[s.nextLeg];const Point delta{goal.x-s.player.x,0,goal.z-s.player.z};
+            if(distanceXZ(s.player,goal)>.1) emit(routeSegmentText(distanceXZ(s.player,goal)/11.13,
+                cameraDirectionLabel(delta,s.camera.forward,s.camera.valid),setting(Setting::PartialSteps)!=0),"navigation-camera-cut");
+            return;
+        }
+        // A route that is only briefly unusable stays silent; the cue is for a field without one.
+        if(known && !s.arrived) return;
+        // A native pedestal push held in this room speaks its own direction.
+        if(s.ready && s.epoch==header.generation && s.heldPushWorker>=0) return;
+        if(setting(Setting::CameraCuts))
+            speechq::emitOwned(L"Camera changed.",header,"navigation-camera-cut",false,false);
         return;
     }
     if(kind>TargetPacket || bytes.size()*sizeof(wchar_t)!=sizeof(Packet)) return;Packet packet;std::memcpy(&packet,bytes.data(),sizeof(packet));
@@ -304,13 +313,14 @@ void captureNavCamera() {
     static nav::CopiedCamera previous;static unsigned previousRevision=0,previousEpoch=0;
     const auto revision=clearRevision.load(std::memory_order_acquire),epoch=generation();
     nav::CopiedCamera camera;
-    if(navRouteKnown() && !navRouteObservationPending.load(std::memory_order_acquire) && gameFocused() && !scene && nativeReaderResourcesReady() &&
+    // Sample the wider field only when the player enables the standalone cue.
+    if((setting(Setting::CameraCuts) || (navRouteKnown() && !navRouteObservationPending.load(std::memory_order_acquire))) && gameFocused() && !scene && nativeReaderResourcesReady() &&
         !inBattle() && !modMenuActive() && !utilityConsoleActive() && !nativeFieldControlReason()) camera.valid=cameraBasis(camera.forward,camera.right);
     if(!camera.valid && !previous.valid) return;
     if(!camera.valid) cameraSerial.fetch_add(1,std::memory_order_acq_rel);
     const bool cut=previousRevision==revision && previousEpoch==epoch && nav::cameraCut(previous,camera);
     if(cut) cameraSerial.fetch_add(1,std::memory_order_acq_rel);
-    const CameraCapture sample{CameraPacket,camera,revision,cameraSerial.load(std::memory_order_acquire),navAudioContextSerial(),navCollisionSerial(),epoch};
+    CameraCapture sample{CameraPacket,camera,revision,cameraSerial.load(std::memory_order_acquire),navAudioContextSerial(),navCollisionSerial(),epoch};
     latestCamera.publish(sample);
     if(cut) speechq::captureDomain(Domain,sample,epoch);
     previous=camera;previousRevision=revision;previousEpoch=epoch;

@@ -529,7 +529,7 @@ available actions can be selected as the trial progresses. Turning the setting
 off shows the full destination list. Listed inactive rows say “currently
 inactive.” Repeated inactive rows for the same native object are listed once.
 During an active route, a camera cut of more than 45 degrees re-announces the
-next leg using the new camera direction. Slow camera pans do not repeat guidance.
+next leg using the new camera direction. Enable **Camera change cue** in **F8 → Navigation** to hear sudden cuts outside a route. The option defaults Off. Slow camera pans do not repeat guidance.
 
 **Auto walk** in **F8 → Navigation** defaults **Off**. Turn it **On**, select a
 destination, then press **Backslash** to walk its current collision route.
