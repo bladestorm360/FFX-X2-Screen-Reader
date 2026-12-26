@@ -1,4 +1,5 @@
 #include "esc_capture.hpp"
+#include "menu_list_text.hpp"
 #include <atomic>
 #include <cstring>
 namespace ffx {
@@ -33,7 +34,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     EscPacket p;std::memcpy(&p,owned.data(),sizeof(p));
     const auto current=[&] {
         return p.epoch==generation() && p.serial==serial.load() &&
-            (p.kind!=EscCaptureKind::ResumeOpening || p.index==openingRevision.load());
+            ((p.kind!=EscCaptureKind::ResumeOpening && p.kind!=EscCaptureKind::ResumeClosed) || p.index==openingRevision.load());
     };
     if(!current()) return;
     std::wstring line,detail;const char* producer="esc-setting-focus";bool interrupt=true;
@@ -53,6 +54,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     case EscCaptureKind::DetailOnly:detail=localized(p.text[2]);break;
     case EscCaptureKind::LabelFocus:
     case EscCaptureKind::ResumeOpening:line=localized(p.text[0]);detail=localized(p.text[2]);break;
+    case EscCaptureKind::ResumeClosed:line=escapeMenuClosedText(p.locale);producer="esc-closed";break;
     case EscCaptureKind::SpecialFocus: {
         line=localized(p.text[0]);const auto activation=specialActivation(p);
         if(!activation.empty()) {if(!line.empty()) line+=L". ";line+=activation;}
@@ -76,7 +78,8 @@ void process(const speechq::Header& header,const std::wstring& owned) {
 }
 void prepareEscPacket(EscPacket& p,EscCaptureKind kind) {
     p.kind=kind;p.epoch=generation();p.serial=serial.load();
-    if(kind==EscCaptureKind::ResumeOpening) p.index=openingRevision.load();
+    if(kind==EscCaptureKind::ResumeClosed) p.locale=nativeMenuLanguage();
+    if(kind==EscCaptureKind::ResumeOpening || kind==EscCaptureKind::ResumeClosed) p.index=openingRevision.load();
 }
 void copyEscLocalized(unsigned id,ReadyBytes<512>& text,unsigned limit) {
     char buffer[512]{};using Resolve=void(__cdecl*)(unsigned,char*,unsigned);

@@ -114,9 +114,13 @@ Key listKey(uintptr_t p) {
     if (k[4] == 0x4d16c0 && k[0] == 3) k[0] = 2;
     k[9] = 1; return k;
 }
-void itemRejected(Event& e) {
+void menuRejected(Event& e) {
+    if(e.args[0]!=0x80000003) return;
     // 8C6DA0 plays this sound when the active grid's confirm callback refuses.
-    if(e.parentRva==0x4c6da0 && e.args[0]==0x80000003 && (scene==2 || scene==3))
+    // An empty password cannot shrink. Only the naming callback's own
+    // rejection distinguishes Backspace from another idle grid update.
+    if((e.parentRva==0x4c6da0 && (scene==2 || scene==3)) ||
+       (e.parentRva==0x4c3560 && airshipPasswordActive(true)))
         queueMenuRejectionCue();
 }
 void listBefore(Event& e) { e.before = listKey(e.args[0]);if(e.arrival) e.before.fill(-1); }
@@ -302,7 +306,7 @@ void installFieldMenus() {
     installTextPlans();
     hook(0x4e0340, mainBefore, mainAfter);
     hook(0x4c6da0, itemBefore, itemAfter);
-    hook(0x486de0,itemRejected,nullptr);
+    hook(0x486de0,menuRejected,nullptr);
     hook(0x4b4460, listBefore, listAfter); hook(0x4d0e80, listBefore, listAfter);
     hook(0x4e3880, barBefore, barAfter);
     hook(0x4ccea0, aeonBefore, aeonAfter);

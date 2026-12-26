@@ -37,7 +37,14 @@ void escFocusFixtures() {
         event(0x28e6e0,address(entry));
         check(said.size()==at+1 && said.back().first==L"Resume","native focus can recover from a refused opening capture");
         visible(false);at=said.size();visible(true,true,false);visible(false);
-        check(said.size()==at,"closing retires a queued opening before it can speak");
+        check(said.size()==at+1 && said.back().first==L"Escape menu closed","closing retires a queued opening and speaks only the close");
+        ++readerEpoch;resetEscDetails();at=said.size();visible(true);
+        check(said.size()==at+1 && said.back().first==L"Resume","load retains Resume focus on the same movie even without a fresh callback");
+        event(0x28e6e0,address(entry));
+        check(said.size()==at+1,"fresh focus after a load does not repeat Resume");
+        visible(false);visible(false);
+        check(said.size()==at+2 && said.back().first==L"Escape menu closed","the retained movie closes once after load");
+        ++readerEpoch;resetEscDetails();
         set<uintptr_t>(config+0x106c,address(config)+0x2100);at=said.size();visible(true);
         check(said.size()==at,"another movie on the same menu address cannot replay old focus");
         event(0x28e6e0,address(entry));expect(L"Resume","replacement movie reads its fresh native focus");
