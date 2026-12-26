@@ -45,7 +45,11 @@ support once their applicable gameplay and ordinary installation are ready.
 
 F8 opens speech settings. Use Up and Down to move, Enter to open a submenu,
 Left and Right to change a setting, I for its description and Escape to
-return. F8 closes settings. Ctrl+Shift+F12 toggles the mod. Game menus,
+return. F8 closes settings. Ctrl+Shift+F12 toggles the mod.
+
+On the title screen the mod speaks New Game and Load Game as the cursor
+moves. In the main story it speaks the focused top menu item with its help
+line, and the HD Remaster system menu rows, opening and closing. Submenus,
 gameplay and Last Mission narration are outside this build.
 
 ## Test
