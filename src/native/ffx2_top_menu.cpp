@@ -1,4 +1,5 @@
 // FFX-2 top-level menu helpers; see ffx2_top_menu.hpp.
+#if defined(FFX2_SUPPORT) && FFX2_SUPPORT
 #include "ffx2_top_menu.hpp"
 #include <utility>
 
@@ -36,3 +37,4 @@ ffx2text::MenuSpeech topMenuSpeech(unsigned id, const std::string& helpUtf8) {
 }
 
 }
+#endif

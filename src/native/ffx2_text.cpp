@@ -1,4 +1,5 @@
 // FFX-2 text decoder; see ffx2_text.hpp.
+#if defined(FFX2_SUPPORT) && FFX2_SUPPORT
 #include "ffx2_text.hpp"
 #include "ready_text.hpp"
 
@@ -81,3 +82,4 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
     return out;
 }
 }
+#endif

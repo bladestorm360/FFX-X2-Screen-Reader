@@ -77,11 +77,11 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_ACCESSIBILITY_TEST /
 if errorlevel 1 goto failed
 .\ffx2_accessibility_fixture.exe
 if errorlevel 1 goto failed
-cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /Fe:ffx2_text_fixture.exe "%TEST_SRC%ffx2_text_fixture.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_text_fixture.exe "%TEST_SRC%ffx2_text_fixture.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_text_fixture.exe
 if errorlevel 1 goto failed
-cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx2_top_menu_fixture.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx2_top_menu_fixture.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_top_menu_fixture.exe
 if errorlevel 1 goto failed
