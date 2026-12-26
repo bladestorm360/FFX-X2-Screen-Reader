@@ -44,6 +44,25 @@ reach::Target target(const Entity& e,bool ownedFacts=false) {
         std::copy(e.zone.competing.begin(),e.zone.competing.end(),t.competing.begin()); }
     return t;
 }
+// Use a conservative band for the worker's non-exit endpoint proof. Only
+// observations inside that same band can borrow its unreachable verdict.
+constexpr double idleContactTolerance=.1;
+reach::Target ownedProofTarget(const Entity& entity) {
+    auto proof=target(entity,true);
+    if(!proof.exit && proof.contactRadius>0 && proof.minY<=proof.maxY &&
+        std::isfinite(proof.minY) && std::isfinite(proof.maxY)) {
+        proof.minY-=idleContactTolerance;
+        proof.maxY+=idleContactTolerance;
+    }
+    return proof;
+}
+bool matchesOwnedRequest(const reach::Target& requested,reach::Target observed) {
+    if(!requested.exit && requested.contactRadius>0 && observed.minY<=observed.maxY &&
+        observed.minY>=requested.minY && observed.maxY<=requested.maxY) {
+        observed.minY=requested.minY;observed.maxY=requested.maxY;
+    }
+    return reach::sameTarget(requested,observed);
+}
 void cancel(bool clear=true) {
     reach::latest.fetch_add(1,std::memory_order_release);stage=Stage::Idle;request=committed=0;
     if(clear && owner) {
@@ -89,12 +108,12 @@ void requestOwnedReachability(const nav::Scene& observation,std::vector<Entity>&
     if(nativeGameThread() || !ownedRequest.ready()) return;
     auto& previous=ownedRequest.get();
     // A command refreshes the entity vector before selecting from it. Reuse
-    // verdicts for the exact same copied context/targets, including an in-flight
+    // verdicts for the same copied context and targets, including an in-flight
     // prefix; clearing them on every refresh made the filter appear disabled.
     bool same=setting(Setting::HideUnreachable) && observation.geometryValid && previous.request &&
         previous.epoch==observation.epoch && previous.count==entities.size() &&
         previous.request==reach::latest.load(std::memory_order_acquire) && reach::sameContext(previous.context,observation.geometry);
-    if(same) for(unsigned i=0;i<previous.count;++i) if(!reach::sameTarget(previous.targets[i],target(entities[i],true))) {same=false;break;}
+    if(same) for(unsigned i=0;i<previous.count;++i) if(!matchesOwnedRequest(previous.targets[i],target(entities[i],true))) {same=false;break;}
     if(same) {
         for(unsigned i=0;i<previous.count;++i) entities[i].unreachable=i<previous.committed && previous.unreachable[i];
         (void)applyOwnedReachability(observation,entities);return;
@@ -106,7 +125,7 @@ void requestOwnedReachability(const nav::Scene& observation,std::vector<Entity>&
     auto& copied=reach::snapshot(slot);copied.context=observation.geometry;copied.count=static_cast<unsigned>(entities.size());
     copied.request=reach::latest.load(std::memory_order_acquire);copied.capturedAt=GetTickCount64();
     reach::Geometry cached;copied.geometryCopied=!reach::cachedGeometryReady.tryRead(cached) || !reach::sameGeometry(cached,copied.context.geometry);
-    for(unsigned i=0;i<copied.count;++i) {copied.targets[i]=target(entities[i],true);previous.targets[i]=copied.targets[i];}
+    for(unsigned i=0;i<copied.count;++i) {copied.targets[i]=ownedProofTarget(entities[i]);previous.targets[i]=copied.targets[i];}
     if(copied.geometryCopied) {
         std::copy(observation.triangles.begin(),observation.triangles.begin()+copied.context.geometry.count,copied.triangles.begin());
         std::copy(observation.vertices.begin(),observation.vertices.begin()+copied.context.geometry.vertexCount,copied.vertices.begin());
@@ -120,7 +139,7 @@ bool applyOwnedReachability(const nav::Scene& observation,std::vector<Entity>& e
     reach::ResultBatch batch;if(!reach::results.tryRead(batch) || batch.request!=pendingRequest.request || batch.count>pendingRequest.count || batch.count>entities.size() || batch.count<=pendingRequest.committed) return false;
     bool changed=false;
     for(;pendingRequest.committed<batch.count;++pendingRequest.committed) {
-        auto& entity=entities[pendingRequest.committed];const bool hide=batch.unreachable[pendingRequest.committed] && reach::sameTarget(pendingRequest.targets[pendingRequest.committed],target(entity,true));
+        auto& entity=entities[pendingRequest.committed];const bool hide=batch.unreachable[pendingRequest.committed] && matchesOwnedRequest(pendingRequest.targets[pendingRequest.committed],target(entity,true));
         changed=changed || hide!=entity.unreachable;entity.unreachable=hide;pendingRequest.unreachable[pendingRequest.committed]=hide;
     }
     return changed;
