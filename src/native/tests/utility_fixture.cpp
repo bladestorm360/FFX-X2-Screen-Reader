@@ -7,6 +7,9 @@
 #include "../utility_trials.hpp"
 #include "../utility_trials_data.hpp"
 #include "../utility_warps.hpp"
+#include "../utility_warps_data.hpp"
+#include "../room_areas.hpp"
+#include "../exit_labels.hpp"
 #include "../navigation_targets.hpp"
 #include "../navigation_targets_data.hpp"
 #include "../puzzle_solver.hpp"
@@ -42,6 +45,11 @@
 #include <stdexcept>
 #include <algorithm>
 using namespace ffx;
+// Supply offline area names to the same exit formatter used by navigation.
+std::wstring ffx::nativeAreaName(int index) {
+    for(const auto& warp:warpLocations) if(areaIndex(static_cast<int>(warp.room))==index) return warp.name;
+    return {};
+}
 namespace {
 std::vector<uint8_t> chunk(0x60000), root(0xb58), target(0xb58), helper(0xb58), physical(0xb58), controller(0x220), signal(32), helperSignal(32), physicalSignal(32), values(4096);
 std::vector<uint8_t> ending(0xb58), departure(0xb58), endingSignal(32), departureSignal(32);

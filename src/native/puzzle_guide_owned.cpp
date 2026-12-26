@@ -164,6 +164,21 @@ bool tile(const nav::Scene& observation,State& state,Point& point,std::wstring& 
     if(!target) {label=L"No active permitted floor panel is available in the current observations. Wait for the scene to finish, then read the step again.";return false;}
     local=target->worker;point=target->point;label=L"Pattern "+std::to_wstring(state.pattern)+L". Next permitted floor panel: "+zanarkandGlyphLabel(target->worker)+L".";return true;
 }
+// The navigation list renames a catalogued exit from the game's own area names
+// ("Exit 1 to <area>"). A guide step whose worker is that listed exit names it the same way.
+const Entity* listedExit(const nav::Scene& observation,const State& state,const PuzzleStep& step,const std::vector<Entity>& entities) {
+    for(const auto& found:entities) {
+        if(found.category!=L"Exit" || found.name.empty() || found.viaForWorker>=0 || found.worker<0 || static_cast<unsigned>(found.worker)>=observation.count) continue;
+        const auto& fact=observation.workers[found.worker];if(fact.part==state.part && fact.local==step.worker) return &found;
+    }
+    return nullptr;
+}
+std::wstring stepInstruction(const nav::Scene& observation,const State& state,const PuzzleStep& step,const std::vector<Entity>& entities) {
+    std::wstring text=step.instruction;const std::wstring label=step.label;
+    const auto* exit=listedExit(observation,state,step,entities);
+    if(exit && !text.compare(0,label.size()+9,L"Target: "+label+L".")) text.replace(8,label.size(),exit->name);
+    return text;
+}
 Entity target(const nav::Scene& observation,const State& state,const PuzzleStep& step,const std::vector<Entity>& entities) {
     Entity result;result.name=step.label;
     // Djose central lift: worker 63 at the back door is only a camera hint.
@@ -443,7 +458,7 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     if(!std::strcmp(state.route->script,"bsyt0100") && current.worker==7 && value(observation,state,0x5c0000cc)!=1) return prefix+L"The Besaid Sphere must be in the pedestal before the final push. Insert it into the pedestal sphere recess first."+(action==OwnedGuideAction::Path?L" "+path(observation,mesh,entities,target(observation,state,state.route->steps[8],entities),false,manual,intentRevision):L"");
     const bool held=settling(observation);
     const bool zanarkand=!std::strcmp(state.route->script,"dome0700");
-    std::wstring text=prefix+current.instruction;
+    std::wstring text=prefix+stepInstruction(observation,state,current,entities);
     if(action==OwnedGuideAction::Path) {
         const bool describeOnly=zanarkand && !mesh.panels.required;
         if(describeOnly) text=std::wstring(floorWalkWarning)+L" "+text;
