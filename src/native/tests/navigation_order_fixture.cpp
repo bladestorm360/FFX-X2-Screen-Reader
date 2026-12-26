@@ -64,6 +64,17 @@ int main() {
         scene.workers[1].part=1;check(rows().size()==2,"other script parts survive");
     }
 
+    {
+        struct Position {double x,y,z;};
+        const Position before{1,0,2},after{1.5,0,2};
+        check(ffx::nav::destinationMoving(7,before,100,7,after,120),"same actor at two fresh distinct poses is moving");
+        check(!ffx::nav::destinationMoving(7,before,100,7,before,120),"snapshot age alone is not motion");
+        check(!ffx::nav::destinationMoving(7,before,100,8,after,120),"different actor identity is not a motion sample");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,1200),"stale pose is not current motion evidence");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,100),"one copied sample cannot prove motion");
+        check(ffx::nav::movingRouteText(L"north")==L"Auto walk unavailable: the destination is moving. Route: north",
+            "moving target refusal explains the reason before giving manual directions");
+    }
     using namespace ffx;
     const auto identity=[](const Entity& e){return e.actor;};
     std::vector<Entity> previous{row(1,1),row(2,2),row(3,3)};

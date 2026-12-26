@@ -119,6 +119,7 @@ struct Owned {
     std::map<int,std::wstring> areas;nav::AreaNameDemand names;
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
+    std::array<bool,nav::SceneActors> moving{};
     int activeHuntStarter=-1;
 };
 ProcessStorage<Owned> storage;
@@ -219,6 +220,8 @@ void pathfind(const Pending& event,bool assist=false) {
         }
     }
     if(!assist) lockSelected();if(target.hazardous) {emit(event,label(target)+L": avoid this butterfly","navigation-path");return;}
+    const bool movingWalk=!assist && target.category==L"NPC" && !target.inactive && setting(Setting::AutoWalk) && target.actor>=0 &&
+        static_cast<unsigned>(target.actor)<s.moving.size() && s.moving[target.actor];
     const bool inactiveWalk=!assist && target.inactive && setting(Setting::AutoWalk);
     if(target.swimDepth) {
         const auto points=navigationRouteOwned(s.mesh,player,target,s.entities);auto text=nav::sceneSwimmingInstruction(s.observation);
@@ -251,6 +254,9 @@ void pathfind(const Pending& event,bool assist=false) {
     const int start=findTriangle(s.mesh,player),end=target.zone.valid?start:findTriangle(s.mesh,target.position);
     if(start<0 || end<0) {resetNavAudio();emit(event,label(target)+(start<0?L": player is outside the mapped floor":L": destination is outside the mapped floor"),"navigation-path");if(assist) intent(event,target,nav::Intent::AssistFailed);return;}
     auto points=navigationRouteOwned(s.mesh,player,target,s.entities);
+    if(movingWalk) {
+        emit(event,nav::movingRouteText(routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0)),"navigation-action-refused");return;
+    }
     if(inactiveWalk) {
         recordLog("auto walk refused: destination inactive worker=%d id=%u",target.worker,target.id);
         emit(event,nav::inactiveRouteText(label(target),routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0)),"navigation-action-refused");return;
@@ -376,10 +382,27 @@ void receiveQuery(const speechq::Header& header,const nav::QueryObservation& que
     if(query.query==nav::Query::GuideTarget) {event.direct.emplace();if(!takePuzzleGuideTarget(query.local,query.resourceSerial,*event.direct)) {speechq::emitOwned(L"Navigation action is unavailable or retired. Request the route again.",header,"utility-reply",false,false);return;}}
     s.pending.push_back(std::move(event));processPending();
 }
+unsigned actorModel(const nav::Scene& s,unsigned i) {uint16_t model=0;std::memcpy(&model,s.actors[i].bytes.data(),2);return model;}
+Point actorPoint(const nav::Scene& s,unsigned i) {float p[3]{};std::memcpy(p,s.actors[i].bytes.data()+0xc,sizeof(p));return {p[0],p[1],p[2]};}
+void observeMotion(const nav::Scene& before,const nav::Scene& now,std::array<bool,nav::SceneActors>& moving) {
+    moving.fill(false);
+    if(before.epoch!=now.epoch || before.revision!=now.revision || before.controller!=now.controller || before.primary!=now.primary ||
+        before.observationSerial==now.observationSerial) return;
+    for(unsigned i=0;i<std::min(before.count,now.count);++i) {
+        const auto& a=before.workers[i];const auto& b=now.workers[i];
+        if(!a.valid || !b.valid || a.actor<0 || a.actor!=b.actor || a.global!=b.global || a.local!=b.local || a.header!=b.header ||
+            a.part>=before.partCount || b.part>=now.partCount || static_cast<unsigned>(a.actor)>=std::min(before.actorCount,now.actorCount)) continue;
+        const auto& x=before.parts[a.part].span;const auto& y=now.parts[b.part].span;
+        if(x.chunk!=y.chunk || x.serial!=y.serial) continue;
+        moving[b.actor]=nav::destinationMoving(actorModel(before,a.actor),actorPoint(before,a.actor),before.capturedAt,
+            actorModel(now,b.actor),actorPoint(now,b.actor),now.capturedAt);
+    }
+}
 void receiveScene(const speechq::Header& header,const nav::SceneObservation& captured) {
     auto& s=owned();const auto& observation=captured.scene;
     if(observation.collisionSerial!=navCollisionSerial()) {nav::requestNavigationScene();return;}
     if((s.revision && s.revision!=observation.revision) || (s.epoch && s.epoch!=observation.epoch)) resetOwned(observation.epoch);
+    observeMotion(s.observation,observation,s.moving);
     s.header=header;s.observation=observation;s.epoch=observation.epoch;s.revision=observation.revision;s.requested=captured.requested;s.ready=false;
     for(unsigned part=0;part<observation.partCount;++part) {
         const auto& fact=observation.parts[part];AtelIdentity identity;
