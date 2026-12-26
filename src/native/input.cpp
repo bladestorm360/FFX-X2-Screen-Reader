@@ -87,6 +87,8 @@ void received(Event& e) {
 #endif
         (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
         (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
+    // A movie can start after the last PInput update, before this message.
+    retireModMenuOutsideContext();
     const bool modal=inputDialogActive() || modMenuActive();
     if(down && !repeat) {
         const bool captured=!keyboard && autoWalkReaderChord(vk) ||
@@ -232,6 +234,7 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
 }
 bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(!modEnabled.load() || !nativeGameThread() || !gameFocused() || utilityConsoleActive()) return false;
+    retireModMenuOutsideContext();
     if(modMenuActive()) return true;
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2)

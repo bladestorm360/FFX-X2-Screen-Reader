@@ -17,7 +17,11 @@ targeted integration checks. FFX is uninstalled on the development host.
   The owner subsequently approved automatic junction Confirm for an explicit,
   cancellable ride. The scoped implementation retains the intended objective
   through the original ride and checks the original prompt owner before
-  injecting Confirm.
+  injecting Confirm. The focused Bevelle, pedestal, Zanarkand and F8
+  context checks passed. The final x86 game proxy was relinked and its
+  DirectInput export verified. The separate local launcher adapter
+  could not link because its SDK library `MSCOREE.lib` was unavailable.
+  No in-game confirmation is recorded for the final integration.
 - #71 uses a normalized optional-hook fingerprint for the qualified Steam
   image. The ordinary wall-contact path remains available without the hook.
   #72 remains open. The owner requested context-gated F8. The FFX mod menu

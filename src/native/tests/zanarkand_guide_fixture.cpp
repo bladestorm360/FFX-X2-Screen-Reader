@@ -46,6 +46,7 @@ std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separato
 std::wstring direction(Point) {if(routeFixture) return L"north";unexpectedFixtureCall();}
 void resetNavAudio() {if(!inspectTarget && !routeFixture) unexpectedFixtureCall();}
 void routeNavAudio(const std::vector<Point>& points,const Entity&) {if(routeFixture) {if(qualifiedFixture) plannedRoute=points;++routeAudio;return;}unexpectedFixtureCall();}
+unsigned settingRevision(Setting) {return 1;}
 int setting(Setting setting) {if(routeFixture) return setting==Setting::AutoWalk;unexpectedFixtureCall();}
 bool inInteractionZone(const InteractionZone&,Point) {if(routeFixture) return arrivedFixture;unexpectedFixtureCall();}
 std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point start,const Entity& target,const std::vector<Entity>&) {

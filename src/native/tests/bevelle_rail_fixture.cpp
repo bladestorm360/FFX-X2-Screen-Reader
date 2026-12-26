@@ -100,6 +100,8 @@ void foreignText() {
 }
 void cues() {
     check(std::wstring_view(bevelleRailCue(43,31))==L"Turning toward the power recess.","W43 cue names the power recess");
+    check(std::wstring_view(bevelleRailCue(43,31,2)).find(L"Virage")==0,
+        "automatic turn cues use the selected game language");
     check(!bevelleRailCue(44,33),"no cue for a junction the mod leaves alone");
 }
 void objectiveHandoff() {

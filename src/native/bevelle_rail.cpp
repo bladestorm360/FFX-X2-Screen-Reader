@@ -7,6 +7,7 @@
 #include "bevelle_boarding.hpp"
 #include "navigation_intents.hpp"
 #include "text_plan.hpp"
+#include "menu_list_text.hpp"
 #include "pedestal.hpp"
 #include "pedestal_rvas.hpp"
 #include "utility_memory.hpp"
@@ -185,7 +186,7 @@ void updateBevelleRail() {
         inputRevision!=bevelleRailInputRevision() || objective.intent!=nav::navigationIntentRevision()) {leave();return;}
     if(!announced && visit.worker==local) {
         visit.announced=true;
-        if(const auto cue=bevelleRailCue(local,objective.objective)) {
+        if(const auto cue=bevelleRailCue(local,objective.objective,menuLanguageIndex(nativeMenuLanguage()))) {
             TextPlan plan;prepareTextPlan(plan,"bevelle-rail",false);
             plan.headline=planLiteral(plan,cue);commitTextPlan(plan);
         }

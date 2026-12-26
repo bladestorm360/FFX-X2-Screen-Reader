@@ -277,6 +277,7 @@ void hotkey(unsigned id,void(*callback)(bool)) { keys[id]=callback; }
 void hotkeyChordWhen(unsigned vk,bool shift,void(*callback)(bool),bool(*available)(),bool exclusive) { check(exclusive,"developer console chord is exclusive under queue pressure");consoleVk=vk; consoleShift=shift; consoleCallback=callback; consoleAvailable=available; }
 void installModMenu() { hotkey(VK_F8,[](bool){}); }
 bool modMenuActive() { return false; }
+unsigned settingRevision(Setting) {return 1;}
 int setting(Setting s) { return s==Setting::AutoWalk?fixtureGuideAutoWalk:s==Setting::AutoDetail?patternAutoDetail:s==Setting::GagazetAssist?gagAutomatic:s==Setting::GagazetCues?gagCues:0; }
 bool gameFocused() {return gagFocus;}
 void navAudioOverdriveBeep(float,unsigned) {++gagBeeps;}

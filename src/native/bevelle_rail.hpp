@@ -44,7 +44,7 @@ struct BevelleRailFrame {
 // Decide this frame's Confirm input from observed native facts only.
 BevelleRailInput bevelleRailDecide(BevelleRailVisit&,const BevelleRailFrame&);
 // Static cue for a junction the mod turns, spoken once per region visit.
-const wchar_t* bevelleRailCue(unsigned worker,unsigned objective);
+const wchar_t* bevelleRailCue(unsigned worker,unsigned objective,unsigned language=1);
 bool bevelleRailDestination(unsigned objective,int node,int pedestal);
 // Guide thread writes, game thread reads. The objective is valid only for
 // the same generation, script chunk and allocation serial.

@@ -93,17 +93,53 @@ BevelleRailInput bevelleRailDecide(BevelleRailVisit& v,const BevelleRailFrame& f
     if(v.edgeFrames>=EdgeFrames) return BevelleRailInput::None;
     ++v.edgeFrames;return BevelleRailInput::Hold;
 }
-const wchar_t* bevelleRailCue(unsigned worker,unsigned objective) {
+const wchar_t* bevelleRailCue(unsigned worker,unsigned objective,unsigned language) {
     const int wanted=bevelleRailWanted(worker,objective);
     if(wanted<0) return nullptr;
+    enum Cue {Start,Hub,North,Source,Power,DeadEnd,Lower,Upper,Ascent,Glyph,LowerPower,Count};
+    static constexpr const wchar_t* catalog[][Count]={
+        {L"\u53f0\u5ea7\u3067\u30ec\u30fc\u30eb\u3092\u9032\u307f\u307e\u3059\u3002", L"\u5408\u6d41\u5730\u70b9\u3078\u66f2\u304c\u308a\u307e\u3059\u3002", L"\u4e0a\u5c64\u30ec\u30fc\u30eb\u3092\u5317\u3078\u5f15\u304d\u8fd4\u3057\u307e\u3059\u3002",
+         L"\u30d9\u30d9\u30eb\u306e\u30b9\u30d5\u30a3\u30a2\u306e\u53f0\u3078\u66f2\u304c\u308a\u307e\u3059\u3002", L"\u52d5\u529b\u7528\u306e\u304f\u307c\u307f\u3078\u66f2\u304c\u308a\u307e\u3059\u3002", L"\u4e0b\u5c64\u306e\u884c\u304d\u6b62\u307e\u308a\u306e\u8db3\u5834\u3078\u9032\u307f\u307e\u3059\u3002",
+         L"\u4e0b\u5c64\u30ec\u30fc\u30eb\u3078\u9032\u307f\u307e\u3059\u3002", L"\u4e0a\u5c64\u30ec\u30fc\u30eb\u3078\u9032\u307f\u307e\u3059\u3002", L"\u6700\u5f8c\u306e\u4e0a\u308a\u30ec\u30fc\u30eb\u3078\u66f2\u304c\u308a\u307e\u3059\u3002",
+         L"\u5c01\u306e\u30b9\u30d5\u30a3\u30a2\u306e\u8db3\u5834\u3078\u66f2\u304c\u308a\u307e\u3059\u3002", L"\u4e0b\u5c64\u306e\u52d5\u529b\u7528\u306e\u304f\u307c\u307f\u304c\u3042\u308b\u8db3\u5834\u3078\u66f2\u304c\u308a\u307e\u3059\u3002"},
+        {L"Starting the rail pedestal.", L"Turning toward the hub.", L"Turning back north on the upper rail.",
+         L"Turning toward the Bevelle Sphere source.", L"Turning toward the power recess.", L"Choosing the lower dead-end platform.",
+         L"Choosing the lower rail.", L"Choosing the upper rail.", L"Turning toward the final ascending rail.",
+         L"Turning toward the Glyph Sphere platform.", L"Turning toward the lower rail power recess platform."},
+        {L"Mise en route du pi\u00e9destal.", L"Virage vers le carrefour.", L"Demi-tour vers le nord sur le rail sup\u00e9rieur.",
+         L"Virage vers le socle de la sph\u00e8re de Bevelle.", L"Virage vers le r\u00e9ceptacle d\u2019alimentation.", L"Direction la plateforme inf\u00e9rieure en impasse.",
+         L"Direction le rail inf\u00e9rieur.", L"Direction le rail sup\u00e9rieur.", L"Virage vers la derni\u00e8re mont\u00e9e.",
+         L"Virage vers la plateforme de la sph\u00e8re sceau.", L"Virage vers la plateforme du r\u00e9ceptacle inf\u00e9rieur."},
+        {L"En marcha el pedestal del ra\u00edl.", L"Giro hacia el cruce central.", L"Vuelta al norte por el ra\u00edl superior.",
+         L"Giro hacia el pedestal de la esfera de Bevelle.", L"Giro hacia el hueco de alimentaci\u00f3n.", L"Hacia la plataforma inferior sin salida.",
+         L"Hacia el ra\u00edl inferior.", L"Hacia el ra\u00edl superior.", L"Giro hacia el \u00faltimo ra\u00edl ascendente.",
+         L"Giro hacia la plataforma de la esfera glifo.", L"Giro hacia la plataforma del hueco de alimentaci\u00f3n inferior."},
+        {L"Das Podest f\u00e4hrt los.", L"Abzweig zur zentralen Kreuzung.", L"Auf der oberen Schiene zur\u00fcck nach Norden.",
+         L"Abzweig zur Sph\u00e4re von Bevelle.", L"Abzweig zur Energiefassung.", L"Zur unteren Sackgassenplattform.",
+         L"Auf die untere Schiene.", L"Auf die obere Schiene.", L"Abzweig zur letzten Auffahrt.",
+         L"Abzweig zur Plattform mit der Insignia-Sph\u00e4re.", L"Abzweig zur unteren Plattform mit der Energiefassung."},
+        {L"Il piedistallo parte.", L"Svolta verso lo snodo.", L"Inversione verso nord sul binario superiore.",
+         L"Svolta verso la sfera di Bevelle.", L"Svolta verso l\u2019incavo di alimentazione.", L"Verso la piattaforma inferiore senza uscita.",
+         L"Sul binario inferiore.", L"Sul binario superiore.", L"Svolta verso l\u2019ultima salita.",
+         L"Svolta verso la piattaforma della sfera del sigillo.", L"Svolta verso la piattaforma dell\u2019incavo inferiore."},
+        {L"\u542f\u52a8\u8f68\u9053\u53f0\u5ea7\u3002", L"\u8f6c\u5411\u4e2d\u592e\u5c94\u8def\u3002", L"\u5728\u4e0a\u5c42\u8f68\u9053\u6389\u5934\u5411\u5317\u3002",
+         L"\u8f6c\u5411\u8d1d\u8d1d\u5c14\u6676\u7403\u6240\u5728\u7684\u5e73\u53f0\u3002", L"\u8f6c\u5411\u4f9b\u80fd\u51f9\u69fd\u3002", L"\u524d\u5f80\u4e0b\u5c42\u5c3d\u5934\u7684\u5e73\u53f0\u3002",
+         L"\u9a76\u5165\u4e0b\u5c42\u8f68\u9053\u3002", L"\u9a76\u5165\u4e0a\u5c42\u8f68\u9053\u3002", L"\u8f6c\u5411\u6700\u540e\u4e00\u6bb5\u4e0a\u5761\u8f68\u9053\u3002",
+         L"\u8f6c\u5411\u5c01\u5370\u6676\u7403\u7684\u5e73\u53f0\u3002", L"\u8f6c\u5411\u4e0b\u5c42\u4f9b\u80fd\u51f9\u69fd\u7684\u5e73\u53f0\u3002"},
+        {L"\ub808\uc77c \ubc1b\uce68\ub300\uac00 \ucd9c\ubc1c\ud569\ub2c8\ub2e4.", L"\uc911\uc559 \uad50\ucc28\uc810\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.", L"\uc704\ucabd \ub808\uc77c\uc5d0\uc11c \ubd81\ucabd\uc73c\ub85c \ub418\ub3cc\uc544\uac11\ub2c8\ub2e4.",
+         L"\ubca0\ubca8 \uc2a4\ud53c\uc5b4\uac00 \uc788\ub294 \ubc1c\ud310\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.", L"\ub3d9\ub825 \ud648\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.", L"\uc544\ub798\ucabd \ub9c9\ub2e4\ub978 \ubc1c\ud310\uc73c\ub85c \uac11\ub2c8\ub2e4.",
+         L"\uc544\ub798\ucabd \ub808\uc77c\uc744 \ud0d1\ub2c8\ub2e4.", L"\uc704\ucabd \ub808\uc77c\uc744 \ud0d1\ub2c8\ub2e4.", L"\ub9c8\uc9c0\ub9c9 \uc624\ub974\ub9c9 \ub808\uc77c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.",
+         L"\ubd09\uc778\uc758 \uc2a4\ud53c\uc5b4 \ubc1c\ud310\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.", L"\uc544\ub798\ucabd \ub3d9\ub825 \ud648 \ubc1c\ud310\uc73c\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4."},
+    };
+    const auto& words=catalog[language<8?language:1];
     switch(worker) {
-    case 40: return L"Starting the rail pedestal.";
-    case 41: case 42: return wanted==1?L"Turning toward the hub.":L"Turning back north on the upper rail.";
-    case 43: return wanted==1?L"Turning toward the Bevelle Sphere source.":L"Turning toward the power recess.";
-    case 45: case 46: case 47: return wanted==0?L"Choosing the lower dead-end platform.":wanted==2?L"Choosing the lower rail.":L"Choosing the upper rail.";
-    case 48: return L"Turning toward the final ascending rail.";
-    case 49: return L"Turning toward the Glyph Sphere platform.";
-    case 50: return L"Turning toward the lower rail power recess platform.";
+    case 40: return words[Start];
+    case 41: case 42: return words[wanted==1?Hub:North];
+    case 43: return words[wanted==1?Source:Power];
+    case 45: case 46: case 47: return words[wanted==0?DeadEnd:wanted==2?Lower:Upper];
+    case 48: return words[Ascent];
+    case 49: return words[Glyph];
+    case 50: return words[LowerPower];
     default: return nullptr;
     }
 }
