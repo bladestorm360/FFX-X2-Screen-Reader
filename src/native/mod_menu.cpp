@@ -27,6 +27,8 @@
 #include "menu_list_text.hpp"
 #include "sphere_ui_text.hpp"
 #include "context_help_text.hpp"
+#include "navigation_observations.hpp"
+#include "utility_trials_data.hpp"
 #include "battle_sensor.hpp"
 #include "game_bindings.hpp"
 #include "shops.hpp"
@@ -346,6 +348,15 @@ bool guideKeysAvailable() {
     UtilityScript script;
     return captureUtilityScript(script) && captureCurrentTrial(script)!=nullptr;
 }
+bool guideKeyAvailableOrWaiting() {
+    if(guideKeysAvailable()) return true;
+    if(!nativeGameThread() || nativeResourceLoading() || scene || inBattle() ||
+        escMenuActive() || sphereGridOpen() || namingReadbackAvailable() || !nav::navigationDataPending()) return false;
+    // Confirm the freshly loaded native room, without requiring a ready guide snapshot.
+    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
+    for(const auto& trial:trialUtilities) if(trial.room==room) return true;
+    return false;
+}
 // Copy the published bindings into the normal text plan. Joins and speech
 // stay with the preparation worker, including when Help owns the mod menu.
 TextRef controllerHelpText(TextPlan& plan,bool trial) {
@@ -419,24 +430,21 @@ void contextHelpKey(bool) {speakHelp(false);}
 bool readKeyAvailable() {
     // Keep contextual naming/puzzle readback and menu/battle repeat, but hand
     // unused field F11 back to native input (F6-F8 remain reserved globally).
-    return namingReadbackAvailable() || guideKeysAvailable() || scene || inBattle() || escMenuActive();
+    return namingReadbackAvailable() || guideKeyAvailableOrWaiting() || scene || inBattle() || escMenuActive();
 }
 // Shift+F11 on the ordinary field: say there is no guide, but only while the
 // native game does not use F11 and no menu, battle, guide or naming owns it.
 bool ordinaryFieldGuideFallbackAvailable() {
     if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
        inputDialogActive() || learningControllerBinding()) return false;
-    if(scene || inBattle() || escMenuActive() || sphereGridOpen() || guideKeysAvailable()) return false;
+    if(scene || inBattle() || escMenuActive() || sphereGridOpen() || guideKeyAvailableOrWaiting()) return false;
     const auto scan=MapVirtualKeyW(VK_F11,MAPVK_VK_TO_VSC_EX);
     return scan<0x80 && configuredKeyboardScanIsFree(scan);
 }
 void noGuideKey(bool) {emitReady(inputHelpText(nativeMenuLanguage()).noGuide);}
 void readPuzzleKey(bool shift) {
     if(readEnteredName()) return;
-    if(gagazetActive()) { guideKey(shift?L"expected":L"step"); return; }
-    bool trial=false;
-    UtilityScript script;trial=!inBattle() && captureUtilityScript(script) && captureCurrentTrial(script)!=nullptr;
-    if(trial || viaPurificoActive()) guideKey(shift?L"expected":L"step"); else repeatSpeech(shift);
+    if(guideKeyAvailableOrWaiting()) guideKey(shift?L"expected":L"step"); else repeatSpeech(shift);
 }
 void beaconKey(bool) {
     adjustSetting(Setting::Beacon,1);
@@ -513,7 +521,7 @@ void modMenuKey(unsigned vk,bool shift) {
 void resetModMenu() { resetWakka(); resetSpherePlanner(); if(active) close(); }
 void installModMenu() {
     installUtilityText();
-    hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeysAvailable); hotkeyWhen(VK_F10,pathKey,guideKeysAvailable);
+    hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
     hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);
