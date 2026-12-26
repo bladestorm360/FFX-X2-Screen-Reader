@@ -23,6 +23,8 @@
 #include "../nav_audio.hpp"
 #include "../owned_nav_target.hpp"
 #include "../pedestal.hpp"
+#include "../puzzle_guide_owned.hpp"
+#include "../camera_direction.hpp"
 #include "../utility_memory.hpp"
 #include "../utility_context.hpp"
 #include "../wall_cues.hpp"

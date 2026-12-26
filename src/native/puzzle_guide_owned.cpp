@@ -1,4 +1,5 @@
 #include "puzzle_guide_owned.hpp"
+#include "game_bindings.hpp"
 #include "puzzle_guide.hpp"
 #include "puzzle_guide_data.hpp"
 #include "puzzle_guide_progress.hpp"
@@ -204,15 +205,18 @@ Entity target(const nav::Scene& observation,const State& state,const PuzzleStep&
 }
 // step is the guide step that wants this push; its own signal decides when
 // the push is done, never the pedestal position.
+std::wstring controlName(const nav::Scene& observation,unsigned raw,const wchar_t* fallback) {
+    auto controls=observation.controls;controls.swap=false;const auto names=copiedControlContext(controls);
+    const unsigned masks[]={0x10,0x20,0x40,0x80,4,8,1,2,0x800,0x100};std::vector<std::wstring> choices;
+    for(unsigned i=0;i<_countof(masks);++i) if(raw&masks[i]) {const auto& name=names.glyphs[0x30+i];if(!name.empty() && name!=L"unassigned control") choices.push_back(name);}
+    for(unsigned i=0;i<4;++i) if(raw&(0x1000u<<i)) {const auto& name=names.glyphs[0x40+(1u<<i)];if(!name.empty() && name!=L"unassigned control") choices.push_back(name);}
+    return choices.empty()?std::wstring(fallback):join(choices,L" or ");
+}
+
 std::wstring instruction(const nav::Scene& observation,const Entity& target,const PuzzleStep* step=nullptr,bool stepDone=false) {
     if(!target.pushControl) return {};PedestalPlan plan;if(!nav::scenePedestalPlan(observation,target,plan)) return L"The current pedestal state is unavailable.";
     if(step) {const auto text=pedestalStepText(plan,stepDone,step->done.low==0x0c0000d9 && step->done.value==1 && target.pushControl==3);if(!text.empty()) return text;}
-    auto controls=observation.controls;controls.swap=false;const auto names=copiedControlContext(controls);const bool single=!plan.moves.empty() && plan.moves.front().mode==PushMode::Single;
-    const unsigned raw=single?observation.confirmMask:0x40;const unsigned masks[]={0x10,0x20,0x40,0x80,4,8,1,2,0x800,0x100};std::vector<std::wstring> choices;
-    for(unsigned i=0;i<_countof(masks);++i) if(raw&masks[i]) {const auto& name=names.glyphs[0x30+i];if(!name.empty() && name!=L"unassigned control") choices.push_back(name);}
-    for(unsigned i=0;i<4;++i) if(raw&(0x1000u<<i)) {const auto& name=names.glyphs[0x40+(1u<<i)];if(!name.empty() && name!=L"unassigned control") choices.push_back(name);}
-    const auto binding=join(choices,L" or ");const auto consent=binding.empty()?single?std::wstring(L"Confirm"):std::wstring(L"the configured push control"):binding;
-    const auto side=describePedestalApproach(plan,target.position,observation.player);return (side.empty()?L"":side+L" ")+describePedestalPlan(plan,target.position,consent);
+    return ownedPedestalInstruction(observation,target,plan);
 }
 // Manual F9 and F10 selection starts from the step the guide last found.
 // A sphere put back where it came from. A pickup step whose `also` says its
@@ -321,6 +325,28 @@ std::wstring puzzleTargetPathOwned(const nav::Scene& observation,const Mesh& mes
         if(!positioned) {target.worker=target.actor=-1;target.id=0;target.position=fallback;target.zone={};}
     }
     return path(observation,mesh,entities,target,false,manual,intentRevision,finish);
+}
+std::wstring ownedPedestalInstruction(const nav::Scene& observation,const Entity& target,const PedestalPlan& plan) {
+    const bool single=!plan.moves.empty() && plan.moves.front().mode==PushMode::Single;
+    std::wstring action;
+    if(single) action=controlName(observation,observation.confirmMask,L"Confirm");
+    else {
+        // Held push consumes raw 0x40, independent of the menu Confirm swap.
+        auto controls=observation.controls;controls.swap=false;
+        auto binding=copiedControlContext(controls).glyphs[0x32];
+        if(binding==L"unassigned control") binding.clear();
+        const auto push=keyboard[5];
+        if(!controls.controller && controls.bindings[push.second]>=28 && controls.bindings[push.second]<128) {
+            // The glyph normally returns only the first assigned slot.
+            controls.bindings[push.first]=128;
+            const auto alternate=copiedControlContext(controls).glyphs[0x32];
+            if(!alternate.empty() && alternate!=L"unassigned control" && alternate!=binding)
+                binding=binding.empty()?alternate:binding+L" or "+alternate;
+        }
+        action=heldPushControl(binding,controls.controller);
+    }
+    const auto side=describePedestalApproach(plan,target.position,observation.player);
+    return (side.empty()?L"":side+L" ")+describePedestalPlan(plan,target.position,action);
 }
 std::wstring ownedGuidePedestalStep(const nav::Scene& observation,const Entity& pedestal) {
     if(nativeGameThread() || !pedestal.pushControl || !enabled.load(std::memory_order_acquire) || !storage.ready()) return {};
