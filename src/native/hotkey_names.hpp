@@ -21,14 +21,15 @@ inline int spokenControllerBinding(int command) {
     return spokenControllerBindingsReady.load(std::memory_order_acquire)?
         spokenControllerBindings[command].load(std::memory_order_relaxed):pad::defaults[command];
 }
-enum class ModKey {Route,PuzzleStep,PuzzlePath};
-// Keyboard: backslash, F9, F10. Controller: the saved binding; mod-layer
+enum class ModKey {Route,PuzzleStep,PuzzlePath,ModMenu};
+// Keyboard: backslash, F9, F10, F8. Controller: the saved binding; mod-layer
 // commands start with View (controller.cpp: View toggles the mod layer).
 inline std::wstring modKeyName(ModKey key,bool onPad=nativeInputUsesController(),unsigned locale=1) {
     const auto& words=inputHelpText(locale);
-    const wchar_t* keyNames[]={locale==1?L"backslash":words.backslash,L"F9",L"F10"};
+    const wchar_t* keyNames[]={locale==1?L"backslash":words.backslash,L"F9",L"F10",L"F8"};
     const auto index=static_cast<unsigned>(key);
     if(!onPad) return keyNames[index];
+    if(key==ModKey::ModMenu) return std::wstring(words.viewThen)+pad::controlNames[pad::Menu];
     const int command=key==ModKey::Route?pad::Route:key==ModKey::PuzzleStep?pad::PuzzleStep:pad::PuzzlePath;
     const int control=spokenControllerBinding(command);
     if(control<0 || control>=pad::Count) return std::wstring(keyNames[index])+words.keyboard;
