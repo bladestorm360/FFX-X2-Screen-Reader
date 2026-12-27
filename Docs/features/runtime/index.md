@@ -20,6 +20,54 @@ owner reads mode after a map load, when the startup byte distinguishes Last
 Mission even if the story value is zero. F8 uses the shared speech settings
 and text plans without reading FFX bindings, locale or field state.
 
+### Startup without a mouse
+
+FFX requests all attached DirectInput devices and dispatches on the low byte
+of each device type. A keyboard alone leaves the game's type 0 mouse lookup
+empty. Startup dereferences that result before reaching the title screen.
+
+`src/proxy/input_fallback.hpp` wraps the nonaggregated ANSI factory requested
+with the FFX or FFX-2 main module handle. FFX-2 crashes the same way at
+startup without a mouse. The wrapper forwards the original enumeration and
+honors callback stop. A successful complete scan for all devices, pointers
+or mice with no mouse adds one `GUID_SysMouse` callback. Creation still tries
+Windows first. An enumerated real mouse keeps its native result, including
+errors. The fallback returns no buffered events and zeroes mouse state.
+It never registers a Windows device or generates desktop input.
+
+Four preallocated factory slots keep the native references on the caller.
+Final release returns a slot for reuse. Additional simultaneous factories
+beyond that bound pass through. The worker needs only a flag to report early
+fallback use once logging starts. The `--startup` suite includes
+`proxy_mouse_fixture.cpp`. Live verification requires reaching the title
+screen with no mouse and repeating with a real mouse attached.
+
+### Startup without a keyboard
+
+Windows can enumerate and create `GUID_SysKeyboard` even when its raw input
+device list contains no keyboard. The FFX factory checks one snapshot of up
+to 64 raw devices when creating that keyboard. A reported keyboard, a failed
+inventory or an oversized list preserves the system result. With no raw
+keyboard, the proxy releases any empty system device and supplies a Win32
+keyboard. A complete matching enumeration that omitted keyboards also gets
+one keyboard callback in this case. Other instance GUIDs pass through.
+
+Four preallocated keyboard slots keep state on the calling thread. The
+foreground game window's message thread reads `GetKeyboardState` once per
+sample. A different polling thread or failed snapshot uses the high bit of
+`GetAsyncKeyState`. The device translates held keys to the 256-byte DirectInput
+format and buffers up to 256 sampled transitions. Peek preserves unread
+records. Focus loss and unacquire clear state and buffered input. A tap wholly
+between samples can be missed. Main and keypad Enter share one virtual key.
+The existing PInput adapter still filters the game's own reads for mod commands.
+
+The startup fixture covers successful but hardware-less system creation,
+missing devices, real keyboard forwarding, focus, held keys, buffered reads
+and reconnect. Live verification requires title navigation with injected
+keys, a keyboard attached mid-session and a fresh start with it attached.
+
+### Native capture and ownership
+
 The native owner captures ready scalars/encoded data. `hooks.cpp`, `hook_calls.cpp`
 and `native_action.hpp` preserve original argument stacks, registers, return and
 callee cleanup; handlers do not reconstruct arbitrary guessed native prototypes.
