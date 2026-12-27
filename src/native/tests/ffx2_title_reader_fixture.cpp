@@ -10,7 +10,7 @@
 namespace {
 constexpr uintptr_t Exe=0x400000,Module=0x20000000,Table=Module+0xc248,Mission=0x30000000,MissionTable=Mission+0x9200;
 int checks=0,failures=0;
-unsigned epoch=7,emissions=0,refusals=0,imageQueries=0,unknownRows=0,captures=0;
+unsigned epoch=7,emissions=0,refusals=0,imageQueries=0,captures=0;
 bool nativeOwner=true,accept=true,emitAccepted=true;
 void (*beforeEmit)()=nullptr;
 ffx::Handler enter=nullptr,leave=nullptr;
@@ -106,9 +106,8 @@ int main(int argc,char** argv) {
     put(Module+0xc664,-1);put(Module+0x170634,0u);put(Module+0x970690,0u);
     logCaptureHandler=[](const LogCapture& value) noexcept {
         if(std::strstr(value.format.data(),"refused")) ++refusals;
-        if(std::strstr(value.format.data(),"image/signature") || std::strstr(value.format.data(),"unresolved sprite"))
+        if(std::strstr(value.format.data(),"image/signature"))
             check(!nativeOwner,"title diagnostics run on the worker");
-        if(std::strstr(value.format.data(),"unresolved sprite")) ++unknownRows;
     };
     if(argc==2) {
         if(!std::strcmp(argv[1],"dispatcher")) {
@@ -209,8 +208,8 @@ int main(int argc,char** argv) {
     tick(99);expect(L"","out-of-range cursor stays silent");
     tick(2);expect(L"","native skipped spacer stays silent");
     tick(3);expect(L"","extra row absent in two-row mode");
-    put(Module+0x1705f0,1u);tick(3);expect(L"","unresolved optional sprite stays silent");
-    tick(3);check(unknownRows==1,"unresolved optional sprite logs once");
+    put(Module+0x1705f0,1u);tick(3);expect(L"New Game Plus","cleared-save row speaks New Game Plus");
+    tick(3);expect(L"","held New Game Plus row does not repeat");
     put(Module+0x970690,1u);tick(0);expect(L"New Game","ordinary input ignores transition-only busy flag");
     put(Module+0x170634,1u);put(Module+0x17062c,2u);
     tick(1);expect(L"","transition branch requires busy flag clear even at final stage");

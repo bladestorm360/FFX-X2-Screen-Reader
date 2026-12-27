@@ -1,4 +1,4 @@
-// FFX-2 title screen reader: speaks New Game and Load Game as the cursor moves.
+// FFX-2 title screen reader: speaks New Game, Load Game and New Game Plus as the cursor moves.
 #if FFX2_SUPPORT
 #include "x2_boot.hpp"
 #include "events.hpp"
@@ -15,12 +15,12 @@ namespace {
 // magic_0353.dll (main story): d6e0566b07f80290a627a5c1706662150a23d3f4b41e944795931976bc21948c.
 // magic_0354.dll (Last Mission): 2689e44ae91c8868e0a2163e067f23dad2a3c45c8ba8f06ff64c416e5d8e5e40.
 struct Layout {unsigned table,update,cursor,image;bool(*writers)(uintptr_t);bool(*ready)(uintptr_t);};
-enum class TitleReport : unsigned { Focus, ImageMismatch, UnknownSprite };
+enum class TitleReport : unsigned { Focus, ImageMismatch };
 struct TitleSnapshot { unsigned cursor=0,count=0,ticket=0; TitleReport report=TitleReport::Focus; };
 uintptr_t observedTable=0,module=0;
 const Layout* layout=nullptr;
 unsigned lastCursor=~0u,nextTicket=0,pendingTicket=0,pendingEpoch=0;
-bool qualified=false,refusalLogged=false,unknownRowLogged=false;
+bool qualified=false,refusalLogged=false;
 // Native owns focus history. Preparation returns only a lock-free receipt.
 std::atomic<unsigned> activeTicket{0},completion{0};
 static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -137,11 +137,6 @@ void titleAfter(Event& e) {
     snapshot.cursor=read<unsigned>(base+layout->cursor,~0u);
     // Native input and drawing skip row 2 even in the four-record layout.
     if(snapshot.cursor>=snapshot.count || snapshot.cursor==2 || snapshot.cursor==lastCursor) return;
-    if(snapshot.cursor==3) {
-        suspendTitle();lastCursor=3;
-        reportOnce(TitleReport::UnknownSprite,unknownRowLogged);
-        return;
-    }
     nextTicket=(nextTicket+1)&0x7fffffffu;
     if(!nextTicket) ++nextTicket;
     snapshot.ticket=nextTicket;
@@ -157,15 +152,11 @@ void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
         recordLog("FFX-2 title reader refused: title overlay image/signature mismatch");
         return;
     }
-    if(snapshot.report==TitleReport::UnknownSprite) {
-        recordLog("FFX-2 title row 3 silent: unresolved sprite label");
-        return;
-    }
-    if((snapshot.count!=2 && snapshot.count!=4) || snapshot.cursor>1 ||
+    if((snapshot.count!=2 && snapshot.count!=4) || snapshot.cursor==2 || snapshot.cursor>=snapshot.count ||
         snapshot.ticket!=activeTicket.load(std::memory_order_acquire)) return;
-    // Two labels were confirmed in the live cursor receipt. The optional third
-    // selectable sprite has no recovered text; do not invent its action name.
-    const wchar_t* label=snapshot.cursor==0?L"New Game":L"Load Game";
+    // Row 3 exists only with a cleared save; checked live, it is the New Game
+    // Plus sprite drawn above New Game.
+    const wchar_t* label=snapshot.cursor==0?L"New Game":snapshot.cursor==1?L"Load Game":L"New Game Plus";
     auto anchor=header;anchor.ticketSource=&activeTicket;anchor.ticket=snapshot.ticket;
     (void)speechq::emitOwned(label,anchor,"ffx2-title",false,true);
     // An attempted emission is settled even when speech is disabled or modal.
