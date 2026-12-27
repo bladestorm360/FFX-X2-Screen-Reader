@@ -708,7 +708,8 @@ int main() {
 #if FFX2_SUPPORT
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installModMenu();
-    check(keys.size()==1 && keys.count(VK_F8),"only X-2 settings registered");
+    check(keys.size()==2 && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 settings and repeat registered");
+    {const auto before=repeats;keys[VK_F11](false);check(repeats==before+1,"X-2 F11 repeats speech");}
     setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);
     const auto updates=navUpdates;
     pressForTest(VK_F8);

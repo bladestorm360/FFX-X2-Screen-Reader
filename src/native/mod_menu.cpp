@@ -560,6 +560,9 @@ void installModMenu() {
             snapshot.epoch=generation();
             openModMenu(snapshot);
         });
+        // Menu readers speak the headline only when Autodetail is off; F11
+        // repeats the complete line with its help text.
+        hotkey(VK_F11,repeatSpeech);
         return;
     }
 #endif
