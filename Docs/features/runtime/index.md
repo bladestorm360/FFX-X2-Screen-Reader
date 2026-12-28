@@ -19,6 +19,38 @@ The startup fixture exercises the proxy entry point, scans that succeed, stop
 or fail, real device forwarding, unrelated creation errors and inert state.
 Confirmation on the affected desktop requires starting with Mouse Keys off.
 
+## Startup without a raw keyboard
+
+The FFX and FFX-2 ANSI DirectInput factory qualifies the system keyboard in
+the game's device enumeration callback. The Raw Input inventory must
+successfully establish a local system without a raw keyboard. Remote Desktop,
+failed inventories, unrelated device errors, and direct creations outside the
+enumeration callback preserve the system path. If the system offers a
+keyboard, the candidate retains that COM device. Its input gets first choice
+on each acquisition. An empty native read with an actual window key edge
+allows the candidate to use window input for that acquisition.
+
+The same thread owns the foreground cooperative window and the fallback.
+Its window subclass observes key and focus events without consuming them.
+The existing Windows message handler relays a key before suppressing it for
+a mod command so the normal PInput adapter still owns that command. The
+fallback carries the event's scan code and extended bit through to DirectInput.
+PInput's state read gets a single pulse for a tap between reads. Buffered
+reads get ordered press and release records and support Peek. A keyboard
+buffer starts disabled and is bounded when the game installs one.
+
+Focus loss retires held keys, pending presses and buffered events even if
+the game stops polling. Foreground reacquisition starts clean. The existing
+resource gate and epoch also retire pre-load or in-load edges. The fallback
+uses the system Common Controls library for its window subclass and uses
+no polling thread or desktop-wide hooks.
+
+The x86 startup fixture uses a hidden test window and controlled device
+inventory to exercise the real subclass, keyboard-only factory, retained
+native device, lost focus, load boundary and ordinary mouse forwarding.
+FFX and FFX-2 title and menu checks with the actual software keyboard or
+other non-raw input source remain player-side.
+
 ## Initialization and ownership
 
 `src/proxy/dinput8_proxy.cpp` forwards the native DirectInput API and starts the

@@ -1,7 +1,6 @@
 #pragma once
 #include "../native/log_capture.hpp"
-#define DIRECTINPUT_VERSION 0x0800
-#include <dinput.h>
+#include "window_keyboard.hpp"
 
 namespace ffx::proxy {
 // FFX may finish input setup before the bootstrap worker starts the logger.
@@ -11,6 +10,7 @@ inline std::atomic_flag mouseLogged=ATOMIC_FLAG_INIT;
 inline void reportInputFallback() {
     if(mouseUsed.load() && logCaptureHandler.load() && !mouseLogged.test_and_set())
         recordLog("DirectInput: no system mouse available, using an inert mouse for FFX.");
+    reportWindowKeyboard();
 }
 
 constexpr DWORD mouseType=DI8DEVTYPE_MOUSE | (DI8DEVTYPEMOUSE_TRADITIONAL<<8);
@@ -23,41 +23,6 @@ inline DIDEVICEINSTANCEA mouseInstance() {
     strcpy_s(item.tszProductName,"FFX inert mouse");
     return item;
 }
-
-class FallbackDevice : public IDirectInputDevice8A {
-protected:
-    std::atomic<ULONG> refs{0};
-public:
-    HRESULT WINAPI QueryInterface(REFIID iid,void** out) override {
-        if(!out) return E_POINTER;
-        *out=nullptr;
-        if(iid!=__uuidof(IUnknown) && iid!=IID_IDirectInputDevice8A) return E_NOINTERFACE;
-        *out=this;
-        AddRef();
-        return S_OK;
-    }
-    ULONG WINAPI AddRef() override {return ++refs;}
-    ULONG WINAPI Release() override {return --refs;}
-    HRESULT WINAPI EnumObjects(LPDIENUMDEVICEOBJECTSCALLBACKA,void*,DWORD) override {return DI_OK;}
-    HRESULT WINAPI GetProperty(REFGUID,LPDIPROPHEADER) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI SetEventNotification(HANDLE) override {return DI_OK;}
-    HRESULT WINAPI GetObjectInfo(LPDIDEVICEOBJECTINSTANCEA,DWORD,DWORD) override {return DIERR_OBJECTNOTFOUND;}
-    HRESULT WINAPI RunControlPanel(HWND,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI Initialize(HINSTANCE,DWORD,REFGUID) override {return DIERR_ALREADYINITIALIZED;}
-    HRESULT WINAPI CreateEffect(REFGUID,LPCDIEFFECT,LPDIRECTINPUTEFFECT*,IUnknown*) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI EnumEffects(LPDIENUMEFFECTSCALLBACKA,void*,DWORD) override {return DI_OK;}
-    HRESULT WINAPI GetEffectInfo(LPDIEFFECTINFOA,REFGUID) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI GetForceFeedbackState(DWORD*) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI SendForceFeedbackCommand(DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI EnumCreatedEffectObjects(LPDIENUMCREATEDEFFECTOBJECTSCALLBACK,void*,DWORD) override {return DI_OK;}
-    HRESULT WINAPI Escape(LPDIEFFESCAPE) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI SendDeviceData(DWORD,LPCDIDEVICEOBJECTDATA,DWORD*,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI EnumEffectsInFile(LPCSTR,LPDIENUMEFFECTSINFILECALLBACK,void*,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI WriteEffectToFile(LPCSTR,DWORD,LPDIFILEEFFECT,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI BuildActionMap(LPDIACTIONFORMATA,LPCSTR,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI SetActionMap(LPDIACTIONFORMATA,LPCSTR,DWORD) override {return DIERR_UNSUPPORTED;}
-    HRESULT WINAPI GetImageInfo(LPDIDEVICEIMAGEINFOHEADERA) override {return DIERR_UNSUPPORTED;}
-};
 
 // Process-lifetime storage. The device has no mutable input state, window,
 // event handle or buffer to retain across Acquire or Release.
@@ -100,17 +65,28 @@ inline InertMouse inertMouse;
 class InputFactory final : public IDirectInput8A {
     std::atomic<IDirectInput8A*> source{nullptr};
     std::atomic<ULONG> refs{0};
-    // The game creates its mouse in the enumeration callback. Authorize
-    // only the synthetic callback on this thread and this factory.
-    static inline thread_local InputFactory* syntheticMouseOwner=nullptr;
+    enum class Candidate {None,MissingMouse,NativeKeyboard,MissingKeyboard};
+    struct Callback {InputFactory* factory;Candidate device;};
+    static inline thread_local Callback current{nullptr,Candidate::None};
+    struct CallbackScope {
+        Callback previous=current;
+        explicit CallbackScope(Callback callback) {current=callback;}
+        ~CallbackScope() {current=previous;}
+    };
     struct Enumeration {
+        InputFactory* factory;
         LPDIENUMDEVICESCALLBACKA callback;
         void* context;
-        bool mouse=false,stopped=false;
+        bool keyboardEligible;
+        bool mouse=false,keyboard=false,stopped=false;
     };
     static BOOL CALLBACK visit(const DIDEVICEINSTANCEA* item,void* data) {
         auto& scan=*static_cast<Enumeration*>(data);
-        if(GET_DIDEVICE_TYPE(item->dwDevType)==DI8DEVTYPE_MOUSE) scan.mouse=true;
+        const auto type=GET_DIDEVICE_TYPE(item->dwDevType);
+        if(type==DI8DEVTYPE_MOUSE) scan.mouse=true;
+        if(type==DI8DEVTYPE_KEYBOARD) scan.keyboard=true;
+        const bool local=scan.keyboardEligible && type==DI8DEVTYPE_KEYBOARD && item->guidInstance==GUID_SysKeyboard;
+        CallbackScope scope({scan.factory,local?Candidate::NativeKeyboard:Candidate::None});
         const BOOL result=scan.callback(item,scan.context);
         scan.stopped=result==DIENUM_STOP;
         return result;
@@ -136,32 +112,50 @@ public:
         return remaining;
     }
     HRESULT WINAPI EnumDevices(DWORD type,LPDIENUMDEVICESCALLBACKA callback,void* context,DWORD flags) override {
-        struct Scope {
-            InputFactory* previous=syntheticMouseOwner;
-            Scope() {syntheticMouseOwner=nullptr;}
-            ~Scope() {syntheticMouseOwner=previous;}
-        } scope;
+        CallbackScope scope({nullptr,Candidate::None});
         const bool mouse=type==DI8DEVCLASS_ALL || type==DI8DEVCLASS_POINTER || type==DI8DEVTYPE_MOUSE;
-        if(!callback || !mouse || (flags!=DIEDFL_ATTACHEDONLY && flags!=DIEDFL_ALLDEVICES))
+        const bool keyboard=type==DI8DEVCLASS_ALL || type==DI8DEVCLASS_KEYBOARD || type==DI8DEVTYPE_KEYBOARD;
+        if(!callback || (!mouse && !keyboard) || (flags!=DIEDFL_ATTACHEDONLY && flags!=DIEDFL_ALLDEVICES))
             return source.load()->EnumDevices(type,callback,context,flags);
-        Enumeration scan{callback,context};
+        Enumeration scan{this,callback,context,keyboard && localRawKeyboardAbsent()};
         const HRESULT result=source.load()->EnumDevices(type,visit,&scan,flags);
-        if(SUCCEEDED(result) && !scan.stopped && !scan.mouse) {
+        if(FAILED(result) || scan.stopped) return result;
+        if(scan.keyboardEligible && !scan.keyboard) {
+            const auto item=keyboardInstance();
+            CallbackScope synthetic({this,Candidate::MissingKeyboard});
+            if(callback(&item,context)==DIENUM_STOP) return result;
+        }
+        if(mouse && !scan.mouse) {
             const auto item=mouseInstance();
-            syntheticMouseOwner=this;
+            CallbackScope synthetic({this,Candidate::MissingMouse});
             callback(&item,context);
         }
         return result;
     }
     HRESULT WINAPI CreateDevice(REFGUID guid,IDirectInputDevice8A** out,IUnknown* outer) override {
         const HRESULT result=source.load()->CreateDevice(guid,out,outer);
+        if(!out || outer || current.factory!=this) return result;
         const bool missing=result==DIERR_DEVICENOTREG || result==DIERR_NOTFOUND || result==REGDB_E_CLASSNOTREG;
-        if(!missing || !out || outer || guid!=GUID_SysMouse || syntheticMouseOwner!=this) return result;
-        inertMouse.AddRef();
-        *out=&inertMouse;
-        mouseUsed=true;
-        reportInputFallback();
-        return DI_OK;
+        if(missing && guid==GUID_SysMouse && current.device==Candidate::MissingMouse) {
+            inertMouse.AddRef();
+            *out=&inertMouse;
+            mouseUsed=true;
+            reportInputFallback();
+            return DI_OK;
+        }
+        if(guid!=GUID_SysKeyboard || (current.device!=Candidate::NativeKeyboard && current.device!=Candidate::MissingKeyboard))
+            return result;
+        IDirectInputDevice8A* native=nullptr;
+        if(SUCCEEDED(result)) {
+            native=*out;
+            if(!native) return result;
+        } else if(!missing) return result;
+        for(auto& device:keyboardCandidates) {
+            if(!device.claim(native)) continue;
+            *out=&device;
+            return native?result:DI_OK;
+        }
+        return result;
     }
     HRESULT WINAPI GetDeviceStatus(REFGUID guid) override {return source.load()->GetDeviceStatus(guid);}
     HRESULT WINAPI RunControlPanel(HWND window,DWORD flags) override {return source.load()->RunControlPanel(window,flags);}

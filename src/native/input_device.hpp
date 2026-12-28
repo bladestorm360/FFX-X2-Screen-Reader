@@ -20,4 +20,9 @@ inline bool observeInputDeviceAt(bool controller,uint64_t stamp) {
 }
 inline void observeInputDevice(bool controller) {observeInputDeviceAt(controller,GetTickCount64());}
 inline bool nativeInputUsesController() {return (inputDeviceMark.load()&1)!=0;}
+
+// The proxy sees ordinary Win32 keys in the game's window procedure. Keys
+// removed by the mod's message filter reach the same synthetic device here.
+using SuppressedKeyboardSink=void(*)(const MSG&) noexcept;
+inline std::atomic<SuppressedKeyboardSink> suppressedKeyboardSink{nullptr};
 }

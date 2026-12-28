@@ -258,13 +258,13 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--profile" goto success
 :startup
-cl /nologo /W4 /EHa /std:c++17 /MT /Fe:proxy_startup_fixture.exe "%TEST_SRC%proxy_startup_fixture.cpp" "%TEST_SRC%..\..\proxy\dinput8_proxy.cpp" /link dxguid.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /Fe:proxy_startup_fixture.exe "%TEST_SRC%proxy_startup_fixture.cpp" "%TEST_SRC%..\..\proxy\dinput8_proxy.cpp" /link dxguid.lib user32.lib comctl32.lib
 if not "%errorlevel%"=="0" goto failed
 .\proxy_startup_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 .\proxy_startup_fixture.exe --speech
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:proxy_mouse_fixture.exe "%TEST_SRC%proxy_mouse_fixture.cpp" /link dxguid.lib
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:proxy_mouse_fixture.exe "%TEST_SRC%proxy_mouse_fixture.cpp" /link dxguid.lib dinput8.lib user32.lib comctl32.lib
 if not "%errorlevel%"=="0" goto failed
 .\proxy_mouse_fixture.exe
 if not "%errorlevel%"=="0" goto failed

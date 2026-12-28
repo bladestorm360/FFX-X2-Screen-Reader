@@ -5,6 +5,7 @@
 #endif
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
+#include "keyboard_scan.hpp"
 #include <atomic>
 #include <utility>
 #include "controller.hpp"
@@ -31,21 +32,8 @@ bool readerModifierHeld(const std::array<uint8_t,256>& keys) {
 }
 // DirectInput uses Japanese-106 key codes on type-7 keyboards even with
 // a US layout. Restore the scan code before translating with the active layout.
-unsigned physicalScan(unsigned dik) {
-    if(!japaneseScanCodes) return dik;
-    switch(dik) {
-    case DIK_CIRCUMFLEX: return 0x0d;
-    case DIK_AT: return 0x1a;
-    case DIK_LBRACKET: return 0x1b;
-    case DIK_COLON: return 0x28;
-    case DIK_KANJI: return 0x29;
-    case DIK_RBRACKET: return 0x2b;
-    case DIK_BACKSLASH: return 0x73;
-    default: return dik;
-    }
-}
 unsigned virtualKey(unsigned dik) {
-    const auto scan=physicalScan(dik);
+    const auto scan=keyboardScan::physical(dik,japaneseScanCodes);
     return MapVirtualKeyW(scan & 0x80 ? 0xe000 | (scan & 0x7f) : scan, MAPVK_VSC_TO_VK_EX);
 }
 void deviceState(Event& e) {

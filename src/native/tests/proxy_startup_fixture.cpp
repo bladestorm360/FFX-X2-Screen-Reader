@@ -14,6 +14,8 @@ namespace {
  DWORD owner=0,caller=0;
 }
 namespace ffx {
+bool nativeResourceLoading() noexcept {return false;}
+unsigned generation() {return 1;}
 bool startSpeech(HMODULE,const wchar_t*) {
     owner=GetCurrentThreadId();SetEvent(speechStarted);
     if(WaitForSingleObject(releaseSpeech,5000)!=WAIT_OBJECT_0) std::abort();

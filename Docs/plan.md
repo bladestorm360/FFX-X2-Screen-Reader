@@ -32,6 +32,11 @@ targeted integration checks. FFX is uninstalled on the development host.
   DirectInput enumeration. Windows gets the creation request first. The x86
   startup suite passed with real device, failure, callback and forwarding
   cases. Confirmation with Mouse Keys off on the desktop in #69 is pending.
+  The owner subsequently requested the keyboard revision from the same PR.
+  [Window-keyboard compatibility](features/runtime/index.md#startup-without-a-raw-keyboard)
+  uses the cooperative window's key and focus events, preserves native
+  errors, and retains the native keyboard until an acquisition needs the
+  window stream. It preserves short taps without polling all Win32 keys.
 - #73 integrates Macalania sphere approach, release and completion behavior
   with existing interruption and arrival handling. A guide read can arm the
   bridge cue. The native completion query owns its consumption. Ramp shortcuts

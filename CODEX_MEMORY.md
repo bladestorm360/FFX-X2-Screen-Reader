@@ -11,6 +11,11 @@ mode-specific readers. [The #74 hand-merge](Docs/plan.md#december28-ffx-2-title-
 adds opt-in title and main-story menu speech with context-owned F11 repeat.
 Local gameplay confirmation is pending.
 
+The [keyboard follow-up to #75](Docs/features/runtime/index.md#startup-without-a-raw-keyboard)
+uses the game's own window events when the local raw keyboard is absent.
+It preserves short taps for PInput and clears them on focus loss and loads.
+Real FFX and FFX-2 software-keyboard confirmation is pending.
+
 [Field camera cues](Docs/features/navigation/index.md) use the cut's own
 speech request outside a route. Movement can cancel an earlier observation
 without silencing a subsequent camera change.

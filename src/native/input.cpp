@@ -61,6 +61,13 @@ void received(Event& e) {
     if(!down && !up) return;
     const unsigned vk = static_cast<unsigned>(message.wParam);
     if(vk>=swallowedMessages.size()) return;
+    const auto suppressMessage=[&] {
+        if(keyboard) {
+            const auto relay=suppressedKeyboardSink.load(std::memory_order_acquire);
+            if(relay) relay(message);
+        }
+        message.message=WM_NULL;write<MSG>(e.args[0],message);
+    };
     if(up && vk==VK_ESCAPE) escOpeningInput.released();
     if(!modEnabled.load() || !gameFocused() || utilityConsoleActive()) {
         // Opening the console changes focus before F1 is necessarily released.
@@ -69,7 +76,7 @@ void received(Event& e) {
         if(down && !(message.lParam&(1u<<30))) swallowedMessages[vk]=false;
         const bool captured=swallowedMessages[vk];
         if(up) swallowedMessages[vk]=false;
-        if(captured) {message.message=WM_NULL;write<MSG>(e.args[0],message);}
+        if(captured) suppressMessage();
         return;
     }
     if(down && !(message.lParam & (1u<<30))) observeInputDevice(false);
@@ -97,9 +104,7 @@ void received(Event& e) {
     }
     const bool suppress=swallowedMessages[vk] || (repeat && modal);
     if(up) swallowedMessages[vk]=false;
-    if(suppress) {
-        message.message=WM_NULL; write<MSG>(e.args[0],message);
-    }
+    if(suppress) suppressMessage();
 }
 void drainKeys() {
     if(!nativeGameThread()) return;

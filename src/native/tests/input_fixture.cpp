@@ -5,6 +5,7 @@
 #endif
 #include "../esc_opening_input.hpp"
 #include "../events.hpp"
+#include "../input_device.hpp"
 #include "../mod_state.hpp"
 #include "../controller.hpp"
 #define DIRECTINPUT_VERSION 0x0800
@@ -96,6 +97,9 @@ bool output(const wchar_t*,bool,const char*) {++inputPressure;return true;}
 }
 using namespace ffx;
 static unsigned pressed=0, shifted=0;
+static unsigned relayedKeys=0;
+static MSG relayedMessage{};
+static void relayForTest(const MSG& message) noexcept {++relayedKeys;relayedMessage=message;}
 static unsigned helpPresses=0;
 static bool slashUnbound=true;
 static bool helpContext() {return slashUnbound;}
@@ -232,6 +236,18 @@ int main() {
     Event update; update.ecx=reinterpret_cast<uintptr_t>(nativeKeyboard.data()); fire(0x22d770,update);
     check(events.count(0x22d770) && reinterpret_cast<uintptr_t*>(device)[9]!=0x10000,
           "native PInput keyboard update patches synthetic 32-entry vtable without capabilities");
+    const MSG originalMessage=msg;
+    suppressedKeyboardSink.store(relayForTest);
+    msg.message=WM_KEYDOWN;msg.wParam='N';msg.lParam=0x310000;msg.time=17;
+    fire(0xffff0000,message);
+    check(msg.message==WM_NULL && relayedKeys==1 && relayedMessage.message==WM_KEYDOWN &&
+        relayedMessage.lParam==0x310000 && relayedMessage.time==17,"divert the original key to the fallback before suppression");
+    msg.message=WM_KEYUP;fire(0xffff0000,message);
+    check(msg.message==WM_NULL && relayedKeys==2 && relayedMessage.message==WM_KEYUP,"relay the matching release");
+    msg.message=WM_KEYDOWN;msg.wParam=VK_F12;fire(0xffff0000,message);
+    check(msg.message==WM_KEYDOWN && relayedKeys==2,"ordinary Win32 messages reach the window without relay");
+    suppressedKeyboardSink.store(nullptr);
+    msg=originalMessage;
     std::array<uint8_t,256> keys{};
     Event state; state.args[0]=object; state.args[1]=256; state.args[2]=reinterpret_cast<uintptr_t>(keys.data());
     constexpr unsigned functionScans[]={DIK_F1,DIK_F2,DIK_F3,DIK_F4,DIK_F5,DIK_F6,DIK_F7,DIK_F8,DIK_F9,DIK_F10,DIK_F11,DIK_F12};
