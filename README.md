@@ -85,7 +85,12 @@ Version 1.0.4 updates Cloister guidance, field routes, battle indexing, Monster 
 ## Building from source
 
 Install Visual Studio 2022 or later with the C++ desktop workload, x86 tools,
-C++/CLI support and CMake. Python 3 must be on PATH. From a fresh clone, run
+C++/CLI support and CMake. Install the .NET Framework 4.8 SDK to supply
+the x86 `MSCOREE.lib` for the launcher. It is available in [Visual Studio
+Installer](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-community)
+or in [Microsoft's .NET Framework 4.8 Developer Pack](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48).
+
+Python 3 must be on PATH. From a fresh clone, run
 `.\tools\fetch_deps.ps1` in PowerShell to verify and unpack the locked MinHook and
 SDL3 downloads. Then run the build in Command Prompt from the repository root.
 
