@@ -7,7 +7,9 @@ menus. #72 is closed. #75 adopts the mouse-only startup fix, with offline
 startup checks passed and #69 desktop confirmation pending. FFX-2 main story
 and Last Mission are full public release targets. The
 separately staged #68 foundation supplies startup and mode identity for
-later mode-specific readers.
+mode-specific readers. [The #74 hand-merge](Docs/plan.md#december28-ffx-2-title-and-menu-hand-merge)
+adds opt-in title and main-story menu speech with context-owned F11 repeat.
+Local gameplay confirmation is pending.
 
 [Field camera cues](Docs/features/navigation/index.md) use the cut's own
 speech request outside a route. Movement can cancel an earlier observation

@@ -38,6 +38,18 @@ void inputBoundary(unsigned requests) {
     recordLog("FFX-2 mode: %s",mode==Ffx2Mode::LastMission?"Last Mission":"main game");
 }
 }
+bool ffx2ModMenuAvailable() {
+    if(!nativeGameThread() || !nativeReaderResourcesReady()) return false;
+    if(ffx2TitleAcceptsInput() || ffx2NativeMenuAcceptsInput()) return true;
+    if(!sawMapLoad.load(std::memory_order_acquire) || !ffx2MainStory()) return false;
+    const auto base=address(0);
+    const auto controller=base+ffx2Rva(Ffx2Only::FieldController);
+    // The field can set its control bits during actor reselection. It must
+    // also have a current controlled actor, with neither a hold nor battle.
+    return read<uint8_t>(base+ffx2Rva(Ffx2Only::BattlePhase),0xff)==0 &&
+        (read<uint8_t>(controller,0)&3)==3 && read<uint16_t>(controller+0x1a,0xffff)==0 &&
+        read<uintptr_t>(base+ffx2Rva(Ffx2Only::ControlledActor),0)!=0;
+}
 void startFfx2(bool& initializedHooks) {
     if(MH_Initialize()!=MH_OK) {recordLog("FFX-2 input refused: MinHook unavailable");return;}
     initializedHooks=true;
@@ -47,6 +59,9 @@ void startFfx2(bool& initializedHooks) {
     hook(0x46fed0,beginLoad,nullptr);
     hook(0x5093b0,beginLoad,nullptr);
     configureOwnerReset(resetOnOwner,nullptr);
+    // Menu readers are optional: a refused signature leaves keyboard speech intact.
+    if(!installFfx2TopMenu()) recordLog("FFX-2 top menu reader unavailable");
+    if(!installFfx2Title()) recordLog("FFX-2 title reader unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))

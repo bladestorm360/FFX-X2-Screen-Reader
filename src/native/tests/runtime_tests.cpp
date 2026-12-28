@@ -28,6 +28,16 @@ void processDomainFixture(const speechq::Header& header,const std::wstring& owne
     domainOwner=GetCurrentThreadId();
     speechq::emitOwned(text,header,"domain-fixture",false,false);
 }
+std::atomic<unsigned> menuFocusRevision{2};
+void processTicketedFocus(const speechq::Header& header,const std::wstring& owned) {
+    unsigned ticket=0;
+    if(!speechq::ownedSnapshot(header,owned,ticket)) return;
+    auto focus=header;
+    focus.ticketSource=&menuFocusRevision;
+    focus.ticket=ticket;
+    if(ticket==2) speechq::emitOwned(L"Selected row",focus,"test-focus",false,false,L"Selected row. Help.");
+    else speechq::emitOwned(L"Old row",focus,"test-focus",false,false,L"Old row. Stale help.");
+}
 size_t queuedLogBytesForTest() noexcept;
 unsigned droppedLogsForTest() noexcept;
 std::atomic<HANDLE> speechWaitEntered{nullptr},speechWaitResume{nullptr};
@@ -414,6 +424,23 @@ int main() {
             while(ffx::domainResetEpoch!=resetEpoch && GetTickCount64()<retiredBy) Sleep(1);
             require(ffx::domainResetEpoch==resetEpoch,"owned domains retire despite rejected full-queue generation marker");
             puts("PASS: full capture pressure cannot retain old-generation audio domain state after reset.");
+        }
+        {
+            ffx::speechq::registerDomain(ffx::speechq::Ffx2MenuDomain,ffx::processTicketedFocus,nullptr);
+            const auto beforeFocus=count();
+            const unsigned current=2,stale=1;
+            require(ffx::speechq::captureDomain(ffx::speechq::Ffx2MenuDomain,current,ffx::generation()),"capture current menu focus");
+            require(ffx::speechq::captureDomain(ffx::speechq::Ffx2MenuDomain,stale,ffx::generation()),"capture superseded focus behind current");
+            ffx::repeatSpeech(false);waitCount(beforeFocus+2);
+            record(beforeFocus,text,256);
+            require(!wcscmp(text,L"Selected row"),"native focus speaks its headline");
+            record(beforeFocus+1,text,256);
+            require(!wcscmp(text,L"Selected row. Help."),"superseded focus cannot replace F11 history");
+            ffx::menuFocusRevision=3;
+            ffx::repeatSpeech(false);waitCount(beforeFocus+3);
+            record(beforeFocus+2,text,256);
+            require(!wcscmp(text,L"Nothing to repeat"),"F11 cannot replay focus after its context retires");
+            puts("PASS: ticketed focus and F11 through owned capture, preparation and speech delivery.");
         }
         const auto beforeModalRepeat=count();
         require(ffx::output(L"Last navigation announcement",false,"navigation-path"),"capture repeat history before modal");

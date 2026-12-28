@@ -15,7 +15,10 @@ using namespace ffx;
 unsigned epoch=1,resets=0,directResets=0,menuResets=0,started=0,announcements=0,reads=0;
 unsigned story=0;
 uint8_t mission=0;
-bool readable=true,enabled=true;
+bool readable=true,enabled=true,resources=true,titleInput=false,menuInput=false;
+uint8_t battlePhase=0,fieldControl=0;
+uint16_t fieldHold=0;
+uintptr_t fieldActor=0;
 Handler request=nullptr,load=nullptr;
 void (*reset)()=nullptr;
 void check(bool ok,const char* why) {
@@ -30,6 +33,10 @@ bool copy(uintptr_t source,void* out,size_t size) {
     if(!readable) return false;
     if(source==0x400000+0x9c5570 && size==1) std::memcpy(out,&mission,size);
     else if(source==0x400000+0x12ef654 && size==4) std::memcpy(out,&story,size);
+    else if(source==0x400000+ffx2Rva(Ffx2Only::BattlePhase) && size==1) std::memcpy(out,&battlePhase,size);
+    else if(source==0x400000+ffx2Rva(Ffx2Only::FieldController) && size==1) std::memcpy(out,&fieldControl,size);
+    else if(source==0x400000+ffx2Rva(Ffx2Only::FieldController)+0x1a && size==2) std::memcpy(out,&fieldHold,size);
+    else if(source==0x400000+ffx2Rva(Ffx2Only::ControlledActor) && size==sizeof fieldActor) std::memcpy(out,&fieldActor,size);
     else check(false,"unexpected game memory read");
     return true;
 }
@@ -61,6 +68,13 @@ bool hook(unsigned id,Handler before,Handler after) {
     return true;
 }
 bool enableHooks() {return enabled;}
+bool nativeGameThread() {return true;}
+bool nativeReaderResourcesReady() noexcept {return resources;}
+bool ffx2TitleAcceptsInput() {return titleInput;}
+bool ffx2NativeMenuAcceptsInput() {return menuInput;}
+unsigned readerInstalls=0;
+bool installFfx2TopMenu() {++readerInstalls;return false;}
+bool installFfx2Title() {++readerInstalls;return false;}
 }
 int main() {
     using namespace ffx;
@@ -88,10 +102,15 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
+    check(readerInstalls==4,"menu and title readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();
     check(!reads,"startup mode is not ready before the first load");
+    check(!ffx2ModMenuAvailable() && !reads,"F8 unavailable before the first title or field");
+    titleInput=true;check(ffx2ModMenuAvailable(),"interactive title allows F8");
+    resources=false;check(!ffx2ModMenuAvailable(),"loading overrides the title context");
+    resources=true;titleInput=false;
     modToggleRequests=1;serviceModToggle();
     check(!modEnabled && resets && menuResets && directResets,"off retires modal input");
     const auto before=generation();
@@ -103,5 +122,12 @@ int main() {
     check(reads==2,"first enabled owner update after loading observes mode");
     modToggleRequests=2;serviceModToggle();
     check(modEnabled && modResumeEpoch==generation() && announcements==1,"rapid off/on preserves final state");
+    menuInput=true;check(ffx2ModMenuAvailable(),"supported native menu allows F8");
+    menuInput=false;
+    fieldControl=3;
+    check(!ffx2ModMenuAvailable(),"control bits with no actor leave F8 with the game");
+    fieldActor=0x700000;check(ffx2ModMenuAvailable(),"controllable story field allows F8");
+    fieldHold=1;check(!ffx2ModMenuAvailable(),"scripted hold disables F8");
+    fieldHold=0;battlePhase=1;check(!ffx2ModMenuAvailable(),"battle remains outside the opt-in menu contexts");
     std::puts("PASS: FFX-2 executable, address allowlist, mode, startup, load invalidation and owner toggles.");
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "runtime.hpp"
 #include <cstddef>
+#include <atomic>
 
 namespace ffx::speechq {
 constexpr unsigned EventLimit=1024, CharacterLimit=512*1024;
@@ -12,6 +13,9 @@ struct Header {
     ULONGLONG queuedAt;
     char producer[64];
     bool charged;
+    // Optional process-lifetime mod atomic; never a native object or stack pointer.
+    const std::atomic<unsigned>* ticketSource=nullptr;
+    unsigned ticket=0;
 };
 struct Utterance { std::wstring text; Header header; };
 // Native producer: one bounded pass over owned storage; no heap, mutex or wait.

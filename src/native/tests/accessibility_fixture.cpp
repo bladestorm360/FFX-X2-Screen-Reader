@@ -70,6 +70,10 @@ uintptr_t fixtureField=reinterpret_cast<uintptr_t>(&fixtureFieldControl);
 uintptr_t fixtureActor=1;
 bool fixtureMovie=false;
 bool nativeMoviePlaying() {return fixtureMovie;}
+#if FFX2_SUPPORT
+bool ffx2Ready=false;
+bool ffx2ModMenuAvailable() {return ffx2Ready && !fixtureLoading && !fixtureMovie;}
+#endif
 int __cdecl fixtureSceneMode() {return 0;}
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
 uintptr_t address(unsigned rva) {
@@ -742,7 +746,11 @@ int main() {
 #if FFX2_SUPPORT
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installModMenu();
-    check(keys.size()==1 && keys.count(VK_F8),"only X-2 settings registered");
+    check(keys.size()==2 && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 settings and repeat registered");
+    pressForTest(VK_F8);
+    check(!captured && !modMenuActive(),"unready X-2 startup leaves F8 with the game");
+    ffx2Ready=true;
+    {const auto before=repeats;pressForTest(VK_F11);check(repeats==before+1,"X-2 F11 repeats speech");}
     setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);
     const auto updates=navUpdates;
     pressForTest(VK_F8);
@@ -757,6 +765,10 @@ int main() {
     check(said.back()==L"Accessibility mod menu. Speech options, submenu, 2 of 3","restore parent focus");
     menuKeyForTest(VK_END);menuKeyForTest(VK_RETURN);
     check(!captured && !modMenuActive() && navUpdates==updates,"close without a field refresh");
+    pressForTest(VK_F8);
+    fixtureMovie=true;retireModMenuOutsideContext();pressForTest(VK_F8);
+    check(!captured && !modMenuActive(),"X-2 leaves F8 with the native movie");
+    fixtureMovie=false;
     pressForTest(VK_F8);const auto beforeReset=said.size();resetModMenu();drainSpeechDomainsForTest();
     check(!captured && !modMenuActive() && said.size()==beforeReset,"load silently retires modal focus");
     puts("PASS: FFX-2 F8 menu, descriptions, speech changes, focus return and reset.");

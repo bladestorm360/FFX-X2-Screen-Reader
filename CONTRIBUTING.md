@@ -45,8 +45,16 @@ support once their applicable gameplay and ordinary installation are ready.
 
 F8 opens speech settings. Use Up and Down to move, Enter to open a submenu,
 Left and Right to change a setting, I for its description and Escape to
-return. F8 closes settings. Ctrl+Shift+F12 toggles the mod. Game menus,
-gameplay and Last Mission narration are outside this build.
+return. F8 closes settings. In the opt-in build F8 is available at the
+interactive title, in the controllable main-story field, and in the supported
+top and system menus. Ctrl+Shift+F12 toggles the mod.
+
+With English game text, the title reader speaks New Game, Load Game, and New
+Game Plus when cleared save data makes it available. Last Mission has title
+speech. In the main story, the mod speaks top menu focus, and F11 repeats the
+row with the game's help line. The main-story HD Remaster system menu has
+focus, open and close speech. Submenus, gameplay and Last Mission tower
+readers are separate development milestones.
 
 ## Test
 

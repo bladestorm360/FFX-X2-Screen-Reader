@@ -53,6 +53,20 @@ The navigation checks used the current combined source. The x86 build
 digest and command receipts are retained next to the external PR review
 under `Analysis/FFX/PR-review-49-73`.
 
+## December28 FFX-2 title and menu hand-merge
+
+The owner approved small, independently testable opt-in FFX-2 submissions
+against master in [issue #48](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/48#issuecomment-8148079525).
+Main story and Last Mission remain separate release tracks. #74 includes
+main-story title, top menu and system menu focus, F11 row help, and Last
+Mission title speech. The hand-merge uses source-safe hook fingerprints and
+mode-qualified readiness. Menu focus and repeat retire with their context.
+See [the runtime feature record](features/runtime/index.md#opt-in-ffx-2-title-and-menu-speech).
+
+The exact FFX-2 executable checks, installed Will playback and captions, and
+gameplay confirmation remain pending while the owner reinstalls the games.
+The normal release and the opt-in build have separate staging paths.
+
 ## December17 Besaid destination filter
 
 The owner approved hiding destinations until their native prerequisites open

@@ -37,7 +37,33 @@ updater, window messages and both load boundaries form one required batch.
 Map callbacks invalidate speech generations even while disabled. The input
 owner reads mode after a map load, when the startup byte distinguishes Last
 Mission even if the story value is zero. F8 uses the shared speech settings
-and text plans without reading FFX bindings, locale or field state.
+and text plans without reading FFX bindings, locale or field state. It opens
+from an interactive title, a supported top or system menu, or the controllable
+main-story field. The input owner retires the settings menu when that context
+ends. Field access requires a completed initial load, enabled field control,
+a controlled actor, no control hold, and the ordinary field battle phase.
+
+### Opt-in FFX-2 title and menu speech
+
+The title reader follows the native dispatcher to the verified mode-specific
+title overlay. It checks the image layout, code fingerprints and relocated
+operands on the native owner. It follows the committed cursor during input,
+including the New Game Plus row after loading cleared data. The Last Mission
+title uses its own overlay layout. The labels target English in this
+development milestone.
+
+The main-story menu reader observes the native field menu update and the
+system menu’s focus and visibility events. The native owner copies menu
+focus and bounded encoded help into the existing owned speech transport.
+The worker decodes the English help text and uses the selected row’s label.
+F11 repeats the complete row and help. Latest-focus tickets retire queued
+speech and F11 history when a row or context changes. Existing unticketed
+FFX and Will repeat behavior uses the shared queue as before.
+
+The normal installer continues to ship the FFX and Will build. The opt-in
+X-2 title and main-story menu checks cover synthetic state, identity refusal,
+settings input and the production speech queue. Build-matched gameplay on the
+landed revision remains part of X-2 qualification.
 
 The native owner captures ready scalars/encoded data. `hooks.cpp`, `hook_calls.cpp`
 and `native_action.hpp` preserve original argument stacks, registers, return and

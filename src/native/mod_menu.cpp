@@ -12,6 +12,7 @@
 #include "events.hpp"
 #if FFX2_SUPPORT
 #include "profile.hpp"
+#include "x2_boot.hpp"
 #endif
 #include "settings.hpp"
 #include "speech_backends.hpp"
@@ -514,7 +515,10 @@ void modMenuReply(const std::wstring&) {}
 bool modMenuActive() { return active.load() || spherePlannerActive() || wakkaMenuActive(); }
 void retireModMenuOutsideContext() {
 #if FFX2_SUPPORT
-    if(nativeProfile==NativeProfile::Ffx2) return;
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(active && !ffx2ModMenuAvailable()) resetModMenu();
+        return;
+    }
 #endif
     if(!active || ffxModMenuAvailable()) return;
     active=false;captureSpeech(false);cancelControllerBinding();drainController();
@@ -582,11 +586,15 @@ void resetModMenu() {
 void installModMenu() {
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2) {
-        hotkey(VK_F8,[](bool) {
+        hotkeyWhen(VK_F8,[](bool) {
+            if(active) {close();return;}
             ModMenuState snapshot;
             snapshot.epoch=generation();
             openModMenu(snapshot);
-        });
+        },ffx2ModMenuAvailable);
+        // Menu readers speak the headline only when Autodetail is off; F11
+        // repeats the complete line with its help text.
+        hotkeyWhen(VK_F11,repeatSpeech,ffx2ModMenuAvailable);
         return;
     }
 #endif
