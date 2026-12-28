@@ -2,9 +2,10 @@
 
 [Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
 records the integrated FFX fixes and owner-approved Bevelle ride assistance
-from #66. FFX settings pass input through during movies and attract playback.
-#72's title countdown proposal remains open. FFX-2 main story and Last Mission
-are full public release targets. The
+from #66. FFX settings open from the title, interactive field and supported
+menus. #72 is closed. #75 adopts the mouse-only startup fix, with offline
+startup checks passed and #69 desktop confirmation pending. FFX-2 main story
+and Last Mission are full public release targets. The
 separately staged #68 foundation supplies startup and mode identity for
 later mode-specific readers.
 

@@ -244,6 +244,10 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 .\proxy_startup_fixture.exe --speech
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:proxy_mouse_fixture.exe "%TEST_SRC%proxy_mouse_fixture.cpp" /link dxguid.lib
+if not "%errorlevel%"=="0" goto failed
+.\proxy_mouse_fixture.exe
+if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--startup" goto success
 :accessibility
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:airship_return_fixture.exe "%TEST_SRC%airship_return_fixture.cpp" /link user32.lib

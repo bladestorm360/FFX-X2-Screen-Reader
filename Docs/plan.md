@@ -24,10 +24,14 @@ targeted integration checks. FFX is uninstalled on the development host.
   No in-game confirmation is recorded for the final integration.
 - #71 uses a normalized optional-hook fingerprint for the qualified Steam
   image. The ordinary wall-contact path remains available without the hook.
-  #72 remains open. The owner requested context-gated F8. The FFX mod menu
-  keeps title and interactive field or native menu access and releases
-  capture for the actual movie and attract route. The native idle timer is
-  outside this change.
+  The owner closed #72 in favor of context-gated F8. The FFX mod menu opens
+  only at the title, in the interactive field or in supported native menus.
+  Movies, attract playback, startup and loading retain native input.
+- #75 adopts the mouse-only compatibility path. The inert mouse is available
+  only while the game handles a synthetic device from a complete mouse-less
+  DirectInput enumeration. Windows gets the creation request first. The x86
+  startup suite passed with real device, failure, callback and forwarding
+  cases. Confirmation with Mouse Keys off on the desktop in #69 is pending.
 - #73 integrates Macalania sphere approach, release and completion behavior
   with existing interruption and arrival handling. A guide read can arm the
   bridge cue. The native completion query owns its consumption. Ramp shortcuts

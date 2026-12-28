@@ -1,5 +1,24 @@
 # Runtime, output, text and input
 
+## Startup without a mouse
+
+FFX and FFX-2 can fail before the title if the game finds no attached mouse.
+On a qualifying ANSI DirectInput enumeration made by either game, the proxy
+offers one inert system mouse only after a successful, complete scan finds
+no mouse. Windows still gets the creation request first. An absent-device
+result can use the stand-in only inside that synthetic callback, on the same
+factory and thread. Native device results and unrelated errors pass through.
+
+The stand-in reports zero movement and no button presses. It generates no
+desktop input and changes no Windows settings. If a build without this fix
+crashes before the title on a mouseless Windows system, enabling Mouse Keys
+in Windows Accessibility settings is a verified workaround for the desktop
+in [issue #69](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/69).
+
+The startup fixture exercises the proxy entry point, scans that succeed, stop
+or fail, real device forwarding, unrelated creation errors and inert state.
+Confirmation on the affected desktop requires starting with Mouse Keys off.
+
 ## Initialization and ownership
 
 `src/proxy/dinput8_proxy.cpp` forwards the native DirectInput API and starts the
