@@ -113,6 +113,20 @@ constructor is read, which carries the capacity and insufficient-gil text.
 The Buy/Sell/Done bar and the Sell category bar belong to the shared command
 bar reader and are not spoken by this reader.
 
+The main-story Items reader hooks the Items window input and the shared
+command bar input after checking both prologues; one mismatch installs
+neither. The Items window speaks only in its input phase while the command bar
+has handed it focus. A use-list row speaks "Item, N" with the held count; an
+accessory row speaks its stock, a field ability row its MP cost ("Libra, 2 MP")
+when the game draws one, and a key item its name. A greyed row adds
+"unavailable" and has no help line, as in the game; other rows add the item
+help as the description. The row speaks again when its count changes in
+place, as after Use. An accessory list with no populated rows speaks "No
+accessories." once. The command bar reader speaks the focused label and help
+of the Items bar, the shop bar and the Sell category bar; a parent bar stays
+silent while its child bar or list owns focus. Item icons are not spoken: the
+upstream text decoder does not name them.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

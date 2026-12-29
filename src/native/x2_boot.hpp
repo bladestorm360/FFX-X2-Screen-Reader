@@ -11,6 +11,8 @@ bool installFfx2Title();
 bool installFfx2Config();
 // ffx2_shop_reader.cpp: reads shop rows, quantities and limit messages.
 bool installFfx2Shop();
+// ffx2_items_reader.cpp: reads Items rows, counts and the shared command bar.
+bool installFfx2Items();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();

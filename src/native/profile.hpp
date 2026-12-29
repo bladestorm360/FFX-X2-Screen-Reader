@@ -56,6 +56,13 @@ enum class Ffx2Only : unsigned {
     ItemRows, AccessoryRows,     // 256 four-byte rows: word id, byte stock shown, byte drawn
     ItemCounts, AccessoryCounts, // two bytes per low-byte id: owned, equipped (accessories)
     GilMultiplier,   // dword buy price percent (0x383be0)
+    // Items menu.
+    ItemsInput,      // Items window input phase, installed at [win+0xc] by 0x37de37
+    BarInput,        // shared command bar input (Items Use/Sort/Key Items, shop bars), ctor 0x38b430
+    ItemsWindow, KeyItemWindow, // pointers to the active Items and Key Items windows
+    AccessoryCount,  // dword populated accessory rows (0x37d5aa)
+    FieldAbilityRows, KeyItemRows, // 256 four-byte rows: word id, byte unused, byte MP cost or owned flag
+    KernelAbilityText, KernelKeyItemText, // pointers to the loaded ability (0x21dfc0) and key item tables
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -105,6 +112,15 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::ItemCounts, 0xdb9200},
     {Ffx2Only::AccessoryCounts, 0xdb9800},
     {Ffx2Only::GilMultiplier, 0xd934a0},
+    {Ffx2Only::ItemsInput, 0x37e100},
+    {Ffx2Only::BarInput, 0x38ab20},
+    {Ffx2Only::ItemsWindow, 0x12bf514},
+    {Ffx2Only::KeyItemWindow, 0x12bf518},
+    {Ffx2Only::AccessoryCount, 0x12bf504},
+    {Ffx2Only::FieldAbilityRows, 0xdb9a00},
+    {Ffx2Only::KeyItemRows, 0xdb9e00},
+    {Ffx2Only::KernelAbilityText, 0x9f8164},
+    {Ffx2Only::KernelKeyItemText, 0xa12044},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

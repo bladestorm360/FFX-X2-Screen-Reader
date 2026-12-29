@@ -57,7 +57,12 @@ focus, open and close speech. The main-story Config submenu speaks "Label:
 Value. Help" on entry and row moves, and "Value. Help" when a setting changes.
 In main-story shops, the Buy and Sell lists speak the item, price, owned
 count and help line, the quantity window speaks the amount and total, and the
-shop's capacity and insufficient-gil messages are spoken. Other submenus, gameplay and Last Mission tower readers are separate
+shop's capacity and insufficient-gil messages are spoken. The main-story Items
+menu speaks the focused item with its count, an accessory's stock, a field
+ability's MP cost or a key item, then the help line; an empty accessory list
+says "No accessories." The shared command bar (Items Use/Sort/Key Items and
+the shop Buy/Sell/Done and Sell category bars) speaks the focused command and
+its help. Other submenus, gameplay and Last Mission tower readers are separate
 development milestones.
 
 ## Test
