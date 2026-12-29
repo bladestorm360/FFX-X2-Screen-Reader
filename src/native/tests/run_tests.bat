@@ -102,6 +102,10 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_config_fixt
 if errorlevel 1 goto failed
 .\ffx2_config_fixture.exe
 if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_shop_fixture.exe "%TEST_SRC%ffx2_shop_fixture.cpp" "%TEST_SRC%..\ffx2_shop_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_shop_fixture.exe
+if errorlevel 1 goto failed
 if /I "%~1"=="--ffx2" goto success
 :menuspeech
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\game_context.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib

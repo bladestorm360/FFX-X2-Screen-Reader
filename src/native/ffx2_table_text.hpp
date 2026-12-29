@@ -39,6 +39,11 @@ unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capaci
 // Native owner only. The loaded table of menu text space `space` (12-byte
 // entries at MenuTextSpaces: byte busy +0, table +8). 0 while busy or empty.
 uintptr_t ffx2MenuTextTable(unsigned space);
+// Native owner only. Resolves record `id` of a loaded table with the same
+// range checks, and only if the record stride and the table hold
+// `requiredBytes` from the record start. The kernel item (stride 0x8c) and
+// accessory (stride 0x24) tables share this layout.
+bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings);
 // Native owner only. Copies the encoded name or help field of `id` from a
 // loaded table. 0 when the table, its range or the string is unreadable, or
 // the id is outside every range.

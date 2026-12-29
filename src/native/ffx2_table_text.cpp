@@ -43,8 +43,8 @@ bool textRecordOffset(const TextRange& range,unsigned id,std::uint32_t& record) 
 namespace {
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 
-// Validate the loaded range before reading the record's string offsets.
-bool tableRecord(uintptr_t table,unsigned id,uintptr_t& record,uintptr_t& strings) {
+// Validate the loaded range before reading `requiredBytes` of the record.
+bool tableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
     if(!table || table>UINTPTR_MAX-ffx2menu::TextHeaderBytes) return false;
     std::uint8_t header[ffx2menu::TextHeaderBytes]{};
     if(!copy(table,header,0xc)) return false;
@@ -52,11 +52,16 @@ bool tableRecord(uintptr_t table,unsigned id,uintptr_t& record,uintptr_t& string
     if(!count || count>ffx2menu::MaxTextRanges || !copy(table+0xc,header+0xc,count*20)) return false;
     ffx2menu::TextRange range;std::uint32_t offset=0;
     if(!ffx2menu::findTextRange(header,0xc+count*20,id,range) ||
-       !ffx2menu::textRecordOffset(range,id,offset)) return false;
+       !ffx2menu::textRecordOffset(range,id,offset) || requiredBytes>range.stride) return false;
     const auto end=std::uint64_t{table}+range.records+range.strings;
-    if(end>UINTPTR_MAX || std::uint64_t{table}+offset+ffx2menu::MinTextStride>end) return false;
+    if(end>UINTPTR_MAX || std::uint64_t{table}+offset+requiredBytes>end) return false;
     record=table+offset;strings=static_cast<uintptr_t>(end);return true;
 }
+}
+
+bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
+    record=0;strings=0;
+    return tableRecord(table,id,requiredBytes,record,strings);
 }
 
 unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes) {
@@ -82,7 +87,7 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
     if(field!=ffx2menu::TextNameField && field!=ffx2menu::TextHelpField) return 0;
     uintptr_t record=0,strings=0;
     std::uint8_t fields[ffx2menu::MinTextStride]{};
-    if(!tableRecord(table,id,record,strings) || !copy(record,fields,sizeof fields)) return 0;
+    if(!tableRecord(table,id,sizeof fields,record,strings) || !copy(record,fields,sizeof fields)) return 0;
     const unsigned offset=fields[field]|(unsigned{fields[field+1]}<<8);
     if(strings>UINTPTR_MAX-offset) return 0;
     return captureFfx2Encoded(strings+offset,out,capacity);

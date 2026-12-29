@@ -55,7 +55,9 @@ speech. In the main story, the mod speaks top menu focus, and F11 repeats the
 row with the game's help line. The main-story HD Remaster system menu has
 focus, open and close speech. The main-story Config submenu speaks "Label:
 Value. Help" on entry and row moves, and "Value. Help" when a setting changes.
-Other submenus, gameplay and Last Mission tower readers are separate
+In main-story shops, the Buy and Sell lists speak the item, price, owned
+count and help line, the quantity window speaks the amount and total, and the
+shop's capacity and insufficient-gil messages are spoken. Other submenus, gameplay and Last Mission tower readers are separate
 development milestones.
 
 ## Test
