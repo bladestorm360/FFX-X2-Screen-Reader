@@ -92,6 +92,14 @@ F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
 
+The main-story Config reader hooks the Config input phase after checking its
+prologue. It reads only with the main-story nine-row table active and the
+input phase ready. On entry and on a row move it speaks "Label: Value. Help";
+on a setting change it speaks "Value. Help". The help is the selected
+value's help line, as the game shows it. The native owner copies the encoded
+label, value and help from the loaded menu text table, plus the charset; the
+worker decodes them. Other story modes and Last Mission stay silent here.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the
