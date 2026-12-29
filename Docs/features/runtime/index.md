@@ -92,6 +92,18 @@ F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
 
+The main-story Save/Load reader hooks the save frontend's row population,
+focus, result, question, button and teardown callbacks. It checks their code
+fingerprints and relocated operands as one unit and refuses the whole group
+on any mismatch. The native owner copies each row's slot, location and play
+time, and the popup and button strings, from bounded terminated buffers. The
+worker joins them as sentences and rejects invalid UTF-8. Row zero on the
+Load list is the Autosave row. The overwrite question names No as its
+selected default only for the two verified callers. Reopening, refreshing or
+closing the list retires queued row speech, and closing a popup retires its
+question and button speech. Last Mission saves use other callbacks and stay
+silent here.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

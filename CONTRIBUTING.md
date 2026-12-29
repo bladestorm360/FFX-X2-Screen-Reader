@@ -53,8 +53,10 @@ With English game text, the title reader speaks New Game, Load Game, and New
 Game Plus when cleared save data makes it available. Last Mission has title
 speech. In the main story, the mod speaks top menu focus, and F11 repeats the
 row with the game's help line. The main-story HD Remaster system menu has
-focus, open and close speech. Submenus, gameplay and Last Mission tower
-readers are separate development milestones.
+focus, open and close speech. The main-story Save and Load lists speak
+each row's slot, location and play time, the New Save row, and the save
+result and question popups with their Yes and No choice. Other submenus,
+gameplay and Last Mission tower readers are separate development milestones.
 
 ## Test
 

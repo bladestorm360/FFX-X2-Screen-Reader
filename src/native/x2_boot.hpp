@@ -7,6 +7,8 @@ void startFfx2(bool& initializedHooks);
 bool installFfx2TopMenu();
 // ffx2_title_reader.cpp: reads the active title row.
 bool installFfx2Title();
+// ffx2_save_reader.cpp: reads main-story Save/Load rows and popups.
+bool installFfx2SaveReader();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();
