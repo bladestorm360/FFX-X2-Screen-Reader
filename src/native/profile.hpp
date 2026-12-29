@@ -36,6 +36,12 @@ enum class Ffx2Only : unsigned {
     StoryMode,     // dword read by 0x392ee0; zero in the main story
     LastMissionFlag, // byte set once at startup: 1 for Last Mission, else 0
     FieldController, ControlledActor, BattlePhase,
+    ConfigInput,     // Config input phase, installed at [obj+0xc] by 0x388a30
+    ConfigCursor,    // dword Config row cursor 0..8 (stores 0x388d40, 0x388d97)
+    ConfigTable,     // pointer to the active record pointer table (set at 0x3889fd)
+    ConfigCount,     // byte row count, nine in the main story (0x388a07)
+    ConfigMainTable, // main-story table of nine setting record pointers
+    MenuTextSpaces,  // 12-byte text spaces: byte busy +0, table +8 (0x21d7c0)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -58,6 +64,12 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldController, 0xd924d8},
     {Ffx2Only::ControlledActor, 0xd6e260},
     {Ffx2Only::BattlePhase, 0x9f68a0},
+    {Ffx2Only::ConfigInput, 0x388c40},
+    {Ffx2Only::ConfigCursor, 0x12d5f38},
+    {Ffx2Only::ConfigTable, 0x12d5f40},
+    {Ffx2Only::ConfigCount, 0x12d5f48},
+    {Ffx2Only::ConfigMainTable, 0x9638b4},
+    {Ffx2Only::MenuTextSpaces, 0xa103a8},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.
