@@ -36,6 +36,26 @@ enum class Ffx2Only : unsigned {
     StoryMode,     // dword read by 0x392ee0; zero in the main story
     LastMissionFlag, // byte set once at startup: 1 for Last Mission, else 0
     FieldController, ControlledActor, BattlePhase,
+    ConfigInput,     // Config input phase, installed at [obj+0xc] by 0x388a30
+    ConfigCursor,    // dword Config row cursor 0..8 (stores 0x388d40, 0x388d97)
+    ConfigTable,     // pointer to the active record pointer table (set at 0x3889fd)
+    ConfigCount,     // byte row count, nine in the main story (0x388a07)
+    ConfigMainTable, // main-story table of nine setting record pointers
+    MenuTextSpaces,  // 12-byte text spaces: byte busy +0, table +8 (0x21d7c0)
+    // Shop module, slot 9 (dispatcher 0x365280, flag 0x20000).
+    ShopBuyInput, ShopSellInput, // list wrappers; first mov loads the parent bar
+    ShopBuyAmountInput, ShopSellAmountInput, // quantity owners: phase 3, word +0x4c, price +0x64
+    MessageWindow,   // shared message constructor; arg 0 is the encoded text
+    ShopLimitReturn, // its one shop caller: capacity and insufficient-gil text 0x10dc/0x10dd
+    ShopBuyList, ShopSellList, ShopBuyAmount, ShopSellAmount, // active window pointers
+    ShopStockTable,  // pointer to the ranged stock table; ids at record +2 (0x383cc0)
+    ShopStockKey,    // dword stock record id for this shop
+    CommandBar,      // primary command bar window (Buy/Sell/Done), published by 0x38a6a0
+    SubBar,          // Sell items/accessories sub-bar window, published by 0x38b390
+    KernelItemText, KernelAccessoryText, // pointers to the loaded item and accessory tables
+    ItemRows, AccessoryRows,     // 256 four-byte rows: word id, byte stock shown, byte drawn
+    ItemCounts, AccessoryCounts, // two bytes per low-byte id: owned, equipped (accessories)
+    GilMultiplier,   // dword buy price percent (0x383be0)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -58,6 +78,33 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldController, 0xd924d8},
     {Ffx2Only::ControlledActor, 0xd6e260},
     {Ffx2Only::BattlePhase, 0x9f68a0},
+    {Ffx2Only::ConfigInput, 0x388c40},
+    {Ffx2Only::ConfigCursor, 0x12d5f38},
+    {Ffx2Only::ConfigTable, 0x12d5f40},
+    {Ffx2Only::ConfigCount, 0x12d5f48},
+    {Ffx2Only::ConfigMainTable, 0x9638b4},
+    {Ffx2Only::MenuTextSpaces, 0xa103a8},
+    {Ffx2Only::ShopBuyInput, 0x383070},
+    {Ffx2Only::ShopSellInput, 0x384270},
+    {Ffx2Only::ShopBuyAmountInput, 0x383fd0},
+    {Ffx2Only::ShopSellAmountInput, 0x3842e0},
+    {Ffx2Only::MessageWindow, 0x38a6f0},
+    {Ffx2Only::ShopLimitReturn, 0x382eb3},
+    {Ffx2Only::ShopBuyList, 0x12d5e20},
+    {Ffx2Only::ShopSellList, 0x12d5e24},
+    {Ffx2Only::ShopBuyAmount, 0x12d5e28},
+    {Ffx2Only::ShopSellAmount, 0x12d5e2c},
+    {Ffx2Only::ShopStockTable, 0x12d5e18},
+    {Ffx2Only::ShopStockKey, 0x12d5e0c},
+    {Ffx2Only::CommandBar, 0x18ce804},
+    {Ffx2Only::SubBar, 0x18ce800},
+    {Ffx2Only::KernelItemText, 0x9f8170},
+    {Ffx2Only::KernelAccessoryText, 0x9f8190},
+    {Ffx2Only::ItemRows, 0xdb8e00},
+    {Ffx2Only::AccessoryRows, 0xdb9400},
+    {Ffx2Only::ItemCounts, 0xdb9200},
+    {Ffx2Only::AccessoryCounts, 0xdb9800},
+    {Ffx2Only::GilMultiplier, 0xd934a0},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

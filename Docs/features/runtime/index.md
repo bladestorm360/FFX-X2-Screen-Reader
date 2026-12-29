@@ -92,6 +92,27 @@ F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
 
+The main-story Config reader hooks the Config input phase after checking its
+prologue. It reads only with the main-story nine-row table active and the
+input phase ready. On entry and on a row move it speaks "Label: Value. Help";
+on a setting change it speaks "Value. Help". The help is the selected
+value's help line, as the game shows it. The native owner copies the encoded
+label, value and help from the loaded menu text table, plus the charset; the
+worker decodes them. Other story modes and Last Mission stay silent here.
+
+The main-story shop reader hooks the Buy and Sell list inputs, the two
+quantity inputs and the shared message constructor after checking all five
+prologues; one mismatch installs none of them. A list speaks only while its
+parent bar has handed it focus and the list is in its input phase. A row
+speaks "Item. Price: N gil. Owned: N", with "Equipped: N" for accessories and
+the item help as the description. Buy prices apply the game's price
+multiplier; Sell prices are a quarter of the base price, and Sell leaves out
+the owned count where the game hides it. The quantity window speaks
+"Quantity N. Total: N gil". Only the shop's own call to the message
+constructor is read, which carries the capacity and insufficient-gil text.
+The Buy/Sell/Done bar and the Sell category bar belong to the shared command
+bar reader and are not spoken by this reader.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

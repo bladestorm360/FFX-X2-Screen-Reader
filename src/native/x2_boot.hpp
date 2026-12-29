@@ -7,6 +7,10 @@ void startFfx2(bool& initializedHooks);
 bool installFfx2TopMenu();
 // ffx2_title_reader.cpp: reads the active title row.
 bool installFfx2Title();
+// ffx2_config_reader.cpp: reads the main-story Config rows and values.
+bool installFfx2Config();
+// ffx2_shop_reader.cpp: reads shop rows, quantities and limit messages.
+bool installFfx2Shop();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();
