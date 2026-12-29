@@ -62,8 +62,14 @@ menu speaks the focused item with its count, an accessory's stock, a field
 ability's MP cost or a key item, then the help line; an empty accessory list
 says "No accessories." The shared command bar (Items Use/Sort/Key Items and
 the shop Buy/Sell/Done and Sell category bars) speaks the focused command and
-its help. Other submenus, gameplay and Last Mission tower readers are separate
-development milestones.
+its help. The Abilities menu speaks the focused dressphere slot or ability
+with "Learning", "Master" or its AP, and the learning message. Garment Grids,
+Dresspheres, the grid nodes, Equip and its pickers, and the Garment Grid
+questions speak the focused row, node or choice; Equip adds the status
+panel's stats and abilities. The character selector speaks the character with
+dressphere, level, HP and MP, and the Creature ability list speaks each slot.
+Mission Select, other submenus, gameplay and Last Mission tower readers are
+separate development milestones.
 
 ## Test
 

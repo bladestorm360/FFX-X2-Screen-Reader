@@ -127,6 +127,33 @@ of the Items bar, the shop bar and the Sell category bar; a parent bar stays
 silent while its child bar or list owns focus. Item icons are not spoken: the
 upstream text decoder does not name them.
 
+The Abilities reader hooks the dressphere-slot list and the ability list. A
+learn row speaks the ability with "Learning" while it is the one being learned
+and "Master" or "current/max AP"; an unused slot says "Empty slot". The learn
+confirmation message phase speaks the native message with the ability name.
+
+The Garment Grid reader hooks the grid dressphere list, the Dresspheres menu
+and the shared panel update. Dressphere rows speak the name and help through
+the character's dressphere remap; the action rows speak their label. The grid
+node panel speaks the grid name when it changes, then the node's dressphere or
+"Empty", and "Cannot place a dressphere." on a node whose layout forbids one.
+The Garment Grid chooser and the Abilities dressphere chooser speak the name
+and help. Equip names the slot ("Garment Grid: Vanguard"), its grid,
+dressphere and accessory pickers speak like the choosers, and the accessory
+picker's last row speaks Remove. Equip and the Abilities chooser add the status
+panel beside the list: the eight stats and the shown abilities. The two Yes/No
+questions speak the native prompt, with the party members who use the grid,
+followed by the focused choice; a cursor move speaks the choice only.
+
+The party reader hooks the character selector and the Creature status input.
+A character speaks with dressphere, level, HP and MP; the level comes from
+class EXP and the growth record as the game computes it. The party column
+speaks its slot; the roster action speaks its label. Abilities marks creatures
+"unavailable" and Creature marks the heroines; a creature speaks its stats and
+abilities once the Creature panel shows it. The Creature ability list speaks
+"Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
+not yet learned, and the help.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the
