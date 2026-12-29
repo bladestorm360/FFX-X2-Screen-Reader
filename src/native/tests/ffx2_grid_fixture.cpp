@@ -19,6 +19,7 @@ namespace {
 using ffx::Ffx2Only;
 uintptr_t Base=0x400000;
 constexpr uintptr_t DressphereTable=0x500000,GridTable=0x540000,MenuTable=0x580000,AccessoryTable=0x5c0000,Charset=0x730000;
+constexpr uintptr_t AbilityTable=0x5e0000,AbilityIds=0x5f0000;
 constexpr uintptr_t NodeBytes=0x740000,Resources=0x750000,Block=0x760000,PartyRecords=0x770000,RenamedNames=0x780000;
 int checks=0,failures=0;
 bool nativeOwner=true,queueAccepted=true;
@@ -303,6 +304,27 @@ void equipChecks(){
     poke(accessory+0xe,std::int16_t{3});
     check(update(Ffx2Only::EquipAccessoryPanel,[&]{poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{0xff});}).empty(),"an unused id stays silent");
     poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{1});
+    // The status panel beside the list: stats of the equipped dressphere and
+    // the commands panel's abilities.
+    region(at(Ffx2Only::PlayerStatus),std::vector<std::uint8_t>(0x80,0));
+    poke(at(Ffx2Only::PlayerStatus)+0x36,std::uint16_t{0x5001});
+    for(unsigned i=0;i<8;++i)poke(at(Ffx2Only::PlayerStatus)+0x2d+i,static_cast<std::uint8_t>(i+1));
+    const auto menuPanel=at(Ffx2Only::DressphereMenuPanel),node=at(Ffx2Only::GridNodePanel);
+    poke(menuPanel+6,std::uint8_t{1});poke(menuPanel+0x30,static_cast<std::uint32_t>(at(Ffx2Only::StatusDraw)));
+    poke(node+6,std::uint8_t{1});poke(node+0x30,static_cast<std::uint32_t>(at(Ffx2Only::StatusCommandDraw)));
+    region(AbilityTable,kernelTable(3,0x14,{{0x3001,"Cure|Restores HP."}}));
+    put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityTable));
+    region(AbilityIds,{0x01,0x30});
+    region(at(Ffx2Only::StatusAbilityLists),std::vector<std::uint8_t>(16,0));
+    poke(at(Ffx2Only::StatusAbilityLists),static_cast<std::uint32_t>(AbilityIds));poke(at(Ffx2Only::StatusAbilityLists)+8,std::uint32_t{1});
+    const std::wstring status=L" Strength 1, Defense 2, Agility 5, Evasion 7, Magic 3, Magic Defense 4, Accuracy 6, Luck 8. Abilities. Cure";
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);cursor(slots,3);})==L"Dressphere: Gunner. Fires guns."+status,
+        "Equip adds the status panel to the slot help");
+    check(update(Ffx2Only::EquipGridPanel,[&]{cursor(at(Ffx2Only::EquipGridPanel),0);})==L"Vanguard. Front line."+status,
+        "the Equip grid picker adds the status panel");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);poke(menuPanel+0x30,std::uint32_t{0});})==L"Garment Grid: Vanguard. Front line.",
+        "a status panel drawn by another callback is left out");
+    poke(menuPanel+6,std::uint8_t{0});poke(node+6,std::uint8_t{0});poke(node+0x30,std::uint32_t{0});
 }
 // The question panels share Equip's panel slots; the draw and confirmation
 // callbacks tell them apart.

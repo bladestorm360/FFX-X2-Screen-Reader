@@ -4,7 +4,8 @@
 // chooser, and the focused grid node: the grid name when it changes, the
 // dressphere or "Empty", and "Cannot place a dressphere." on a locked node.
 // Equip names its slot ("Garment Grid: ...") and its pickers speak like the
-// choosers. The Yes/No questions speak their prompt with the first choice.
+// choosers; Equip and the Abilities chooser add the status panel's stats and
+// abilities to the detail. The Yes/No questions speak their prompt with the first choice.
 // The native owner copies panel bytes and encoded text into an owned
 // snapshot; the preparation worker decodes and builds the line.
 // Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
@@ -13,6 +14,7 @@
 #include "ffx2_list_window.hpp"
 #include "ffx2_menu_speech.hpp"
 #include "ffx2_panel.hpp"
+#include "ffx2_status.hpp"
 #include "ffx2_table_text.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
@@ -39,6 +41,8 @@ struct GridSnapshot {
     // Question: prompt in help, choice in name, party names in users.
     std::array<std::uint32_t,QuestionUsers> userBytes{};
     std::array<std::array<std::uint8_t,UserNameCapacity>,QuestionUsers> users{};
+    // Equip and the Abilities chooser: the status panel beside the list.
+    ffx2menu::StatusPanel status{};
 };
 
 // Panel addresses, set once by installFfx2Grid before any hook runs.
@@ -109,7 +113,10 @@ void prepareGrid(const speechq::Header& header,const std::wstring& owned) {
         auto name=s.empty?std::wstring{L"Empty"}:text(s.name.data(),s.nameBytes);
         if(name.empty() || s.slot>=std::size(Slots)) return;
         if(s.slot) name=std::wstring{Slots[s.slot]}+L": "+name;
-        ffx2menu::emitFocus({name,text(s.help.data(),s.helpBytes)},s.automatic,header,"ffx2-grid");
+        auto detail=text(s.help.data(),s.helpBytes);
+        if(const auto status=ffx2menu::statusDetail(s.status,charset);!status.empty())
+            detail+=(detail.empty()?L"":detail.back()==L'.'?L" ":L". ")+status;
+        ffx2menu::emitFocus({name,detail},s.automatic,header,"ffx2-grid");
         return;
     }
     std::wstring line=text(s.grid.data(),s.gridBytes);
@@ -356,6 +363,7 @@ void chooserAfter(Event& e) {
     if(row.table==Ffx2Only::KernelDressphereText && !row.empty && !dressphereText(row.id,id,true)) return;
     const auto source=row.menuText?ffx2MenuTextTable(MenuTextSpace):table(row.table);
     if(!row.empty && !captureText(s,source,id,help)) return;
+    if(!row.empty && row.pane!=Chooser::GarmentGrids) ffx2menu::captureEquipmentStatus(row.character,s.status);
     if(submit(s,e.epoch)) chooserVisit={panel,e.epoch,row.row,row.id,state};
 }
 
