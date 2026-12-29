@@ -114,7 +114,7 @@ void prepareAbilities(const speechq::Header& header,const std::wstring& owned) {
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     const auto name=ffx2text::decode(s.name.data(),s.nameBytes,charset);
     if(s.kind==static_cast<std::uint32_t>(Kind::Learning)) {
-        const std::array<std::string,2> values{"",name};
+        const ffx2text::Values values{"",name};
         ffx2menu::emitFocus({ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,&values)),{}},
             true,header,"ffx2-abilities");
         return;

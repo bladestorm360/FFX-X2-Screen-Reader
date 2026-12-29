@@ -95,6 +95,15 @@ enum class Ffx2Only : unsigned {
     EquipAccessoryPanel, EquipAccessorySelect, // accessory picker, Remove last (0x1e52ed)
     EquipGrid, EquipDress, EquipAccessories, // equipped grid, dressphere and two accessories (0x75b92a)
     EquipAccessoryIds, CurrentGrid,   // sorted accessory byte ids (0x75c5b7) and current grid (0x75c4bf)
+    // Garment Grid questions: Yes/No panels with draw callback +0x30 and
+    // confirmation callback +0x34 (0x1f2f63); signed cursor +8, 0 Yes, 1 No.
+    GridQuestionPanel, GridQuestionDraw, GridQuestionConfirm,       // rearrange question (0x1f348e)
+    GridLayoutQuestionPanel, GridLayoutQuestionDraw, GridLayoutQuestionConfirm, // layout warning, text 0x108e
+    GridUserFlags,    // dword per party slot using the selected grid (0x1f3420)
+    PartySlotCount, PartySlots, // party getter 0x362ca0: count, record pointers (character byte +0)
+    NameTableIndex,   // dword selecting the character name table (0x20c470)
+    NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
+    CharacterNames,   // default character name records, 40 bytes each
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -193,6 +202,18 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::EquipAccessories, 0x9f5eac},
     {Ffx2Only::EquipAccessoryIds, 0x9f5030},
     {Ffx2Only::CurrentGrid, 0x9f5d78},
+    {Ffx2Only::GridQuestionPanel, 0x16c9c40},
+    {Ffx2Only::GridQuestionDraw, 0x1f1eb0},
+    {Ffx2Only::GridQuestionConfirm, 0x1f3800},
+    {Ffx2Only::GridLayoutQuestionPanel, 0x16c9ca0},
+    {Ffx2Only::GridLayoutQuestionDraw, 0x1f2150},
+    {Ffx2Only::GridLayoutQuestionConfirm, 0x1f3830},
+    {Ffx2Only::GridUserFlags, 0x9f5fb4},
+    {Ffx2Only::PartySlotCount, 0x12bdb48},
+    {Ffx2Only::PartySlots, 0x12bdb10},
+    {Ffx2Only::NameTableIndex, 0x12bf6d4},
+    {Ffx2Only::NameTables, 0xa0eb74},
+    {Ffx2Only::CharacterNames, 0xa04ffc},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

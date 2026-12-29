@@ -55,7 +55,7 @@ bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out) {
 }
 
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
-                   const std::array<std::string,2>* values) {
+                   const Values* values) {
     std::string out;
     if(!source) return out;
     for(std::size_t at=0;at<length;) {

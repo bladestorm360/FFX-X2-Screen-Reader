@@ -35,6 +35,7 @@ constexpr bool columnMove(std::uint8_t column) {
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
 // except 0x03, which becomes "\n". With `values`, a message value control
 // 12 3x inserts values[x]; an unbound or empty value refuses the whole text.
+using Values=std::array<std::string,3>;
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
-                   const std::array<std::string,2>* values=nullptr);
+                   const Values* values=nullptr);
 }

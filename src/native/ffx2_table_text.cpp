@@ -75,13 +75,24 @@ unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capaci
     return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,
         [source](unsigned offset,std::uint8_t& value) {return copy(source+offset,&value,1);},
         [&valueSlots](std::uint8_t code,std::uint8_t parameter,std::uint8_t*,unsigned) {
-            if(code==0x12 && parameter>=0x30 && parameter<=0x31) valueSlots|=1u<<(parameter-0x30);
+            if(code==0x12 && parameter>=0x30 && parameter<=0x32) valueSlots|=1u<<(parameter-0x30);
             return ffx2copy::KeepToken;
         });
 }
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
     unsigned valueSlots=0;
     return captureFfx2Encoded(source,bytes,capacity,valueSlots);
+}
+
+unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity) {
+    constexpr unsigned RecordBytes=40;
+    if(index>0x16) return 0;
+    const auto selection=read<std::int32_t>(address(0)+ffx2Rva(Ffx2Only::NameTableIndex),-1);
+    if(selection<0 || selection>16) return 0;
+    uintptr_t names=selection?read<std::uint32_t>(address(0)+ffx2Rva(Ffx2Only::NameTables)+(selection-1)/2*4,0):0;
+    if(!names) names=address(0)+ffx2Rva(Ffx2Only::CharacterNames);
+    if(names>UINTPTR_MAX-index*RecordBytes) return 0;
+    return captureFfx2Encoded(names+index*RecordBytes,out,std::min(capacity,RecordBytes));
 }
 
 uintptr_t ffx2MenuTextTable(unsigned space) {

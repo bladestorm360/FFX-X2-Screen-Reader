@@ -73,7 +73,7 @@ int main() {
     expect(decode(nullptr,4,charset).empty(),"null source decodes to empty");
 
     // 12 3x inserts message value x only when the caller binds values.
-    const std::array<std::string,2> values{"","Cura"};
+    const Values values{"","Cura"};
     const unsigned char bound[]={0x3b,0x3a,0x12,0x31,0x3c};
     expect(decode(bound,sizeof bound,charset,&values)=="A Cura"+std::string("B"),"bound value is inserted");
     expect(decode(bound,sizeof bound,charset)=="A B","value control without values stays silent");

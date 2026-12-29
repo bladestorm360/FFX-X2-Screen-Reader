@@ -19,7 +19,7 @@ namespace {
 using ffx::Ffx2Only;
 uintptr_t Base=0x400000;
 constexpr uintptr_t DressphereTable=0x500000,GridTable=0x540000,MenuTable=0x580000,AccessoryTable=0x5c0000,Charset=0x730000;
-constexpr uintptr_t NodeBytes=0x740000,Resources=0x750000,Block=0x760000;
+constexpr uintptr_t NodeBytes=0x740000,Resources=0x750000,Block=0x760000,PartyRecords=0x770000,RenamedNames=0x780000;
 int checks=0,failures=0;
 bool nativeOwner=true,queueAccepted=true;
 unsigned epoch=7,nativeOutputs=0;
@@ -47,7 +47,11 @@ std::vector<std::uint8_t> charset(){
 }
 std::vector<std::uint8_t> encode(const std::string& text){
     std::vector<std::uint8_t> out;
-    for(char c:text)out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    // "#x" is the message value control 12 3x.
+    for(std::size_t i=0;i<text.size();++i){
+        if(text[i]=='#'&&i+1<text.size()){out.push_back(0x12);out.push_back(static_cast<std::uint8_t>(0x30+text[++i]-'0'));continue;}
+        out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(text[i])));
+    }
     out.push_back(0);return out;
 }
 // One-range kernel table. "Name|Help" fills the name word (+0) and help word (+4).
@@ -84,7 +88,9 @@ void setup(){
     put(at(Ffx2Only::Charset),static_cast<std::uint32_t>(Charset));region(Charset,charset());
     region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
     region(GridTable,kernelTable(0x3f,0x14,{{0,"First Steps|Starter grid."},{1,"Vanguard|Front line."}}));
-    region(MenuTable,kernelTable(0x8a,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"}}));
+    region(MenuTable,kernelTable(0x93,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"},
+        {0x108b,"#0 uses this grid. Change it?"},{0x108c,"#0 and #1 use this grid. Change it?"},
+        {0x108e,"Dresspheres will be removed. Continue?"},{0x1092,"Yes"},{0x1093,"No"}}));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereTable));
     put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(GridTable));
     region(AccessoryTable,kernelTable(0x7f,0x14,{{0x9001,"Ribbon|Wards status."},{0x9002,"Power Ring"}}));
@@ -119,6 +125,22 @@ void setup(){
     region(at(Ffx2Only::EquipAccessoryIds),std::vector<std::uint8_t>(128,0xff));
     poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{1});poke(at(Ffx2Only::EquipAccessoryIds)+1,std::uint8_t{2});
     put(at(Ffx2Only::CurrentGrid),std::uint32_t{1});
+    // Party Yuna, Rikku, Paine with default names; no slot uses the grid.
+    put(at(Ffx2Only::NameTableIndex),std::int32_t{0});
+    region(at(Ffx2Only::CharacterNames),std::vector<std::uint8_t>(23*40,0));
+    for(const auto& [index,name]:std::map<unsigned,std::string>{{0,"Yuna"},{1,"Rikku"},{2,"Paine"}}){
+        const auto bytes=encode(name);std::memcpy(memory[at(Ffx2Only::CharacterNames)].data()+index*40,bytes.data(),bytes.size());
+    }
+    region(at(Ffx2Only::NameTables),std::vector<std::uint8_t>(8*4,0));
+    region(RenamedNames,std::vector<std::uint8_t>(23*40,0));
+    for(const auto& [index,name]:std::map<unsigned,std::string>{{0,"Lenne"},{2,"Paine"}}){
+        const auto bytes=encode(name);std::memcpy(memory[RenamedNames].data()+index*40,bytes.data(),bytes.size());
+    }
+    region(PartyRecords,{0,1,2});
+    put(at(Ffx2Only::PartySlotCount),std::int32_t{3});
+    region(at(Ffx2Only::PartySlots),std::vector<std::uint8_t>(3*4,0));
+    for(unsigned slot=0;slot<3;++slot)poke(at(Ffx2Only::PartySlots)+4*slot,static_cast<std::uint32_t>(PartyRecords+slot));
+    region(at(Ffx2Only::GridUserFlags),std::vector<std::uint8_t>(3*4,0));
     panel(at(Ffx2Only::EquipPanel),0,7,0,at(Ffx2Only::EquipSelect));
     panel(at(Ffx2Only::EquipGridPanel),0,2,0,at(Ffx2Only::EquipGridSelect));
     panel(at(Ffx2Only::EquipDressPanel),1,32,2,at(Ffx2Only::EquipDressSelect));
@@ -282,6 +304,48 @@ void equipChecks(){
     check(update(Ffx2Only::EquipAccessoryPanel,[&]{poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{0xff});}).empty(),"an unused id stays silent");
     poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{1});
 }
+// The question panels share Equip's panel slots; the draw and confirmation
+// callbacks tell them apart.
+void ask(Ffx2Only panel,Ffx2Only draw,Ffx2Only confirm){
+    const auto address=at(panel);
+    poke(address+0x30,static_cast<std::uint32_t>(at(draw)));poke(address+0x34,static_cast<std::uint32_t>(at(confirm)));
+    poke(address+0x3c,std::uint32_t{0});cursor(address,0);
+}
+void close(Ffx2Only panel){poke(at(panel)+5,std::uint8_t{0});update(panel);poke(at(panel)+5,std::uint8_t{1});}
+void questionChecks(){
+    const auto question=at(Ffx2Only::GridQuestionPanel),flags=at(Ffx2Only::GridUserFlags);
+    ask(Ffx2Only::GridQuestionPanel,Ffx2Only::GridQuestionDraw,Ffx2Only::GridQuestionConfirm);
+    check(update(Ffx2Only::GridQuestionPanel).empty(),"a question with no flagged user stays silent");
+    poke(flags,std::uint32_t{1});
+    check(update(Ffx2Only::GridQuestionPanel)==L"Yuna uses this grid. Change it? Yes","the question speaks its prompt and first choice");
+    check(update(Ffx2Only::GridQuestionPanel).empty(),"an unchanged question stays silent");
+    check(update(Ffx2Only::GridQuestionPanel,[&]{cursor(question,1);})==L"No","moving the cursor speaks the choice");
+    check(update(Ffx2Only::GridQuestionPanel,[&]{cursor(question,2);}).empty(),"a cursor past No stays silent");
+    cursor(question,0);close(Ffx2Only::GridQuestionPanel);
+    poke(flags+8,std::uint32_t{1});
+    check(update(Ffx2Only::GridQuestionPanel)==L"Yuna and Paine use this grid. Change it? Yes","a reopened question names each flagged slot");
+    close(Ffx2Only::GridQuestionPanel);
+    put(at(Ffx2Only::NameTableIndex),std::int32_t{1});poke(at(Ffx2Only::NameTables),static_cast<std::uint32_t>(RenamedNames));
+    check(update(Ffx2Only::GridQuestionPanel)==L"Lenne and Paine use this grid. Change it? Yes","a renamed table supplies the names");
+    put(at(Ffx2Only::NameTableIndex),std::int32_t{0});close(Ffx2Only::GridQuestionPanel);
+    poke(PartyRecords+2,std::uint8_t{0x40});
+    check(update(Ffx2Only::GridQuestionPanel).empty(),"an unknown character stays silent");
+    poke(PartyRecords+2,std::uint8_t{2});
+    put(at(Ffx2Only::PartySlotCount),std::int32_t{2});
+    check(update(Ffx2Only::GridQuestionPanel).empty(),"a flag past the party count stays silent");
+    put(at(Ffx2Only::PartySlotCount),std::int32_t{3});
+    poke(flags,std::uint32_t{0});poke(flags+8,std::uint32_t{0});
+    poke(question+0x34,std::uint32_t{0});
+    check(update(Ffx2Only::GridQuestionPanel).empty(),"other callbacks on the question panel stay silent");
+    ask(Ffx2Only::GridLayoutQuestionPanel,Ffx2Only::GridLayoutQuestionDraw,Ffx2Only::GridLayoutQuestionConfirm);
+    check(update(Ffx2Only::GridLayoutQuestionPanel)==L"Dresspheres will be removed. Continue? Yes","the layout question speaks its fixed prompt");
+    check(update(Ffx2Only::GridLayoutQuestionPanel,[&]{cursor(at(Ffx2Only::GridLayoutQuestionPanel),1);})==L"No","the layout question follows the cursor");
+    // Restore Equip's callbacks on the shared panels.
+    for(const auto& [name,select]:{std::pair{Ffx2Only::EquipDressPanel,Ffx2Only::EquipDressSelect},{Ffx2Only::EquipAccessoryPanel,Ffx2Only::EquipAccessorySelect}}){
+        poke(at(name)+0x30,std::uint32_t{0});poke(at(name)+0x34,std::uint32_t{0});
+        poke(at(name)+0x3c,static_cast<std::uint32_t>(at(select)));cursor(at(name),0);
+    }
+}
 void guardChecks(){
     const auto list=at(Ffx2Only::GridListPanel);
     auto savedCharset=memory[Charset];memory[Charset][100]=0xff;
@@ -300,7 +364,7 @@ void tests(){
     check(!installFfx2Grid()&&hooks.empty()&&!receiver,"FFX profile installs no grid reader or worker");
     nativeProfile=NativeProfile::Ffx2;setup();setSetting(Setting::AutoDetail,1);
     check(installFfx2Grid()&&hooks.size()==3&&receiver,"verified profile and all prologues install hooks and worker");
-    listChecks();nodeChecks();chooserChecks();equipChecks();guardChecks();
+    listChecks();nodeChecks();chooserChecks();equipChecks();questionChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::PanelUpdate)][3]=0;
     check(!installFfx2Grid()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     Base=0x600000;setup();check(installFfx2Grid()&&hooks.size()==3,"relocated module prologues install against the relocated base");
