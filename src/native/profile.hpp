@@ -104,6 +104,19 @@ enum class Ffx2Only : unsigned {
     NameTableIndex,   // dword selecting the character name table (0x20c470)
     NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
     CharacterNames,   // default character name records, 40 bytes each
+    // Character selector (ctor 0x388190): mode +0x84 0 Party Members,
+    // 1 Equip, 2 Abilities, 3 Creature; roster rows at +0x60, party at +0x64.
+    CharacterSelectInput, CharacterSelectWindow, CharacterRosterCount, CharacterRoster,
+    PartyCursorCount, // party-side movement range (0x362d10)
+    PlayerStatus,     // 23 player records of 0x80 bytes (0x20cc10)
+    PlayerGrowth,     // level growth table (0x21df80)
+    // Creature menu: selection, status panel with draw 0x36e260,
+    // input 0x36ce10, learned slots (0xe38-byte records, 0x36f860) and lists.
+    CreatureSelection, CreatureStatusWindow, CreatureStatusDraw, CreatureStatusInput, CreatureLearned,
+    CreatureCommands, CreatureCommandCount, CreatureAutoAbilities, CreatureAutoCount,
+    // Equip status panel draw callbacks and its command/auto-ability lists.
+    StatusDraw, StatusCommandDraw, StatusAutoDraw, StatusAbilityLists,
+    KernelMonsterCommandText, // creature commands 4xxx
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -214,6 +227,27 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::NameTableIndex, 0x12bf6d4},
     {Ffx2Only::NameTables, 0xa0eb74},
     {Ffx2Only::CharacterNames, 0xa04ffc},
+    {Ffx2Only::CharacterSelectInput, 0x385f50},
+    {Ffx2Only::CharacterSelectWindow, 0x12d5e48},
+    {Ffx2Only::CharacterRosterCount, 0x12bdaf8},
+    {Ffx2Only::CharacterRoster, 0x12bdac0},
+    {Ffx2Only::PartyCursorCount, 0x12bdb64},
+    {Ffx2Only::PlayerStatus, 0xa006c0},
+    {Ffx2Only::PlayerGrowth, 0x9f816c},
+    {Ffx2Only::CreatureSelection, 0x962cf4},
+    {Ffx2Only::CreatureStatusWindow, 0x12bed04},
+    {Ffx2Only::CreatureStatusDraw, 0x36e260},
+    {Ffx2Only::CreatureStatusInput, 0x36ce10},
+    {Ffx2Only::CreatureLearned, 0x9f8538},
+    {Ffx2Only::CreatureCommands, 0x12bece0},
+    {Ffx2Only::CreatureCommandCount, 0x12bde24},
+    {Ffx2Only::CreatureAutoAbilities, 0x12becf0},
+    {Ffx2Only::CreatureAutoCount, 0x12bed00},
+    {Ffx2Only::StatusDraw, 0x75d200},
+    {Ffx2Only::StatusCommandDraw, 0x75c6a0},
+    {Ffx2Only::StatusAutoDraw, 0x75c9c0},
+    {Ffx2Only::StatusAbilityLists, 0x1665b34},
+    {Ffx2Only::KernelMonsterCommandText, 0x9f8168},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

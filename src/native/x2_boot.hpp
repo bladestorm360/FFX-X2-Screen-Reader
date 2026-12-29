@@ -17,6 +17,8 @@ bool installFfx2Items();
 bool installFfx2Abilities();
 // ffx2_grid_reader.cpp: reads the Garment Grids and Dresspheres menus.
 bool installFfx2Grid();
+// ffx2_party_reader.cpp: reads the character selector and Creature ability list.
+bool installFfx2Party();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();
