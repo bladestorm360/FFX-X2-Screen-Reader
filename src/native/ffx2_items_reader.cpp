@@ -8,14 +8,13 @@
 // Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
 #if FFX2_SUPPORT
 #include "x2_boot.hpp"
+#include "ffx2_list_window.hpp"
 #include "ffx2_menu_speech.hpp"
 #include "ffx2_table_text.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
-#include "log_capture.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
-#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
@@ -27,7 +26,7 @@ namespace {
 // takes input in phase 5 and draws at most eight entries.
 constexpr unsigned ItemsInputPhase=4,ItemRowLimit=0x180,AlternateRowLimit=256;
 constexpr unsigned BarInputPhase=5,BarEntryLimit=8,BarEntryBytes=12;
-constexpr std::size_t WindowBytes=0x9c,NameCapacity=96,HelpCapacity=256;
+constexpr std::size_t WindowBytes=ffx2menu::ListWindowBytes,NameCapacity=96,HelpCapacity=256;
 
 enum class Kind : std::uint32_t {Row,NoAccessories,Command};
 struct ItemsSnapshot {
@@ -40,37 +39,10 @@ struct ItemsSnapshot {
 };
 struct Entry {unsigned row=0,id=0,quantity=0;bool available=false,hasQuantity=false;};
 
-// The last row spoken for one window. The window is an identity only. A new
-// epoch, a new window or the first live observation speaks again.
-struct Visit {
-    uintptr_t window=0;
-    unsigned epoch=0,row=0,id=0;
-    std::uint64_t state=0;
-    bool same(uintptr_t w,unsigned e,bool arrival,unsigned r,unsigned i,std::uint64_t s) const {
-        return !arrival && window && window==w && epoch==e && row==r && id==i && state==s;
-    }
-};
-Visit listVisit; // Native owner only.
+ffx2menu::ListVisit listVisit; // Native owner only.
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 std::uint32_t read32(uintptr_t p,std::uint32_t fallback=0) {return read<std::uint32_t>(p,fallback);}
-std::uint32_t dword(const std::uint8_t* bytes,std::size_t at) {
-    std::uint32_t value=0;std::memcpy(&value,bytes+at,sizeof value);return value;
-}
-
-// The game forwards help only for focus >= 0 (0x37ebec), then clamps it to
-// the column count. Each column has its own base index at +0x5c.
-bool rowIndex(const std::uint8_t* window,unsigned& index) {
-    const auto focus=static_cast<std::int8_t>(window[0x48]);
-    const unsigned columns=window[0x45];
-    std::int16_t row=0;std::memcpy(&row,window+0x4c,sizeof row);
-    const auto count=dword(window,0x98);
-    if(focus<0 || columns<1 || columns>2 || row<0 || !count) return false;
-    const unsigned column=std::min<unsigned>(static_cast<unsigned>(focus),columns-1);
-    index=dword(window,0x5c+4*column)+2u*static_cast<unsigned>(row);
-    return index<count && index<ItemRowLimit;
-}
-
 // These modes share the input callback. Key Items opens a second window over
 // the primary list. Each alternate row array is cleared as 256 four-byte rows.
 struct ItemMode {unsigned mode,family;Ffx2Only owner,rows;};
@@ -104,7 +76,7 @@ bool readEntry(uintptr_t window,Entry& entry,unsigned& mode) {
     const bool primary=read32(ffx2Address(Ffx2Only::ItemsWindow))==window;
     if(!primary && read32(ffx2Address(Ffx2Only::KeyItemWindow))!=window) return false;
     std::uint8_t bytes[WindowBytes]{};
-    if(!copy(window,bytes,sizeof bytes) || dword(bytes,0x84)==1 || !rowIndex(bytes,entry.row)) return false;
+    if(!copy(window,bytes,sizeof bytes) || ffx2menu::windowDword(bytes,0x84)==1 || !ffx2menu::listRowIndex(bytes,ItemRowLimit,entry.row)) return false;
     mode=bytes[0x46];
     if(mode) return alternateRow(mode,window,entry);
     std::uint8_t row[4]{};
@@ -219,10 +191,10 @@ void barBefore(Event& e) {
 // Both callbacks run while the Sell sub-bar is open. An inactive parent must
 // neither take focus nor rearm the child on each input tick.
 void barAfter(Event& e) {
-    static Visit primary,secondary; // Native owner only.
+    static ffx2menu::ListVisit primary,secondary; // Native owner only.
     const auto bar=e.args[0];
     if(!barWindow(bar) || !ffx2MainStory()) return;
-    Visit* visit=nullptr;
+    ffx2menu::ListVisit* visit=nullptr;
     if(read32(ffx2Address(Ffx2Only::CommandBar))==bar) visit=&primary;
     else if(read32(ffx2Address(Ffx2Only::SubBar))==bar) visit=&secondary;
     else return;
@@ -241,31 +213,20 @@ void barAfter(Event& e) {
     if(submit(snap,e.epoch)) *visit={bar,e.epoch,s.cursor,0,s.count};
 }
 
-struct Hook {Ffx2Only name;const std::uint8_t* prologue;std::size_t bytes;Handler before,after;};
 // Each prologue ends in the call to the input getter 0x37b250.
 // push ebp; mov ebp,esp; sub esp,8; push ebx; push esi; push edi; call rel32.
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
 // push ebp; mov ebp,esp; push esi; push edi; call rel32.
 constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
-const Hook Hooks[]={
+const ffx2menu::InputHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,itemsBefore,itemsAfter},
     {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
 };
 }
 
 bool installFfx2Items() {
-    if(nativeProfile!=NativeProfile::Ffx2) return false;
-    for(const auto& hook:Hooks) {
-        std::uint8_t actual[sizeof ItemsPrologue]{};
-        if(!copy(ffx2Address(hook.name),actual,hook.bytes) || std::memcmp(actual,hook.prologue,hook.bytes)) {
-            recordLog("FFX-2 items hooks refused: prologue mismatch at rva=%x",ffx2Rva(hook.name));return false;
-        }
-    }
-    speechq::registerDomain(speechq::Ffx2ItemsDomain,prepareItems,nullptr);
-    bool installed=true;
-    for(const auto& hook:Hooks)
-        installed=hookAddress(ffx2Address(hook.name),ffx2HookId(ffx2Rva(hook.name)),hook.before,hook.after) && installed;
-    return installed;
+    return ffx2menu::installInputHooks(Hooks,speechq::Ffx2ItemsDomain,prepareItems,
+        "FFX-2 items hooks refused: prologue mismatch at rva=%x");
 }
 }
 #endif
