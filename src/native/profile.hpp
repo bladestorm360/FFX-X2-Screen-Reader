@@ -63,6 +63,16 @@ enum class Ffx2Only : unsigned {
     AccessoryCount,  // dword populated accessory rows (0x37d5aa)
     FieldAbilityRows, KeyItemRows, // 256 four-byte rows: word id, byte unused, byte MP cost or owned flag
     KernelAbilityText, KernelKeyItemText, // pointers to the loaded ability (0x21dfc0) and key item tables
+    // Abilities menu.
+    DressphereListInput,  // learn pane input phase (0x378d17)
+    DressphereListWindow, // pointer to the learn pane window (stored 0x376a07)
+    DressphereRows,       // 16-byte rows in 17-row character blocks, first row of block 0
+    AbilityCharacter,     // signed byte character index for the learn pane
+    CharacterBlocks,      // byte block number per character, stride 2
+    AbilityListInput,     // ability pane input phase (0x378c84)
+    AbilityListWindow,    // pointer to the ability pane window (stored 0x376b34)
+    AbilityRows,          // 16-byte rows: byte shown +0, dword id +4
+    KernelDressphereText, KernelAutoAbilityText, // pointers to the loaded dressphere (0x21de90) and auto-ability tables
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -121,6 +131,16 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KeyItemRows, 0xdb9e00},
     {Ffx2Only::KernelAbilityText, 0x9f8164},
     {Ffx2Only::KernelKeyItemText, 0xa12044},
+    {Ffx2Only::DressphereListInput, 0x377190},
+    {Ffx2Only::DressphereListWindow, 0x12bf268},
+    {Ffx2Only::DressphereRows, 0xdba210},
+    {Ffx2Only::AbilityCharacter, 0x12bf266},
+    {Ffx2Only::CharacterBlocks, 0x962e78},
+    {Ffx2Only::AbilityListInput, 0x376ea0},
+    {Ffx2Only::AbilityListWindow, 0x12bf26c},
+    {Ffx2Only::AbilityRows, 0xdbc400},
+    {Ffx2Only::KernelDressphereText, 0x9f8188},
+    {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

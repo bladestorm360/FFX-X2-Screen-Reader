@@ -1,6 +1,7 @@
 // FFX-2 text decoder fixture. Every table and string here is synthetic: no
 // game file or extracted asset.
 #include "../ffx2_text.hpp"
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -70,6 +71,18 @@ int main() {
     expectText({0x3b,0x2c},charset,"A","truncated page prefix");
     expectText({0x3b,0x04,0x2f},charset,"A","truncated 0x04 escape");
     expect(decode(nullptr,4,charset).empty(),"null source decodes to empty");
+
+    // 12 3x inserts message value x only when the caller binds values.
+    const std::array<std::string,2> values{"","Cura"};
+    const unsigned char bound[]={0x3b,0x3a,0x12,0x31,0x3c};
+    expect(decode(bound,sizeof bound,charset,&values)=="A Cura"+std::string("B"),"bound value is inserted");
+    expect(decode(bound,sizeof bound,charset)=="A B","value control without values stays silent");
+    const unsigned char unbound[]={0x3b,0x12,0x30};
+    expect(decode(unbound,sizeof unbound,charset,&values).empty(),"empty value refuses the text");
+    const unsigned char outside[]={0x3b,0x12,0x32};
+    expect(decode(outside,sizeof outside,charset,&values).empty(),"value index past the bank refuses the text");
+    const unsigned char cut[]={0x3b,0x12};
+    expect(decode(cut,sizeof cut,charset,&values).empty(),"truncated value control refuses the text");
 
     // Malformed tables are refused.
     Charset bad;

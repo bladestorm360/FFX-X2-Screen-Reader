@@ -1,6 +1,7 @@
 #pragma once
 // FFX-2 game text to UTF-8. Mirrors the English path of FFX-2.exe's own
 // converter (0x110760, character lookup 0x1109f0).
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -32,6 +33,8 @@ constexpr bool columnMove(std::uint8_t column) {
 }
 
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
-// except 0x03, which becomes "\n".
-std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset);
+// except 0x03, which becomes "\n". With `values`, a message value control
+// 12 3x inserts values[x]; an unbound or empty value refuses the whole text.
+std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
+                   const std::array<std::string,2>* values=nullptr);
 }

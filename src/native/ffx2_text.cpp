@@ -54,7 +54,8 @@ bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out) {
     return true;
 }
 
-std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset) {
+std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
+                   const std::array<std::string,2>* values) {
     std::string out;
     if(!source) return out;
     for(std::size_t at=0;at<length;) {
@@ -63,6 +64,12 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
         if(byte>=0x30) { append(out,byte-0x30,charset); at+=1; continue; }
         if(byte==0x03) { out+='\n'; at+=1; continue; }
         if(byte==0x01 || byte==0x02 || byte==0x05) { at+=1; continue; }
+        if(byte==0x12 && values) {
+            if(at+1>=length) return {};
+            const unsigned index=source[at+1]-0x30u;
+            if(index>=values->size() || (*values)[index].empty()) return {};
+            out+=(*values)[index]; at+=2; continue;
+        }
         if(byte==0x07 && at+1<length) {
             if(columnMove(source[at+1]) && !out.empty() && out.back()!=' ' && out.back()!='\n') out+=' ';
             at+=2;continue;

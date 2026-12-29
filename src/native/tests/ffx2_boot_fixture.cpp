@@ -78,6 +78,7 @@ bool installFfx2Title() {++readerInstalls;return false;}
 bool installFfx2Config() {++readerInstalls;return false;}
 bool installFfx2Shop() {++readerInstalls;return false;}
 bool installFfx2Items() {++readerInstalls;return false;}
+bool installFfx2Abilities() {++readerInstalls;return false;}
 }
 int main() {
     using namespace ffx;
@@ -105,7 +106,7 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
-    check(readerInstalls==10,"menu, title, Config, shop and items readers are offered before each hook batch");
+    check(readerInstalls==12,"menu, title, Config, shop, items and abilities readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();

@@ -13,6 +13,8 @@ bool installFfx2Config();
 bool installFfx2Shop();
 // ffx2_items_reader.cpp: reads Items rows, counts and the shared command bar.
 bool installFfx2Items();
+// ffx2_abilities_reader.cpp: reads the Abilities menu learn and ability panes.
+bool installFfx2Abilities();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();

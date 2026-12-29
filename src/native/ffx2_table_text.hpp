@@ -36,6 +36,9 @@ unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
 // Native owner only. Copy a terminated encoded string without reading past its
 // terminator. Control parameters may contain NUL; refuse an incomplete string.
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);
+// As above, and sets bit x of `valueSlots` for each message value control
+// 12 3x (x 0 or 1) the string binds.
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned& valueSlots);
 // Native owner only. The loaded table of menu text space `space` (12-byte
 // entries at MenuTextSpaces: byte busy +0, table +8). 0 while busy or empty.
 uintptr_t ffx2MenuTextTable(unsigned space);

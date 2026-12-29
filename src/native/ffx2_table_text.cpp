@@ -69,11 +69,19 @@ unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
     return source && copy(source,bytes.data(),bytes.size())?static_cast<unsigned>(bytes.size()):0;
 }
 
-unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned& valueSlots) {
+    valueSlots=0;
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
     return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,
         [source](unsigned offset,std::uint8_t& value) {return copy(source+offset,&value,1);},
-        [](std::uint8_t,std::uint8_t,std::uint8_t*,unsigned) {return ffx2copy::KeepToken;});
+        [&valueSlots](std::uint8_t code,std::uint8_t parameter,std::uint8_t*,unsigned) {
+            if(code==0x12 && parameter>=0x30 && parameter<=0x31) valueSlots|=1u<<(parameter-0x30);
+            return ffx2copy::KeepToken;
+        });
+}
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+    unsigned valueSlots=0;
+    return captureFfx2Encoded(source,bytes,capacity,valueSlots);
 }
 
 uintptr_t ffx2MenuTextTable(unsigned space) {
