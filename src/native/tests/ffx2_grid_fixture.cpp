@@ -1,0 +1,255 @@
+// FFX-2 Garment Grids reader: the production hooks and worker over synthetic
+// native memory. Names, help lines, grids and glyphs are synthetic.
+#include "../ffx2_table_text.hpp"
+#include "../events.hpp"
+#include "../log_capture.hpp"
+#include "../profile.hpp"
+#include "../settings.hpp"
+#include "../speech_domains.hpp"
+#include "../x2_boot.hpp"
+#include "ffx2_focus_output.hpp"
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+using ffx::Ffx2Only;
+uintptr_t Base=0x400000;
+constexpr uintptr_t DressphereTable=0x500000,GridTable=0x540000,MenuTable=0x580000,Charset=0x730000;
+constexpr uintptr_t NodeBytes=0x740000,Resources=0x750000,Block=0x760000;
+int checks=0,failures=0;
+bool nativeOwner=true,queueAccepted=true;
+unsigned epoch=7,nativeOutputs=0;
+std::map<uintptr_t,std::vector<std::uint8_t>> memory;
+std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> hooks;
+ffx::speechq::DomainHandler receiver=nullptr;
+ffx::speechq::Header queuedHeader{};
+std::wstring queued,spoken;
+void check(bool ok,const char* name){++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",name);}}
+uintptr_t at(Ffx2Only name){return Base+ffx::ffx2Rva(name);}
+template<class T> void put(uintptr_t address,T value){auto& bytes=memory[address];bytes.resize(sizeof value);std::memcpy(bytes.data(),&value,sizeof value);}
+void region(uintptr_t address,const std::vector<std::uint8_t>& bytes){memory[address]=bytes;}
+// Writes inside an existing region, so one copy can read the whole object.
+template<class T> void poke(uintptr_t address,T value){
+    for(auto& [start,bytes]:memory)if(address>=start&&address-start+sizeof value<=bytes.size()){
+        std::memcpy(bytes.data()+(address-start),&value,sizeof value);return;}
+    check(false,"fixture pokes mapped memory");
+}
+// 74 one-byte glyphs then 118 two-byte glyphs: the 310-byte, 192-glyph shape.
+const std::string Ascii=" .:,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?-()/&";
+std::vector<std::uint8_t> charset(){
+    std::vector<std::uint8_t> bytes(Ascii.begin(),Ascii.end());
+    for(unsigned i=0;i<118;++i){bytes.push_back(0xc3);bytes.push_back(0xa9);}
+    return bytes;
+}
+std::vector<std::uint8_t> encode(const std::string& text){
+    std::vector<std::uint8_t> out;
+    for(char c:text)out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    out.push_back(0);return out;
+}
+// One-range kernel table. "Name|Help" fills the name word (+0) and help word (+4).
+std::vector<std::uint8_t> kernelTable(unsigned last,unsigned stride,const std::map<unsigned,std::string>& names){
+    const std::uint32_t records=0x20,strings=(last+1)*stride;
+    std::vector<std::uint8_t> table(records+strings+4096,0);
+    const std::uint32_t header[]={1,0,0,0,last,stride,strings,records};std::memcpy(table.data(),header,sizeof header);
+    unsigned cursor=0;
+    for(const auto& [id,entry]:names){
+        const auto record=records+(id&0xfff)*stride;const auto bar=entry.find('|');
+        const std::string fields[]={entry.substr(0,bar),bar==std::string::npos?std::string{}:entry.substr(bar+1)};
+        for(unsigned field=0;field<2;++field){
+            const auto text=encode(fields[field]);const auto offset=static_cast<std::uint16_t>(cursor);
+            std::memcpy(table.data()+record+4*field,&offset,2);
+            std::memcpy(table.data()+strings+records+cursor,text.data(),text.size());cursor+=static_cast<unsigned>(text.size());
+        }
+    }
+    return table;
+}
+// Panel prefix: +4 covered, +5 activated, +6 phase, cursor +8, kind/grid +0xe,
+// type +0x18, count +0x1e, selection callback +0x3c.
+void panel(uintptr_t address,std::uint16_t kind,std::uint16_t count,std::uint16_t type=0,uintptr_t callback=0){
+    region(address,std::vector<std::uint8_t>(0x40,0));
+    poke(address+5,std::uint8_t{1});poke(address+0xe,kind);poke(address+0x18,type);poke(address+0x1e,count);
+    poke(address+0x3c,static_cast<std::uint32_t>(callback));
+}
+void cursor(uintptr_t address,std::int16_t row){poke(address+8,row);}
+void setup(){
+    memory.clear();hooks.clear();queued.clear();spoken.clear();receiver=nullptr;
+    region(at(Ffx2Only::GridListSelect),{0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56});
+    region(at(Ffx2Only::DressphereMenuSelect),{0x55,0x8b,0xec,0x56,0x8b,0x75,0x08});
+    region(at(Ffx2Only::PanelUpdate),{0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56});
+    put(at(Ffx2Only::StoryMode),std::uint32_t{0});put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
+    put(at(Ffx2Only::Charset),static_cast<std::uint32_t>(Charset));region(Charset,charset());
+    region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
+    region(GridTable,kernelTable(0x3f,0x14,{{0,"First Steps|Starter grid."},{1,"Vanguard|Front line."}}));
+    region(MenuTable,kernelTable(0x8a,0x14,{{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"}}));
+    put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereTable));
+    put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(GridTable));
+    region(at(Ffx2Only::MenuTextSpaces),std::vector<std::uint8_t>(5*12,0));
+    poke(at(Ffx2Only::MenuTextSpaces)+12+8,static_cast<std::uint32_t>(MenuTable));
+    // Identity remap: word per dressphere and class.
+    region(at(Ffx2Only::DressphereTextRemap),std::vector<std::uint8_t>(0x22*3*2,0));
+    for(std::uint16_t id=0;id<0x22;++id)for(unsigned cls=0;cls<3;++cls)
+        poke(at(Ffx2Only::DressphereTextRemap)+(id*3+cls)*2,static_cast<std::uint16_t>(0x5000|id));
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});
+    region(at(Ffx2Only::PanelIds),std::vector<std::uint8_t>(0x68,0));
+    poke(at(Ffx2Only::PanelIds),std::uint8_t{1});poke(at(Ffx2Only::PanelIds)+1,std::uint8_t{2});
+    put(at(Ffx2Only::PanelIdCount),std::uint32_t{2});
+    region(at(Ffx2Only::GarmentGridChooserIds),std::vector<std::uint8_t>(64,0));
+    poke(at(Ffx2Only::GarmentGridChooserIds),std::uint8_t{1});
+    // Grid 1: node 0 holds Gunner, node 1 is empty and locked.
+    region(NodeBytes,std::vector<std::uint8_t>(64*32,0));poke(NodeBytes+32,std::uint8_t{1});
+    put(at(Ffx2Only::GridNodes),static_cast<std::uint32_t>(NodeBytes));
+    // GridResources is the per-grid array itself (0x1ecc70).
+    region(at(Ffx2Only::GridResources),std::vector<std::uint8_t>(64*4,0));poke(at(Ffx2Only::GridResources)+4,static_cast<std::uint32_t>(Resources+0x200));
+    region(Resources+0x200,std::vector<std::uint8_t>(0x40,0));
+    poke(Resources+0x200+0x24,std::uint32_t{0x30});poke(Resources+0x200+0x30,static_cast<std::uint32_t>(Block));
+    region(Block,std::vector<std::uint8_t>(4+32*32,0));poke(Block,std::uint32_t{32});poke(Block+4+32,std::int16_t{1});
+    panel(at(Ffx2Only::GridListPanel),0,5,0,at(Ffx2Only::GridListSelect));
+    panel(at(Ffx2Only::DressphereMenuPanel),1,2,0,at(Ffx2Only::DressphereMenuSelect));
+    panel(at(Ffx2Only::GridNodePanel),1,32,2);
+    panel(at(Ffx2Only::GarmentGridChooserPanel),0,2,0,at(Ffx2Only::GarmentGridChooserCallback));
+}
+// The worker runs with no game memory mapped.
+void drain(){
+    decltype(memory) saved;memory.swap(saved);nativeOwner=false;
+    if(receiver&&!queued.empty())receiver(queuedHeader,queued);
+    memory.swap(saved);nativeOwner=true;queued.clear();
+}
+std::wstring runHook(Ffx2Only name,uintptr_t object,const std::function<void()>& change={},bool arrival=false){
+    auto it=hooks.find(at(name));
+    if(it==hooks.end()){check(false,"fixture called an uninstalled grid hook");return{};}
+    ffx::Event e;e.rva=ffx::ffx2Rva(name);e.epoch=epoch;e.arrival=arrival;e.args[0]=object;
+    if(it->second.first)it->second.first(e);
+    if(change)change();
+    if(it->second.second)it->second.second(e);
+    drain();auto text=spoken;spoken.clear();return text;
+}
+std::wstring gridList(const std::function<void()>& change={}){return runHook(Ffx2Only::GridListSelect,at(Ffx2Only::GridListPanel),change);}
+std::wstring menu(const std::function<void()>& change={}){return runHook(Ffx2Only::DressphereMenuSelect,at(Ffx2Only::DressphereMenuPanel),change);}
+std::wstring update(Ffx2Only panelName,const std::function<void()>& change={}){return runHook(Ffx2Only::PanelUpdate,at(panelName),change);}
+}
+
+namespace ffx {
+uintptr_t address(unsigned rva){return rva?Base+rva:Base;}
+unsigned generation(){return epoch;}
+bool copy(uintptr_t source,void* out,size_t size){
+    check(nativeOwner,"game memory is only copied on native hook owner");
+    for(const auto& [start,bytes]:memory)if(source>=start&&source-start<=bytes.size()&&size<=bytes.size()-(source-start)){
+        std::memcpy(out,bytes.data()+(source-start),size);return true;}
+    return false;
+}
+bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after){
+    check(target==address(id&0x00ffffffu),"hook target follows relocated module base");hooks[target]={before,after};return true;
+}
+bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
+void formatLogCapture(LogCapture&,char*,size_t){}
+namespace speechq {
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2GridDomain,"grid registers its own worker domain");receiver=fn;}
+bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current){
+    check(nativeOwner,"snapshot queued on native owner");check(domain==Ffx2GridDomain,"snapshot uses grid domain");
+    if(!queueAccepted)return false;
+    queued.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));queuedHeader.generation=current;return true;
+}
+bool emitOwned(std::wstring text,const Header&,const char*,bool,bool){
+    check(!nativeOwner,"grid text assembled on preparation worker");spoken=std::move(text);return true;
+}
+}
+}
+
+namespace {
+using namespace ffx;
+void listChecks(){
+    const auto list=at(Ffx2Only::GridListPanel);
+    check(gridList()==L"Gunner. Fires guns.","the grid list speaks the focused dressphere and help");
+    check(nativeOutputs==0,"hooks never speak directly");
+    check(gridList([&]{cursor(list,1);})==L"Gun Mage. Blue magic.","moving the cursor speaks the next dressphere");
+    check(gridList([&]{cursor(list,2);})==L"Sort","an action row speaks its label without the help line");
+    check(gridList([&]{cursor(list,3);})==L"Remove All","a later action row speaks its label");
+    check(gridList([&]{cursor(list,5);}).empty(),"a cursor past the count stays silent");
+    check(gridList([&]{cursor(list,-1);}).empty(),"a negative cursor stays silent");
+    cursor(list,0);
+    poke(at(Ffx2Only::DressphereTextRemap)+(1*3+0)*2,std::uint16_t{0x5003});
+    check(gridList()==L"Alchemist","the class remap selects the shown dressphere");
+    poke(at(Ffx2Only::DressphereTextRemap)+(1*3+0)*2,std::uint16_t{0x5022});
+    check(gridList().empty(),"a remapped id past 0x21 stays silent");
+    poke(at(Ffx2Only::DressphereTextRemap)+(1*3+0)*2,std::uint16_t{0x5001});
+    check(runHook(Ffx2Only::GridListSelect,at(Ffx2Only::DressphereMenuPanel)).empty(),"another panel stays silent");
+    put(at(Ffx2Only::PanelIdCount),std::uint32_t{0x69});
+    check(gridList().empty(),"an id count past the list stays silent");
+    put(at(Ffx2Only::PanelIdCount),std::uint32_t{2});
+    const auto dresspheres=at(Ffx2Only::DressphereMenuPanel);
+    check(menu([&]{cursor(dresspheres,1);})==L"Gun Mage. Blue magic.","the Dresspheres menu speaks its row");
+    check(menu([&]{cursor(dresspheres,2);}).empty(),"a kind 1 list has no action rows");
+    cursor(dresspheres,0);
+}
+void nodeChecks(){
+    const auto node=at(Ffx2Only::GridNodePanel);
+    poke(node+0xe,std::uint16_t{1});poke(node+5,std::uint8_t{0});
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(node+5,std::uint8_t{1});})==L"Vanguard. Gunner","activation speaks the grid and node");
+    check(update(Ffx2Only::GridNodePanel).empty(),"an unchanged node stays silent");
+    check(update(Ffx2Only::GridNodePanel,[&]{cursor(node,1);})==L"Empty. Cannot place a dressphere.","a locked empty node says so");
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(NodeBytes+33,std::uint8_t{2});})==L"Gun Mage. Cannot place a dressphere.","a placed dressphere speaks again");
+    poke(NodeBytes+33,std::uint8_t{0});update(Ffx2Only::GridNodePanel);
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(node+0xe,std::uint16_t{0});})==L"First Steps. Empty","a grid change speaks the new grid");
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(node+0xe,std::uint16_t{1});cursor(node,0);poke(node+4,std::uint8_t{1});}).empty(),"a covered panel stays silent");
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(node+4,std::uint8_t{0});})==L"Vanguard. Gunner","uncovering speaks the grid and node");
+    check(update(Ffx2Only::GridNodePanel,[&]{poke(node+0x18,std::uint16_t{3});}).empty(),"the Dresspheres child display is refused");
+    poke(node+0x18,std::uint16_t{2});update(Ffx2Only::GridNodePanel);
+    check(update(Ffx2Only::GridNodePanel,[&]{cursor(node,32);}).empty(),"a node past 32 stays silent");
+    cursor(node,0);update(Ffx2Only::GridNodePanel);
+    poke(Block,std::uint32_t{40});
+    check(update(Ffx2Only::GridNodePanel,[&]{cursor(node,1);})==L"Empty","a malformed layout drops the lock warning");
+    poke(Block,std::uint32_t{32});cursor(node,0);update(Ffx2Only::GridNodePanel);
+}
+void chooserChecks(){
+    const auto chooser=at(Ffx2Only::GarmentGridChooserPanel);
+    check(update(Ffx2Only::GarmentGridChooserPanel)==L"Vanguard. Front line.","the grid chooser speaks the grid and help");
+    check(update(Ffx2Only::GarmentGridChooserPanel).empty(),"the chooser speaks once per row");
+    check(update(Ffx2Only::GarmentGridChooserPanel,[&]{cursor(chooser,1);})==L"First Steps. Starter grid.","moving the chooser speaks the next grid");
+    check(update(Ffx2Only::GarmentGridChooserPanel,[&]{poke(chooser+0x3c,std::uint32_t{0});}).empty(),"another callback stays silent");
+    poke(chooser+0x3c,static_cast<std::uint32_t>(at(Ffx2Only::GarmentGridChooserCallback)));
+    check(update(Ffx2Only::GarmentGridChooserPanel)==L"First Steps. Starter grid.","returning to the chooser speaks its row");
+    check(update(Ffx2Only::GarmentGridChooserPanel,[&]{poke(chooser+5,std::uint8_t{0});}).empty(),"an inactive chooser stays silent");
+    poke(chooser+5,std::uint8_t{1});
+    const auto list=at(Ffx2Only::GridListPanel);
+    poke(list+0x3c,static_cast<std::uint32_t>(at(Ffx2Only::AbilityDressphereChooserCallback)));poke(list+0x1e,std::uint16_t{2});
+    check(update(Ffx2Only::GridListPanel)==L"Gunner. Fires guns.","the Abilities dressphere chooser speaks dressphere and help");
+    check(update(Ffx2Only::GridListPanel,[&]{cursor(list,1);put(at(Ffx2Only::MenuCharacter),std::uint32_t{4});})==L"Gun Mage",
+        "other characters get no dressphere help");
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});
+    check(update(Ffx2Only::GridListPanel)==L"Gun Mage. Blue magic.","a character change speaks again");
+    check(update(Ffx2Only::GridListPanel,[&]{put(at(Ffx2Only::MenuCharacter),std::uint32_t{0x17});}).empty(),"an unknown character stays silent");
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});cursor(list,0);
+    poke(list+0x3c,static_cast<std::uint32_t>(at(Ffx2Only::GridListSelect)));poke(list+0x1e,std::uint16_t{5});
+    check(update(Ffx2Only::GridListPanel).empty(),"the grid list itself speaks only through its callback");
+    check(update(Ffx2Only::DressphereMenuPanel).empty(),"other panels stay silent in the update");
+}
+void guardChecks(){
+    const auto list=at(Ffx2Only::GridListPanel);
+    auto savedCharset=memory[Charset];memory[Charset][100]=0xff;
+    check(gridList().empty(),"malformed charset suppresses decoded speech");region(Charset,savedCharset);
+    queueAccepted=false;check(gridList().empty(),"queue pressure drops the packet");queueAccepted=true;
+    auto hook=hooks.at(at(Ffx2Only::GridListSelect));Event stale;stale.epoch=epoch;stale.args[0]=list;
+    hook.second(stale);check(!queued.empty(),"stale-generation check starts with a queued packet");
+    ++epoch;drain();check(spoken.empty(),"generation change drops the stale packet");
+    put(at(Ffx2Only::StoryMode),std::uint32_t{1});
+    check(gridList().empty() && update(Ffx2Only::GarmentGridChooserPanel).empty(),"other story modes stay silent");
+    put(at(Ffx2Only::StoryMode),std::uint32_t{0});put(at(Ffx2Only::LastMissionFlag),std::uint8_t{1});
+    check(gridList().empty(),"Last Mission stays silent");
+}
+void tests(){
+    nativeProfile=NativeProfile::Reference;hooks.clear();
+    check(!installFfx2Grid()&&hooks.empty()&&!receiver,"FFX profile installs no grid reader or worker");
+    nativeProfile=NativeProfile::Ffx2;setup();setSetting(Setting::AutoDetail,1);
+    check(installFfx2Grid()&&hooks.size()==3&&receiver,"verified profile and all prologues install hooks and worker");
+    listChecks();nodeChecks();chooserChecks();guardChecks();
+    Base=0x500000;setup();memory[at(Ffx2Only::PanelUpdate)][3]=0;
+    check(!installFfx2Grid()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
+    Base=0x600000;setup();check(installFfx2Grid()&&hooks.size()==3,"relocated module prologues install against the relocated base");
+    check(gridList()==L"Gunner. Fires guns.","relocated tables speak");
+}
+}
+int main(){tests();std::printf("FFX-2 grid fixture: %d checks, %d failures.\n",checks,failures);return failures?1:0;}

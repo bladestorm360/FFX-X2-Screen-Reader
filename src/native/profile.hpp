@@ -73,6 +73,21 @@ enum class Ffx2Only : unsigned {
     AbilityListWindow,    // pointer to the ability pane window (stored 0x376b34)
     AbilityRows,          // 16-byte rows: byte shown +0, dword id +4
     KernelDressphereText, KernelAutoAbilityText, // pointers to the loaded dressphere (0x21de90) and auto-ability tables
+    // Garment Grids and Dresspheres menus: panels built by 0x1e5470.
+    GridListSelect,   // Garment Grids dressphere list selection callback (panel +0x3c, 0x1f2e6e)
+    GridListPanel,    // that list's panel: signed cursor +8, kind +0xe, count +0x1e
+    GarmentGridChooserPanel, GarmentGridChooserCallback, GarmentGridChooserIds, // grid chooser (0x1f2b50), byte ids (0x1eb2d0)
+    AbilityDressphereChooserCallback, // Abilities dressphere chooser on GridListPanel (0x75a8a0)
+    DressphereMenuSelect, // Dresspheres menu selection callback (panel +0x3c, 0x75e5c6)
+    DressphereMenuPanel,  // that menu's parent panel
+    PanelIds,         // sorted byte dressphere ids both panels index (getter 0x1ea7a0)
+    PanelIdCount,     // dword number of ids in that list
+    DressphereTextRemap, // words per dressphere id and character class (0x21de90)
+    MenuCharacter,    // dword character the menu shows (default of 0x1e5920)
+    PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
+    GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
+    GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
+    GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -141,6 +156,23 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::AbilityRows, 0xdbc400},
     {Ffx2Only::KernelDressphereText, 0x9f8188},
     {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
+    {Ffx2Only::GridListSelect, 0x1f30d0},
+    {Ffx2Only::GridListPanel, 0x16c9b80},
+    {Ffx2Only::GarmentGridChooserPanel, 0x16c9ac0},
+    {Ffx2Only::GarmentGridChooserCallback, 0x1f1c10},
+    {Ffx2Only::GarmentGridChooserIds, 0x9f4fd8},
+    {Ffx2Only::AbilityDressphereChooserCallback, 0x75c630},
+    {Ffx2Only::DressphereMenuSelect, 0x75e6b0},
+    {Ffx2Only::DressphereMenuPanel, 0x16c9a00},
+    {Ffx2Only::PanelIds, 0x9f4fc4},
+    {Ffx2Only::PanelIdCount, 0x9f502c},
+    {Ffx2Only::DressphereTextRemap, 0x948288},
+    {Ffx2Only::MenuCharacter, 0x9f5d80},
+    {Ffx2Only::PanelUpdate, 0x1f0870},
+    {Ffx2Only::GridNodePanel, 0x16c9a60},
+    {Ffx2Only::GridNodes, 0x9f4fc0},
+    {Ffx2Only::GridResources, 0x9f5c3c},
+    {Ffx2Only::KernelGridText, 0x9f818c},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

@@ -15,6 +15,8 @@ bool installFfx2Shop();
 bool installFfx2Items();
 // ffx2_abilities_reader.cpp: reads the Abilities menu learn and ability panes.
 bool installFfx2Abilities();
+// ffx2_grid_reader.cpp: reads the Garment Grids and Dresspheres menus.
+bool installFfx2Grid();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();
