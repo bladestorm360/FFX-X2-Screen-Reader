@@ -18,7 +18,7 @@
 namespace {
 using ffx::Ffx2Only;
 uintptr_t Base=0x400000;
-constexpr uintptr_t DressphereTable=0x500000,GridTable=0x540000,MenuTable=0x580000,Charset=0x730000;
+constexpr uintptr_t DressphereTable=0x500000,GridTable=0x540000,MenuTable=0x580000,AccessoryTable=0x5c0000,Charset=0x730000;
 constexpr uintptr_t NodeBytes=0x740000,Resources=0x750000,Block=0x760000;
 int checks=0,failures=0;
 bool nativeOwner=true,queueAccepted=true;
@@ -84,9 +84,11 @@ void setup(){
     put(at(Ffx2Only::Charset),static_cast<std::uint32_t>(Charset));region(Charset,charset());
     region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
     region(GridTable,kernelTable(0x3f,0x14,{{0,"First Steps|Starter grid."},{1,"Vanguard|Front line."}}));
-    region(MenuTable,kernelTable(0x8a,0x14,{{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"}}));
+    region(MenuTable,kernelTable(0x8a,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"}}));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereTable));
     put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(GridTable));
+    region(AccessoryTable,kernelTable(0x7f,0x14,{{0x9001,"Ribbon|Wards status."},{0x9002,"Power Ring"}}));
+    put(at(Ffx2Only::KernelAccessoryText),static_cast<std::uint32_t>(AccessoryTable));
     region(at(Ffx2Only::MenuTextSpaces),std::vector<std::uint8_t>(5*12,0));
     poke(at(Ffx2Only::MenuTextSpaces)+12+8,static_cast<std::uint32_t>(MenuTable));
     // Identity remap: word per dressphere and class.
@@ -111,6 +113,16 @@ void setup(){
     panel(at(Ffx2Only::DressphereMenuPanel),1,2,0,at(Ffx2Only::DressphereMenuSelect));
     panel(at(Ffx2Only::GridNodePanel),1,32,2);
     panel(at(Ffx2Only::GarmentGridChooserPanel),0,2,0,at(Ffx2Only::GarmentGridChooserCallback));
+    // Equip: grid 1, Gunner, Ribbon and an empty second accessory.
+    put(at(Ffx2Only::EquipGrid),std::uint32_t{1});put(at(Ffx2Only::EquipDress),std::uint32_t{0x5001});
+    region(at(Ffx2Only::EquipAccessories),std::vector<std::uint8_t>(8,0));poke(at(Ffx2Only::EquipAccessories),std::uint32_t{0x9001});
+    region(at(Ffx2Only::EquipAccessoryIds),std::vector<std::uint8_t>(128,0xff));
+    poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{1});poke(at(Ffx2Only::EquipAccessoryIds)+1,std::uint8_t{2});
+    put(at(Ffx2Only::CurrentGrid),std::uint32_t{1});
+    panel(at(Ffx2Only::EquipPanel),0,7,0,at(Ffx2Only::EquipSelect));
+    panel(at(Ffx2Only::EquipGridPanel),0,2,0,at(Ffx2Only::EquipGridSelect));
+    panel(at(Ffx2Only::EquipDressPanel),1,32,2,at(Ffx2Only::EquipDressSelect));
+    panel(at(Ffx2Only::EquipAccessoryPanel),3,3,0,at(Ffx2Only::EquipAccessorySelect));
 }
 // The worker runs with no game memory mapped.
 void drain(){
@@ -227,6 +239,49 @@ void chooserChecks(){
     check(update(Ffx2Only::GridListPanel).empty(),"the grid list itself speaks only through its callback");
     check(update(Ffx2Only::DressphereMenuPanel).empty(),"other panels stay silent in the update");
 }
+void equipChecks(){
+    const auto slots=at(Ffx2Only::EquipPanel);
+    check(update(Ffx2Only::EquipPanel).empty(),"the Equip heading row stays silent");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);})==L"Garment Grid: Vanguard. Front line.","the grid slot names its slot and grid");
+    check(update(Ffx2Only::EquipPanel).empty(),"an unchanged slot stays silent");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,3);})==L"Dressphere: Gunner. Fires guns.","the dressphere slot names its dressphere");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,5);})==L"Accessory 1: Ribbon. Wards status.","the first accessory slot names its accessory");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,6);})==L"Accessory 2: Nothing","an empty accessory slot speaks the native text without help");
+    check(update(Ffx2Only::EquipPanel,[&]{poke(at(Ffx2Only::EquipAccessories)+4,std::uint32_t{0x9002});})==L"Accessory 2: Power Ring",
+        "equipping an accessory speaks the slot again");
+    poke(at(Ffx2Only::EquipAccessories)+4,std::uint32_t{0x5001});
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,5);cursor(slots,6);}).empty(),"a non-accessory id stays silent");
+    poke(at(Ffx2Only::EquipAccessories)+4,std::uint32_t{0});
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,5);put(at(Ffx2Only::MenuCharacter),std::uint32_t{4});})==L"Accessory 1: Ribbon",
+        "other characters get no help");
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,3);put(at(Ffx2Only::EquipDress),std::uint32_t{0x5022});}).empty(),"a dressphere past 0x21 stays silent");
+    put(at(Ffx2Only::EquipDress),std::uint32_t{0x5001});
+    check(update(Ffx2Only::EquipPanel,[&]{poke(slots+0x1e,std::int16_t{6});}).empty(),"a slot panel without seven rows stays silent");
+    poke(slots+0x1e,std::int16_t{7});
+    check(update(Ffx2Only::EquipPanel,[&]{poke(slots+0x3c,std::uint32_t{0});}).empty(),"another callback on the slot panel stays silent");
+    poke(slots+0x3c,static_cast<std::uint32_t>(at(Ffx2Only::EquipSelect)));
+    check(update(Ffx2Only::EquipGridPanel)==L"Vanguard. Front line.","the grid picker speaks the grid");
+    check(update(Ffx2Only::EquipGridPanel,[&]{cursor(at(Ffx2Only::EquipGridPanel),1);})==L"First Steps. Starter grid.","the grid picker follows the cursor");
+    const auto dress=at(Ffx2Only::EquipDressPanel);
+    check(update(Ffx2Only::EquipDressPanel)==L"Gunner. Fires guns.","the dressphere picker speaks the node dressphere");
+    check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,1);}).empty(),"a node with a nonzero layout type stays silent");
+    check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,2);})==L"Empty","an empty node says Empty");
+    check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,0);put(at(Ffx2Only::CurrentGrid),std::uint32_t{0});}).empty(),
+        "a node of another grid stays silent");
+    put(at(Ffx2Only::CurrentGrid),std::uint32_t{1});
+    const auto accessory=at(Ffx2Only::EquipAccessoryPanel);
+    check(update(Ffx2Only::EquipAccessoryPanel)==L"Ribbon. Wards status.","the accessory picker speaks the accessory");
+    check(update(Ffx2Only::EquipAccessoryPanel,[&]{cursor(accessory,2);})==L"Remove. Takes it off.","the last row speaks Remove with help");
+    check(update(Ffx2Only::EquipAccessoryPanel,[&]{cursor(accessory,0);put(at(Ffx2Only::MenuCharacter),std::uint32_t{4});})==L"Ribbon",
+        "accessory help follows the character");
+    check(update(Ffx2Only::EquipAccessoryPanel,[&]{cursor(accessory,2);})==L"Remove. Takes it off.","Remove keeps its help for any character");
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});cursor(accessory,0);
+    check(update(Ffx2Only::EquipAccessoryPanel,[&]{poke(accessory+0xe,std::int16_t{4});}).empty(),"a count mismatch stays silent");
+    poke(accessory+0xe,std::int16_t{3});
+    check(update(Ffx2Only::EquipAccessoryPanel,[&]{poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{0xff});}).empty(),"an unused id stays silent");
+    poke(at(Ffx2Only::EquipAccessoryIds),std::uint8_t{1});
+}
 void guardChecks(){
     const auto list=at(Ffx2Only::GridListPanel);
     auto savedCharset=memory[Charset];memory[Charset][100]=0xff;
@@ -245,7 +300,7 @@ void tests(){
     check(!installFfx2Grid()&&hooks.empty()&&!receiver,"FFX profile installs no grid reader or worker");
     nativeProfile=NativeProfile::Ffx2;setup();setSetting(Setting::AutoDetail,1);
     check(installFfx2Grid()&&hooks.size()==3&&receiver,"verified profile and all prologues install hooks and worker");
-    listChecks();nodeChecks();chooserChecks();guardChecks();
+    listChecks();nodeChecks();chooserChecks();equipChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::PanelUpdate)][3]=0;
     check(!installFfx2Grid()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     Base=0x600000;setup();check(installFfx2Grid()&&hooks.size()==3,"relocated module prologues install against the relocated base");

@@ -3,7 +3,8 @@
 // Dresspheres menu, the Garment Grid chooser and the Abilities dressphere
 // chooser, and the focused grid node: the grid name when it changes, the
 // dressphere or "Empty", and "Cannot place a dressphere." on a locked node.
-// The native owner copies panel bytes and encoded text into an owned
+// Equip names its slot ("Garment Grid: ...") and its pickers speak like the
+// choosers. The native owner copies panel bytes and encoded text into an owned
 // snapshot; the preparation worker decodes and builds the line.
 // Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
 #if FFX2_SUPPORT
@@ -17,6 +18,7 @@
 #include "profile.hpp"
 #include "runtime.hpp"
 #include <array>
+#include <iterator>
 #include <string>
 
 namespace ffx {
@@ -27,7 +29,7 @@ constexpr std::size_t NameCapacity=96,HelpCapacity=256;
 enum class Kind : std::uint32_t {Text,Node};
 struct GridSnapshot {
     bool automatic=false;
-    std::uint32_t kind=0,empty=0,cannotPlace=0;
+    std::uint32_t kind=0,empty=0,cannotPlace=0,slot=0;
     std::uint32_t nameBytes=0,helpBytes=0,gridBytes=0,charsetBytes=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{},grid{};
@@ -37,7 +39,7 @@ struct GridSnapshot {
 // Panel addresses, set once by installFfx2Grid before any hook runs.
 // PanelUpdate runs for every registered panel each frame, so each handler
 // compares its panel before reading game memory.
-struct Panels {uintptr_t gridList=0,dressphereMenu=0,node=0,gridChooser=0;};
+struct Panels {uintptr_t gridList=0,dressphereMenu=0,node=0;};
 Panels panels;
 // One chooser visit: the update path runs every frame.
 ffx2menu::ListVisit chooserVisit; // Native owner only.
@@ -80,7 +82,12 @@ void prepareGrid(const speechq::Header& header,const std::wstring& owned) {
         return size?ffx2text::menuLine(ffx2text::decode(bytes,size,charset)):std::wstring{};
     };
     if(s.kind==static_cast<std::uint32_t>(Kind::Text)) {
-        ffx2menu::emitFocus({text(s.name.data(),s.nameBytes),text(s.help.data(),s.helpBytes)},s.automatic,header,"ffx2-grid");
+        // Equip slot labels; the English terms are inferred (no native label).
+        constexpr const wchar_t* Slots[]={nullptr,L"Garment Grid",L"Dressphere",L"Accessory 1",L"Accessory 2"};
+        auto name=s.empty?std::wstring{L"Empty"}:text(s.name.data(),s.nameBytes);
+        if(name.empty() || s.slot>=std::size(Slots)) return;
+        if(s.slot) name=std::wstring{Slots[s.slot]}+L": "+name;
+        ffx2menu::emitFocus({name,text(s.help.data(),s.helpBytes)},s.automatic,header,"ffx2-grid");
         return;
     }
     std::wstring line=text(s.grid.data(),s.gridBytes);
@@ -165,49 +172,113 @@ void nodeAfter(Event& e) {
     submit(s,e.epoch);
 }
 
-// The Garment Grid chooser (0x1f2b50) and the Abilities dressphere chooser
-// (0x75a8a0, on the Garment Grids list panel) are named by their +0x3c
-// selection callback. Their row is read from the update, every frame.
-enum class Chooser : std::uint32_t {GarmentGrids=1,AbilityDresspheres};
-struct ChooserRow {Chooser pane{};unsigned row=0,id=0,character=0;};
+// The choosers and the Equip panels are named by panel address and +0x3c
+// selection callback: the Garment Grid chooser (0x1f2b50), the Abilities
+// dressphere chooser (0x75a8a0, on the Garment Grids list panel) and Equip.
+// Their row is read from the update, every frame.
+enum class Chooser : std::uint32_t {GarmentGrids=1,AbilityDresspheres,Equip,EquipGrid,EquipDress,EquipAccessory};
+struct ChooserSite {Chooser pane;Ffx2Only panel,callback;};
+constexpr ChooserSite ChooserSites[]={
+    {Chooser::GarmentGrids,Ffx2Only::GarmentGridChooserPanel,Ffx2Only::GarmentGridChooserCallback},
+    {Chooser::AbilityDresspheres,Ffx2Only::GridListPanel,Ffx2Only::AbilityDressphereChooserCallback},
+    {Chooser::Equip,Ffx2Only::EquipPanel,Ffx2Only::EquipSelect},
+    {Chooser::EquipGrid,Ffx2Only::EquipGridPanel,Ffx2Only::EquipGridSelect},
+    {Chooser::EquipDress,Ffx2Only::EquipDressPanel,Ffx2Only::EquipDressSelect},
+    {Chooser::EquipAccessory,Ffx2Only::EquipAccessoryPanel,Ffx2Only::EquipAccessorySelect},
+};
+struct ChooserRow {
+    Chooser pane{};unsigned row=0,id=0,character=0,slot=0;
+    Ffx2Only table=Ffx2Only::KernelGridText;
+    bool menuText=false,empty=false;
+};
+// Equip slots (0x75c420) skip heading rows 0, 2 and 4. 0x1e3770 draws menu
+// text 0x106d for an empty accessory slot.
+bool equipSlot(ChooserRow& out,int count) {
+    if(count!=7) return false;
+    switch(out.row) {
+    case 1:
+        out.slot=1;out.id=read<std::uint32_t>(ffx2Address(Ffx2Only::EquipGrid),~0u);
+        return out.id<ffx2menu::GridCount;
+    case 3:
+        out.slot=2;out.table=Ffx2Only::KernelDressphereText;
+        out.id=read<std::uint32_t>(ffx2Address(Ffx2Only::EquipDress),~0u);
+        if((out.id>>12)!=5 && out.id>0x21) return false;
+        out.id&=0xfff;
+        return out.id>0 && out.id<ffx2menu::DresspheresPerClass;
+    case 5: case 6:
+        out.slot=out.row-2;
+        out.id=read<std::uint32_t>(ffx2Address(Ffx2Only::EquipAccessories)+4*(out.row-5),~0u);
+        if(!out.id) {out.menuText=true;out.id=0x106d;return true;}
+        out.table=Ffx2Only::KernelAccessoryText;
+        return (out.id>>12)==9;
+    default: return false;
+    }
+}
+// 0x75c490 reads the node memory of grid editing for the current grid; it
+// needs a matching grid and a node whose layout type is zero.
+bool equipDress(uintptr_t panel,ChooserRow& out) {
+    ffx2menu::GridSelection node;bool active=false;std::int16_t type=0;
+    if(!readNode(panel,node,active) || !active ||
+       node.grid!=read<std::uint32_t>(ffx2Address(Ffx2Only::CurrentGrid),~0u) ||
+       !gridNodeType(node.grid,node.node,type) || type!=0) return false;
+    out.table=Ffx2Only::KernelDressphereText;out.id=node.dressphere;out.empty=!node.populated;
+    return out.id<ffx2menu::DresspheresPerClass;
+}
 bool readChooser(uintptr_t panel,ChooserRow& out) {
-    const auto callback=read<std::uint32_t>(panel+0x3c,0);
-    if(panel==panels.gridChooser && callback==ffx2Address(Ffx2Only::GarmentGridChooserCallback)) out.pane=Chooser::GarmentGrids;
-    else if(panel==panels.gridList && callback==ffx2Address(Ffx2Only::AbilityDressphereChooserCallback)) out.pane=Chooser::AbilityDresspheres;
-    else return false;
+    const ChooserSite* site=nullptr;
+    for(const auto& candidate:ChooserSites) if(panel==ffx2Address(candidate.panel)) {site=&candidate;break;}
+    if(!site || read<std::uint32_t>(panel+0x3c,0)!=ffx2Address(site->callback)) return false;
+    out.pane=site->pane;
     std::uint8_t bytes[ffx2menu::PanelBytes]{};
     if(!ffx2MainStory() || !copy(panel,bytes,sizeof bytes) || !ffx2menu::activePanel(bytes[4],bytes[5],bytes[6])) return false;
     const int cursor=ffx2menu::panelShort(bytes,8),count=ffx2menu::panelShort(bytes,0x1e);
     if(cursor<0 || cursor>=count) return false;
     out.row=static_cast<unsigned>(cursor);
-    if(out.pane==Chooser::GarmentGrids) {
+    if(out.pane!=Chooser::GarmentGrids) {
+        out.character=read<std::uint32_t>(ffx2Address(Ffx2Only::MenuCharacter),~0u);
+        if(out.character>0x16) return false;
+    }
+    switch(out.pane) {
+    case Chooser::Equip: return equipSlot(out,count);
+    case Chooser::EquipDress: return equipDress(panel,out);
+    case Chooser::EquipAccessory:
+        // 0x1e52ed adds one Remove row after up to 128 sorted accessory ids;
+        // 0x75c52b compares the cursor with word +0xe minus one.
+        if(count>129 || ffx2menu::panelShort(bytes,0xe)!=count) return false;
+        if(cursor==count-1) {out.menuText=true;out.id=0x1071;return true;}
+        out.table=Ffx2Only::KernelAccessoryText;
+        out.id=0x9000u|read<std::uint8_t>(ffx2Address(Ffx2Only::EquipAccessoryIds)+out.row,0xff);
+        return out.id!=0x90ff;
+    case Chooser::GarmentGrids: case Chooser::EquipGrid:
         // Population 0x1eb2e0 stores at most 64 grid ids.
         if(count>static_cast<int>(ffx2menu::GridCount)) return false;
         out.id=read<std::uint8_t>(ffx2Address(Ffx2Only::GarmentGridChooserIds)+out.row,0xff);
         return out.id<ffx2menu::GridCount;
+    case Chooser::AbilityDresspheres:
+        if(count>static_cast<int>(ffx2menu::PanelIdBytes) ||
+           out.row>=read<std::uint32_t>(ffx2Address(Ffx2Only::PanelIdCount),0)) return false;
+        out.table=Ffx2Only::KernelDressphereText;
+        out.id=read<std::uint8_t>(ffx2Address(Ffx2Only::PanelIds)+out.row,0xff);
+        return out.id<ffx2menu::DresspheresPerClass;
     }
-    out.character=read<std::uint32_t>(ffx2Address(Ffx2Only::MenuCharacter),~0u);
-    if(out.character>0x16 || count>static_cast<int>(ffx2menu::PanelIdBytes) ||
-       out.row>=read<std::uint32_t>(ffx2Address(Ffx2Only::PanelIdCount),0)) return false;
-    out.id=read<std::uint8_t>(ffx2Address(Ffx2Only::PanelIds)+out.row,0xff);
-    return out.id<ffx2menu::DresspheresPerClass;
+    return false;
 }
 void chooserAfter(Event& e) {
     const auto panel=e.args[0];
     ChooserRow row;
     if(!readChooser(panel,row)) {if(chooserVisit.window==panel) chooserVisit={};return;}
-    const auto state=(std::uint64_t{row.character}<<32)|static_cast<std::uint32_t>(row.pane);
+    const auto state=(std::uint64_t{row.character}<<32)|(row.empty?0x100u:0u)|static_cast<std::uint32_t>(row.pane);
     if(chooserVisit.same(panel,e.epoch,e.arrival,row.row,row.id,state)) return;
-    GridSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Text);
-    if(row.pane==Chooser::GarmentGrids) {
-        if(!captureText(s,table(Ffx2Only::KernelGridText),row.id,true)) return;
-    } else {
-        // The help refresh 0x1e59b0 shows dressphere help for the three
-        // player characters only.
-        unsigned textId=0;
-        if(!dressphereText(row.id,textId,true) ||
-           !captureText(s,table(Ffx2Only::KernelDressphereText),textId,row.character<3)) return;
-    }
+    GridSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Text);s.slot=row.slot;s.empty=row.empty;
+    // The help refresh 0x1e59b0 shows Remove help (0x1e58f7) but not the empty
+    // accessory text, and otherwise help only for grids and the three player
+    // characters.
+    const bool help=row.menuText?row.pane==Chooser::EquipAccessory:
+        row.pane==Chooser::GarmentGrids || row.character<3;
+    unsigned id=row.id;
+    if(row.table==Ffx2Only::KernelDressphereText && !row.empty && !dressphereText(row.id,id,true)) return;
+    const auto source=row.menuText?ffx2MenuTextTable(MenuTextSpace):table(row.table);
+    if(!row.empty && !captureText(s,source,id,help)) return;
     if(submit(s,e.epoch)) chooserVisit={panel,e.epoch,row.row,row.id,state};
 }
 
@@ -218,7 +289,7 @@ void updateAfter(Event& e) {
     const auto panel=e.args[0];
     if(!panel) return;
     if(panel==panels.node) nodeAfter(e);
-    else if(panel==panels.gridChooser || panel==panels.gridList) chooserAfter(e);
+    else chooserAfter(e);
 }
 
 // push ebp; mov ebp,esp; mov ecx,[ebp+8]; push esi.
@@ -237,7 +308,7 @@ const ffx2menu::InputHook Hooks[]={
 bool installFfx2Grid() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     panels={ffx2Address(Ffx2Only::GridListPanel),ffx2Address(Ffx2Only::DressphereMenuPanel),
-        ffx2Address(Ffx2Only::GridNodePanel),ffx2Address(Ffx2Only::GarmentGridChooserPanel)};
+        ffx2Address(Ffx2Only::GridNodePanel)};
     chooserVisit={};
     return ffx2menu::installInputHooks(Hooks,speechq::Ffx2GridDomain,prepareGrid,
         "FFX-2 garment grid hooks refused: prologue mismatch at rva=%x");

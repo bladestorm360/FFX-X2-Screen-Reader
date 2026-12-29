@@ -88,6 +88,13 @@ enum class Ffx2Only : unsigned {
     GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
     GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
+    // Equip (module 7, 0x37625e): four panels named by panel + selection callback.
+    EquipPanel, EquipSelect,          // slots: 7 rows, headings 0/2/4 (0x75b87c, 0x75b92a)
+    EquipGridPanel, EquipGridSelect,  // grid picker, ids as the Garment Grid chooser (0x75af05)
+    EquipDressPanel, EquipDressSelect,// dressphere picker over the current grid's nodes (0x75c4bf)
+    EquipAccessoryPanel, EquipAccessorySelect, // accessory picker, Remove last (0x1e52ed)
+    EquipGrid, EquipDress, EquipAccessories, // equipped grid, dressphere and two accessories (0x75b92a)
+    EquipAccessoryIds, CurrentGrid,   // sorted accessory byte ids (0x75c5b7) and current grid (0x75c4bf)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -173,6 +180,19 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GridNodes, 0x9f4fc0},
     {Ffx2Only::GridResources, 0x9f5c3c},
     {Ffx2Only::KernelGridText, 0x9f818c},
+    {Ffx2Only::EquipPanel, 0x16c9b20},
+    {Ffx2Only::EquipSelect, 0x75c420},
+    {Ffx2Only::EquipGridPanel, 0x16c9be0},
+    {Ffx2Only::EquipGridSelect, 0x75aef0},
+    {Ffx2Only::EquipDressPanel, 0x16c9c40},
+    {Ffx2Only::EquipDressSelect, 0x75c490},
+    {Ffx2Only::EquipAccessoryPanel, 0x16c9ca0},
+    {Ffx2Only::EquipAccessorySelect, 0x75c520},
+    {Ffx2Only::EquipGrid, 0x1665b18},
+    {Ffx2Only::EquipDress, 0x9f5d84},
+    {Ffx2Only::EquipAccessories, 0x9f5eac},
+    {Ffx2Only::EquipAccessoryIds, 0x9f5030},
+    {Ffx2Only::CurrentGrid, 0x9f5d78},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.
