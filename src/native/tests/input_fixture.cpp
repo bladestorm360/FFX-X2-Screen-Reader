@@ -187,7 +187,16 @@ static int battleInputChecks() {
     check(dialoguePresses==2 && pressed==4,"plain T repeats the field page");
     dialogueVisible=false;
     check(!consumeKey('T',false),"plain T reaches the game with no page and no battle");
-    std::puts("FFX-2 battle input fixture: 21 checks, 0 failures.");
+    // A queued T keeps the owner it was captured for, in both directions.
+    battleVisible=true;
+    check(consumeKey('T',false),"battle captures plain T");
+    battleVisible=false;dialogueVisible=true;fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"a battle T queued before a page opens never repeats the page");
+    check(consumeKey('T',false),"dialogue captures plain T");
+    dialogueVisible=false;battleVisible=true;fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"a dialogue T queued before battle takes T never reads the turn");
+    battleVisible=false;
+    std::puts("FFX-2 battle input fixture: 25 checks, 0 failures.");
     return 0;
 }
 #endif

@@ -29,7 +29,7 @@
 
 namespace ffx {
 namespace {
-struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; bool repeat=false; };
+struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; bool repeat=false; bool plain=false; };
 struct Binding {void(*handler)(bool)=nullptr;bool(*available)()=nullptr;bool exclusive=false;};
 // Installed on bootstrap before enabling input hooks; read-only afterward.
 std::array<Binding,256> bindings;
@@ -131,8 +131,10 @@ void drainKeys() {
         else if(!modMenuActive() && !utilityConsoleActive()) {
             if(event.activity) dispatchMinigameKey(event.vk,event.shift);
             else if(event.scoped) {
-                const auto binding=chord(event.vk,event.shift);
-                if(binding && binding->handler==event.scoped) binding->handler(event.shift);
+                // Revalidate the binding pinned at capture; never re-resolve
+                // to another owner that became available meanwhile.
+                const auto binding=event.plain?bound(event.vk):chord(event.vk,event.shift);
+                if(binding && binding->handler==event.scoped) binding->handler(event.plain?false:event.shift);
             } else dispatchHotkey(event.vk,event.shift,event.control);
         }
     }
@@ -212,9 +214,12 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
         interruptSpeechForInput();
         // Keep ownership through release even when the bounded queue is full.
         const bool menu=modMenuActive();
-        const auto binding=menu?nullptr:chord(vk,shift);
-        (void)queue.tryPush({vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
-            menu,false,false,binding?binding->handler:nullptr});
+        const auto scoped=menu?nullptr:chord(vk,shift);
+        const auto plain=menu || scoped || shift?nullptr:bound(vk);
+        Key event{vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
+            menu,false,false,scoped?scoped->handler:plain?plain->handler:nullptr};
+        event.plain=plain!=nullptr;
+        (void)queue.tryPush(event);
         return true;
     }
 #endif
