@@ -5,6 +5,7 @@
 #include "mod_menu.hpp"
 #include "mod_state.hpp"
 #include "resource_reset.hpp"
+#include "settings.hpp"
 #include "text_plan.hpp"
 #include <MinHook.h>
 
@@ -28,7 +29,9 @@ void inputBoundary(unsigned requests) {
         toggleMod(1,(requests&1)!=0);
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
-    if(battleReader && modEnabled.load() && nativeReaderResourcesReady())
+    // Game Over interrupts speech, so it waits while the game is in the
+    // background or the mod menu holds input, as in the fork.
+    if(battleReader && modEnabled.load() && nativeReaderResourcesReady() && gameFocused() && !modMenuActive())
         ffx2battle::observeBattleOutcome(generation());
     static bool reported=false;
     // The hook owner calls us outside load scopes. The startup flag is

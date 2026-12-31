@@ -16,6 +16,8 @@ unsigned epoch=1,resets=0,directResets=0,menuResets=0,started=0,announcements=0,
 unsigned story=0;
 uint8_t mission=0;
 bool readable=true,enabled=true,resources=true,titleInput=false,menuInput=false;
+bool battleInstalls=false,focused=true,modMenuOpen=false;
+unsigned observations=0;
 uint8_t battlePhase=0,fieldControl=0;
 uint16_t fieldHold=0;
 uintptr_t fieldActor=0;
@@ -83,8 +85,10 @@ bool installFfx2Items() {++readerInstalls;return false;}
 bool installFfx2Abilities() {++readerInstalls;return false;}
 bool installFfx2Grid() {++readerInstalls;return false;}
 bool installFfx2Party() {++readerInstalls;return false;}
-bool installFfx2Battle() {++readerInstalls;return false;}
-void ffx2battle::observeBattleOutcome(unsigned) {check(false,"unavailable battle reader never observes results");}
+bool gameFocused() {return focused;}
+bool modMenuActive() {return modMenuOpen;}
+bool installFfx2Battle() {++readerInstalls;return battleInstalls;}
+void ffx2battle::observeBattleOutcome(unsigned) {check(battleInstalls,"unavailable battle reader never observes results");++observations;}
 bool installFfx2Dialogue() {++readerInstalls;return false;}
 }
 int main() {
@@ -144,5 +148,10 @@ int main() {
     battlePhase=0;fieldHold=1;check(ffx2RepeatAvailable(),"F11 repeats field dialogue during a scripted hold");
     resources=false;check(!ffx2RepeatAvailable(),"loading leaves F11 with the game");
     resources=true;fieldHold=0;
+    battleInstalls=true;startFfx2(initialized);
+    serviceModToggle();check(observations==1,"focused input observes a battle defeat");
+    focused=false;serviceModToggle();check(observations==1,"background input never submits Game Over");
+    focused=true;modMenuOpen=true;serviceModToggle();check(observations==1,"open mod menu holds Game Over");
+    modMenuOpen=false;serviceModToggle();check(observations==2,"returning focus resumes the defeat observation");
     std::printf("FFX-2 boot fixture: %u checks, 0 failures.\n",checks);
 }
