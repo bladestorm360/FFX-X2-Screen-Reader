@@ -74,8 +74,12 @@ and game over. T, H and O review the current command, HP and MP, and ATB.
 Shift+H and Shift+O review the displayed party rows. Shift+T reports when no
 turn order is displayed. Results speak the opening EXP, gil and earned AP.
 Review awards with I, the arrows, comma or period. F7 toggles Autodetail for
-command help and automatic loot speech. Mission Select, other gameplay and
-Last Mission tower readers are separate milestones.
+command help and automatic loot speech.
+Field dialogue speaks each new page once, with a colon after a leading
+speaker, then the focused choice; T repeats the open page. Numeric entry
+speaks the value and each moved digit.
+Mission Select, other submenus, other gameplay and Last Mission tower
+readers are separate development milestones.
 
 ## Test
 

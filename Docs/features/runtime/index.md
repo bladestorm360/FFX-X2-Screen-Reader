@@ -154,6 +154,21 @@ abilities once the Creature panel shows it. The Creature ability list speaks
 "Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
 not yet learned, and the help.
 
+The dialogue reader hooks the field message window as the game prepares a
+page, moves a choice cursor or changes a numeric entry. A new page speaks
+once; a leading speaker name gets a colon ("Yuna: ..."). A choice page then
+speaks the focused choice, and a cursor move interrupts with the new choice;
+a blank choice row says "Empty". Character, item, auto-ability and location
+names, value numbers, field time and button labels drawn through tokens are
+resolved from the loaded tables; a page with a token the reader cannot
+resolve stays silent rather than drop a word. Button icons speak the bound
+key or pad label. Numeric entry speaks the shown digits, then the digit under
+the cursor as it moves; the main-story place entries also name the digit
+place ("Digit 2 of 4."). A few main-story pages are reworded for speech: the
+Zoom legend, the collected-cipher record and the rating stars. T repeats the
+open dialogue page while no cursor is active. Last Mission, Gagazet and
+Celsius lift text are separate milestones.
+
 ### Opt-in FFX-2 main-story battle speech
 
 The battle reader checks all 21 hook signatures and the relocated grid and
