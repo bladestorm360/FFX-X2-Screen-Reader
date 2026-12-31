@@ -27,5 +27,8 @@ bool installFfx2Dialogue();
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();
+// F11 repeat: any interactive context once loading ends, including battle and
+// field dialogue during a scripted hold. Narrower than F8's settings contexts.
+bool ffx2RepeatAvailable();
 }
 #endif

@@ -140,5 +140,9 @@ int main() {
     fieldActor=0x700000;check(ffx2ModMenuAvailable(),"controllable story field allows F8");
     fieldHold=1;check(!ffx2ModMenuAvailable(),"scripted hold disables F8");
     fieldHold=0;battlePhase=1;check(!ffx2ModMenuAvailable(),"battle remains outside the opt-in menu contexts");
+    reads=0;check(ffx2RepeatAvailable() && !reads,"F11 repeats battle help without reading menu contexts");
+    battlePhase=0;fieldHold=1;check(ffx2RepeatAvailable(),"F11 repeats field dialogue during a scripted hold");
+    resources=false;check(!ffx2RepeatAvailable(),"loading leaves F11 with the game");
+    resources=true;fieldHold=0;
     std::printf("FFX-2 boot fixture: %u checks, 0 failures.\n",checks);
 }

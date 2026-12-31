@@ -73,6 +73,7 @@ bool nativeMoviePlaying() {return fixtureMovie;}
 #if FFX2_SUPPORT
 bool ffx2Ready=false;
 bool ffx2ModMenuAvailable() {return ffx2Ready && !fixtureLoading && !fixtureMovie;}
+bool ffx2RepeatAvailable() {return !fixtureLoading && !fixtureMovie;}
 #endif
 int __cdecl fixtureSceneMode() {return 0;}
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
@@ -746,9 +747,13 @@ int main() {
 #if FFX2_SUPPORT
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installModMenu();
-    check(keys.size()==2 && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 settings and repeat registered");
+    check(keys.size()==3 && keys.count(VK_F7) && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 Autodetail, settings and repeat registered");
+    check(contexts[VK_F11]!=contexts[VK_F8],"X-2 F11 has its own repeat availability");
     pressForTest(VK_F8);
     check(!captured && !modMenuActive(),"unready X-2 startup leaves F8 with the game");
+    {const auto before=repeats;pressForTest(VK_F11);check(repeats==before+1,"X-2 F11 repeats outside F8's settings contexts");}
+    fixtureLoading=true;{const auto before=repeats;pressForTest(VK_F11);check(repeats==before,"X-2 loading leaves F11 with the game");}
+    fixtureLoading=false;
     ffx2Ready=true;
     {const auto before=repeats;pressForTest(VK_F11);check(repeats==before+1,"X-2 F11 repeats speech");}
     setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);

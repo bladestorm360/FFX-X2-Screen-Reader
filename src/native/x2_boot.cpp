@@ -53,6 +53,9 @@ bool ffx2ModMenuAvailable() {
         (read<uint8_t>(controller,0)&3)==3 && read<uint16_t>(controller+0x1a,0xffff)==0 &&
         read<uintptr_t>(base+ffx2Rva(Ffx2Only::ControlledActor),0)!=0;
 }
+bool ffx2RepeatAvailable() {
+    return nativeGameThread() && nativeReaderResourcesReady();
+}
 void startFfx2(bool& initializedHooks) {
     if(MH_Initialize()!=MH_OK) {recordLog("FFX-2 input refused: MinHook unavailable");return;}
     initializedHooks=true;

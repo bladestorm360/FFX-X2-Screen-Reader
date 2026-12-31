@@ -593,9 +593,10 @@ void installModMenu() {
             openModMenu(snapshot);
         },ffx2ModMenuAvailable);
         // Menu readers speak the headline only when Autodetail is off; F11
-        // repeats the complete line with its help text.
+        // repeats the complete line with its help text. Battle and dialogue
+        // also repeat, so F11 does not share F8's settings contexts.
         hotkey(VK_F7,detailKey);
-        hotkeyWhen(VK_F11,repeatSpeech,ffx2ModMenuAvailable);
+        hotkeyWhen(VK_F11,repeatSpeech,ffx2RepeatAvailable);
         return;
     }
 #endif
