@@ -23,6 +23,7 @@ set "TEST_BUILD=%FFX_EVIDENCE_ROOT%\test-build"
 if defined FFX_PUBLIC_TESTS set "TEST_BUILD=%REPO_ROOT%\install\native-tests-public"
 if not exist "%TEST_BUILD%" mkdir "%TEST_BUILD%"
 pushd "%TEST_BUILD%"
+if /I "%~1"=="--ffx2-navigation" goto ffx2navigation
 if /I "%~1"=="--review" goto review
 if /I "%~1"=="--abi" goto abi
 if /I "%~1"=="--threading" goto threading
@@ -140,7 +141,25 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_dialogue_fi
 if errorlevel 1 goto failed
 .\ffx2_dialogue_fixture.exe
 if errorlevel 1 goto failed
+:ffx2navigation
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:nav_browser_fixture.exe "%TEST_SRC%nav_browser_fixture.cpp" "%TEST_SRC%..\nav_browser.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\nav_browser_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_nav_mesh_fixture.exe "%TEST_SRC%ffx2_nav_mesh_fixture.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_nav_mesh_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_lift_fixture.exe "%TEST_SRC%ffx2_lift_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_celsius_lift.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_lift_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX_FIXTURE_SUPPLIES_JOIN /DFFX_READER_TEST /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\nav_field.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\wall_cues.cpp" "%TEST_SRC%..\nav_cues.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_entities.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_celsius_lift.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_nav.exe
+if errorlevel 1 goto failed
 if /I "%~1"=="--ffx2" goto success
+if /I "%~1"=="--ffx2-navigation" goto success
 :menuspeech
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\game_context.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed

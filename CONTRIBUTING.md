@@ -81,6 +81,31 @@ speaks the value and each moved digit.
 Mission Select, other submenus, other gameplay and Last Mission tower
 readers are separate development milestones.
 
+### FFX-2 main-story field navigation
+
+On an ordinary controllable field, Grave reads the number of destinations
+and the first row. Left and Right Bracket select a destination. Hold Shift
+with either bracket to change category. P repeats the selected name,
+distance, and bearing. U toggles Hide unreachable destinations. G reads gil.
+M repeats the area name, which also speaks on arrival. Shift+M reads X, Y,
+Z and field heading. These are the US keyboard key names.
+
+Backslash reads the route to the selected destination. Start with Auto walk
+off in F8, Navigation. Enable it there to walk supported routes with
+Backslash. Press Backslash again or give native movement input to stop.
+Jump, climb and other manual approaches keep their spoken action. F6 toggles
+the beacon. F8, Navigation audio controls wall tones, arrival and previews.
+F8, Miscellaneous has Menu indexing.
+
+The Celsius elevator speaks the focused floor or Cancel. Menu indexing adds
+the row position. Check each floor from the corresponding native menu.
+The Deck elevator is a direct trip to Bridge. Chapter field bindings and
+Floating Ruins route checks can be replayed offline with
+`src\native\tests\run_tests.bat --ffx2-navigation` and the focused scripts
+under `src\native\tests`. The archive replays take a local
+`FFX2_Data.vbf` path and read it without modifying the install. The Floating
+Ruins replay also takes the path to the compiled `ffx2_nav.exe` fixture.
+
 ## Test
 
 Run the same public native checks as Windows CI from Command Prompt.

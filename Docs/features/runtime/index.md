@@ -75,6 +75,40 @@ main-story field. The input owner retires the settings menu when that context
 ends. Field access requires a completed initial load, enabled field control,
 a controlled actor, no control hold, and the ordinary field battle phase.
 
+### Opt-in FFX-2 field navigation
+
+The main-story movement, pad sampling, control withdrawal and Celsius sprite
+hooks preflight as a group under the pinned executable profile. Native
+callbacks keep ownership of the live actor, worker, floor and input axes.
+Navigation requests copy the current targets, pose and any needed collision
+data into one of four owned slots. Navigation, moving-target updates, area
+names and elevator focus use speech domains 24–27. Preparation decodes names
+and computes routes using the same geometry, destination categories and cue
+engine as FFX. Auto walk consumes a bounded plan on the native pad sample.
+It preserves physical inputs and revalidates the field, target and route
+before changing the two movement axes. A confirmed battle can resume a walk
+to the same authored destination after control returns.
+
+- Grave scans. Brackets browse. Shift+Bracket changes category. P repeats
+  the selected destination and its distance and bearing. U toggles Hide
+  unreachable destinations.
+- M repeats the current area name, which also speaks on entry. Shift+M
+  reads position and field heading. G reads the current gil balance.
+- Backslash reads a path or starts Auto walk when enabled in F8, Navigation.
+  Press Backslash again or move manually to stop. Route speech gives the
+  input for manual jumps and climbs.
+- F6 toggles the beacon. F8, Navigation audio includes wall tones, arrival
+  sound and previews. Camera cuts, partial steps and clock directions are
+  available in F8, Navigation.
+- The Celsius elevator reads the focused floor or Cancel. F8, Miscellaneous,
+  Menu indexing adds the row position. The native Deck elevator goes
+  directly to Bridge.
+
+Chapter replays check the named bindings against a local archive. Synthetic
+fixtures cover copy ownership, guarded hooks, route decisions, native-axis
+handoff and speech. Live timing, control transitions, and the three-row
+destination order outside Bridge still need a game check.
+
 ### Opt-in FFX-2 title and menu speech
 
 The title reader follows the native dispatcher to the verified mode-specific

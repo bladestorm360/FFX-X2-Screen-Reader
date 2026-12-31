@@ -1,5 +1,10 @@
 # FFX current memory — December17
 
+[FFX-2 main-story field navigation](Docs/features/runtime/index.md#opt-in-ffx-2-field-navigation)
+uses the opt-in X-2 reader, shared navigation keys and owned field snapshots.
+The chapter and Floating Ruins archive checks pass offline. Celsius elevator
+order outside the Bridge and gameplay confirmation are pending.
+
 [Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
 records the integrated FFX fixes and owner-approved Bevelle ride assistance
 from #66. FFX settings open from the title, interactive field and supported
