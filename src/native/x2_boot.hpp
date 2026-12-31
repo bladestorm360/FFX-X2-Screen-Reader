@@ -19,6 +19,9 @@ bool installFfx2Abilities();
 bool installFfx2Grid();
 // ffx2_party_reader.cpp: reads the character selector and Creature ability list.
 bool installFfx2Party();
+// ffx2_battle_hooks.cpp: guards the main-story battle reader as one group.
+bool installFfx2Battle();
+namespace ffx2battle {void observeBattleOutcome(unsigned epoch);}
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();

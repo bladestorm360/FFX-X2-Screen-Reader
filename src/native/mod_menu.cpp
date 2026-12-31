@@ -594,6 +594,7 @@ void installModMenu() {
         },ffx2ModMenuAvailable);
         // Menu readers speak the headline only when Autodetail is off; F11
         // repeats the complete line with its help text.
+        hotkey(VK_F7,detailKey);
         hotkeyWhen(VK_F11,repeatSpeech,ffx2ModMenuAvailable);
         return;
     }

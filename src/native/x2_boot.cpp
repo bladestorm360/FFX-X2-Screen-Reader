@@ -11,6 +11,7 @@
 namespace ffx {
 namespace {
 std::atomic<bool> sawMapLoad{false};
+bool battleReader=false;
 void beginLoad(Event& event) {
     // Both scopes can run on a loader. Only retire the old generation here.
     invalidate(event.rva==0x46fed0?"map-request":"resource-load-start");
@@ -27,6 +28,8 @@ void inputBoundary(unsigned requests) {
         toggleMod(1,(requests&1)!=0);
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
+    if(battleReader && modEnabled.load() && nativeReaderResourcesReady())
+        ffx2battle::observeBattleOutcome(generation());
     static bool reported=false;
     // The hook owner calls us outside load scopes. The startup flag is
     // meaningful only after the game has entered its first map load.
@@ -68,6 +71,8 @@ void startFfx2(bool& initializedHooks) {
     if(!installFfx2Abilities()) recordLog("FFX-2 abilities reader unavailable");
     if(!installFfx2Grid()) recordLog("FFX-2 garment grid reader unavailable");
     if(!installFfx2Party()) recordLog("FFX-2 party reader unavailable");
+    battleReader=installFfx2Battle();
+    if(!battleReader) recordLog("FFX-2 battle reader unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))
