@@ -88,5 +88,7 @@ bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
 // Native owner only. Entry `index` of the language 0 bank at `bankOffset` in
 // [TextBanks], bounded by the table's first offset like getter 0x399fd0.
 unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);
+// Native owner only. Copies an area name from the active field language.
+unsigned captureFfx2AreaText(unsigned area,std::uint8_t* out,unsigned capacity);
 }
 #endif

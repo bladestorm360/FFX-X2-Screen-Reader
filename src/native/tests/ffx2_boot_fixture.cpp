@@ -90,6 +90,8 @@ bool modMenuActive() {return modMenuOpen;}
 bool installFfx2Battle() {++readerInstalls;return battleInstalls;}
 void ffx2battle::observeBattleOutcome(unsigned) {check(battleInstalls,"unavailable battle reader never observes results");++observations;}
 bool installFfx2Dialogue() {++readerInstalls;return false;}
+bool installFfx2Navigation() {check(readerInstalls%11==10,"navigation follows dialogue");++readerInstalls;return false;}
+void pumpFfx2Navigation() {}
 }
 int main() {
     using namespace ffx;
@@ -117,7 +119,7 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
-    check(readerInstalls==20,"menu, title, Config, shop, items, abilities, garment grid, party, battle and dialogue readers are offered before each hook batch");
+    check(readerInstalls==22,"menu, title, Config, shop, items, abilities, garment grid, party, battle, dialogue and navigation readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();

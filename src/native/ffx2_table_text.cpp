@@ -235,17 +235,30 @@ bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
         ffx2text::parseCharset(bytes.data(),size,out) && out.glyphs.size()==ffx2menu::EnglishCharsetGlyphs;
 }
 
-unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+namespace {
+unsigned captureFfx2BankEntry(unsigned bankOffset,unsigned index,unsigned language,
+    std::uint8_t* out,unsigned capacity) {
     const auto bank=read<uintptr_t>(ffx2Address(Ffx2Only::TextBanks),0);
     if(!bank || bank>UINTPTR_MAX-bankOffset) return 0;
     const auto table=read<uintptr_t>(bank+bankOffset,0);
     const unsigned first=table?read<std::uint16_t>(table,0):0;
     if(index>=first/4) return 0;
-    const auto entryOffset=index*4;
+    const auto entryOffset=index*4+language*2;
     if(table>UINTPTR_MAX-entryOffset-sizeof(std::uint16_t)) return 0;
     const unsigned offset=read<std::uint16_t>(table+entryOffset,0);
     if(offset<first || table>UINTPTR_MAX-offset) return 0;
     return captureFfx2Encoded(table+offset,out,capacity);
+}
+}
+
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+    return captureFfx2BankEntry(bankOffset,index,0,out,capacity);
+}
+
+unsigned captureFfx2AreaText(unsigned area,std::uint8_t* out,unsigned capacity) {
+    std::uint32_t flags=0;
+    if(!copy(ffx2Address(Ffx2Only::FieldLanguageFlags),&flags,sizeof flags)) return 0;
+    return captureFfx2BankEntry(0x2c,area,(flags>>3)&1u,out,capacity);
 }
 }
 #endif

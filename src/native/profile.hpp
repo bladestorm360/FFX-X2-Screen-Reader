@@ -161,6 +161,11 @@ enum class Ffx2Only : unsigned {
     FieldTimeSpeedFlag, // speed override enabled byte (0x9eaf7d)
     FieldTimeSpeedIndex, // selected speed index (0x9eaf74)
     FieldTimeSpeeds,  // three speed multipliers (0x942280)
+    // Main-story field capture, ChMap geometry, native pad and Celsius sprite.
+    FieldShowSprite, FieldGil, FieldCamera,
+    FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
+    FieldLanguageFlags, FieldMovement, FieldActors, FieldActorCount,
+    FloorRoot, FloorTriangles, FloorCount, FloorVertices, FloorScale, CollisionGroups,
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -321,6 +326,25 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldTimeSpeedFlag, 0x9eaf7d},
     {Ffx2Only::FieldTimeSpeedIndex, 0x9eaf74},
     {Ffx2Only::FieldTimeSpeeds, 0x942280},
+    {Ffx2Only::FieldShowSprite, 0x3350a0},
+    {Ffx2Only::FieldGil, 0x9ffce8},
+    {Ffx2Only::FieldCamera, 0x16ccd78},
+    {Ffx2Only::FieldPadSample, 0x2df5f0},
+    {Ffx2Only::DisableFieldControl, 0x32c890},
+    {Ffx2Only::FieldAxes, 0x18c6644},
+    {Ffx2Only::FieldButtons, 0x18c664c},
+    {Ffx2Only::FieldAngleOverride, 0xd6e29c},
+    {Ffx2Only::FieldAngleOffset, 0xd6e25c},
+    {Ffx2Only::FieldLanguageFlags, 0x9ffce0},
+    {Ffx2Only::FieldMovement, 0x2df700},
+    {Ffx2Only::FieldActors, 0x18c9604},
+    {Ffx2Only::FieldActorCount, 0x18c9600},
+    {Ffx2Only::FloorRoot, 0xd6e5c4},
+    {Ffx2Only::FloorTriangles, 0xd6e5b4},
+    {Ffx2Only::FloorCount, 0xd6e5b8},
+    {Ffx2Only::FloorVertices, 0xd6e5bc},
+    {Ffx2Only::FloorScale, 0xd6e5c0},
+    {Ffx2Only::CollisionGroups, 0xd6e508},
     {Ffx2Only::ValueRecords, 0x12ef5b0},
     {Ffx2Only::IconDevice, 0x9c59ec},
     {Ffx2Only::BindingLayout, 0x9c5570},

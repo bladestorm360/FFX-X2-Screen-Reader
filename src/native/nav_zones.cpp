@@ -334,6 +334,58 @@ void extendInteractionApproach(const Mesh& mesh,const Entity& target,std::vector
     if(approach.size()==2 && distanceXZ(start,approach.back())<=11.13+.00001 &&
         inInteractionZone(zone,approach.back())) points.push_back(approach.back());
 }
+#if FFX2_SUPPORT
+// Walkable triangles joined through floor portals share a component id;
+// blocked triangles are -1. `count` receives the number of components.
+std::vector<int> floorComponents(const Mesh& mesh,int& count) {
+    std::vector<int> components(mesh.triangles.size(),-1),pending;
+    count=0;
+    const auto walkable=[](const Triangle& t) {return t.valid && (t.collision==0 || t.collision==2);};
+    for(unsigned i=0;i<mesh.triangles.size();++i) {
+        nav::checkComputation();if(components[i]>=0 || !walkable(mesh.triangles[i])) continue;
+        components[i]=count;pending={static_cast<int>(i)};
+        while(!pending.empty()) {
+            nav::checkComputation();const auto at=pending.back();pending.pop_back();
+            for(int next:mesh.triangles[at].neighbours) {
+                if(next<0 || static_cast<size_t>(next)>=components.size() || components[next]>=0 || !walkable(mesh.triangles[next])) continue;
+                Point portal;if(!floorPortal(mesh.triangles[at],mesh.triangles[next],portal)) continue;
+                components[next]=count;pending.push_back(next);
+            }
+        }
+        ++count;
+    }
+    return components;
+}
+
+// For a zone with no route: its floor relative to the player's ("higher"
+// or "lower", empty when level) and an exit standing on that floor, if any.
+// Field Y grows downward. Used to explain the failure, never to walk.
+SeparateFloor separateFloor(const Mesh& mesh,Point player,const InteractionZone& zone,const std::vector<Entity>& entities) {
+    constexpr double Level=20;
+    SeparateFloor out;int count=0;const auto components=floorComponents(mesh,count);
+    const auto own=findTriangle(mesh,player);if(own<0 || components[own]<0) return out;
+    const auto anchors=interactionAnchors(zone,player);int goal=-1;double height=0;
+    for(unsigned i=0;i<mesh.triangles.size() && goal<0;++i) {
+        nav::checkComputation();const auto& t=mesh.triangles[i];
+        if(!t.valid || components[i]<0 || components[i]==components[own]) continue;
+        for(const auto anchor:anchors) {
+            auto p=onFloor(t,anchor);if(mesh.fixedHeight) p.y=player.y;
+            if(insideShape(zone,p,true,mesh.fixedHeight)) {goal=components[i];height=p.y;break;}
+        }
+    }
+    if(goal<0) return out;
+    out.found=true;
+    if(height<player.y-Level) out.level=L"higher";else if(height>player.y+Level) out.level=L"lower";
+    for(const auto& e:entities) {
+        if(e.category!=L"Exit") continue;
+        const auto at=findTriangle(mesh,e.position);
+        if(at>=0 && components[at]==goal) {out.exit=e.name;break;}
+    }
+    return out;
+}
+
+#endif
+
 std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
     if(!zone.valid || !mesh.events.ready) return {};
     if(mesh.crossWater) return crossWaterRoute(mesh,player,zone,horizontalApproach);
