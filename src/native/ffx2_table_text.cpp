@@ -73,6 +73,16 @@ unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
     return source && copy(source,bytes.data(),bytes.size())?static_cast<unsigned>(bytes.size()):0;
 }
 
+unsigned captureFfx2FieldCharset(std::uint8_t* bytes,unsigned capacity) {
+    const auto source=read<uintptr_t>(ffx2Address(Ffx2Only::Charset),0);
+    if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
+    for(unsigned at=0;at<capacity;++at) {
+        if(!copy(source+at,bytes+at,1)) return 0;
+        if(!bytes[at]) return at+1;
+    }
+    return 0;
+}
+
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned& valueSlots) {
     valueSlots=0;
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
@@ -162,12 +172,11 @@ bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type) {
     return copy(block+4+32*node,&type,sizeof type);
 }
 
-namespace {
 // HD chooses the device at 0x10dc54, keyboard layout at 0x10cdd4, and
 // controller action +14 at 0x10cbd1.
-bool captureIcon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
+bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
     if(token==ffx2text::DirectionIcon) {
-        for(const auto direction:ffx2text::DirectionTokens) if(!captureIcon(direction,icons)) return false;
+        for(const auto direction:ffx2text::DirectionTokens) if(!captureFfx2Icon(direction,icons)) return false;
         return true;
     }
     const int action=ffx2text::fieldIconAction(token);
@@ -193,7 +202,6 @@ bool captureIcon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
     return false;
 }
 
-}
 void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons) {
     // Walk the same control boundaries as encoded capture.
     std::array<std::uint8_t,256> scratch;
@@ -201,7 +209,7 @@ void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIc
     ffx2copy::copyEncoded(scratch.data(),length,ffx2copy::End::String,
         [text](unsigned i,std::uint8_t& byte){byte=text[i];return true;},
         [&icons](std::uint8_t code,std::uint8_t parameter,std::uint8_t*,unsigned){
-            if(code==0x0b) captureIcon(parameter,icons);
+            if(code==0x0b) captureFfx2Icon(parameter,icons);
             return ffx2copy::KeepToken;
         });
 }
@@ -210,6 +218,19 @@ bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
     out={};
     return size==ffx2menu::EnglishCharsetBytes && std::find(bytes.begin(),bytes.end(),0)==bytes.end() &&
         ffx2text::parseCharset(bytes.data(),size,out) && out.glyphs.size()==ffx2menu::EnglishCharsetGlyphs;
+}
+
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+    const auto bank=read<uintptr_t>(ffx2Address(Ffx2Only::TextBanks),0);
+    if(!bank || bank>UINTPTR_MAX-bankOffset) return 0;
+    const auto table=read<uintptr_t>(bank+bankOffset,0);
+    const unsigned first=table?read<std::uint16_t>(table,0):0;
+    if(index>=first/4) return 0;
+    const auto entryOffset=index*4;
+    if(table>UINTPTR_MAX-entryOffset-sizeof(std::uint16_t)) return 0;
+    const unsigned offset=read<std::uint16_t>(table+entryOffset,0);
+    if(offset<first || table>UINTPTR_MAX-offset) return 0;
+    return captureFfx2Encoded(table+offset,out,capacity);
 }
 }
 #endif

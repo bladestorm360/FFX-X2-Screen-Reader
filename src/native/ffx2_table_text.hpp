@@ -33,6 +33,9 @@ constexpr unsigned TextNameField=0,TextHelpField=4;
 // Native owner only. Copy the loaded English charset file exactly; loader
 // padding beyond the 310-byte file is never read.
 unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes);
+// Native owner only. Field pages address glyphs past the 310-byte file, so
+// copy the loaded table through its NUL. 0 when no NUL fits in `capacity`.
+unsigned captureFfx2FieldCharset(std::uint8_t* bytes,unsigned capacity);
 // Native owner only. Copy a terminated encoded string without reading past its
 // terminator. Control parameters may contain NUL; refuse an incomplete string.
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);
@@ -59,10 +62,17 @@ unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,uns
 uintptr_t ffx2KernelTextTable(unsigned id);
 bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type);
 unsigned ffx2DressphereClassTextId(unsigned dress,unsigned character);
+// Native owner only. Copies the bound key or pad label for icon token 0b
+// `token` into `icons` once. True for tokens without a button action; false
+// when a bound label is unavailable.
+bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons);
 // Native owner only. Resolve the bound control names used by a help line.
 void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames&);
 // Preparation worker only. False unless the copy is the complete English
 // table: 310 bytes, 192 glyphs and no NUL.
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);
+// Native owner only. Entry `index` of the language 0 bank at `bankOffset` in
+// [TextBanks], bounded by the table's first offset like getter 0x399fd0.
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);
 }
 #endif

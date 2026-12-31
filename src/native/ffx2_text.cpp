@@ -54,6 +54,21 @@ bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out) {
     return true;
 }
 
+bool parseLoadedCharset(const std::uint8_t* data, std::size_t capacity, Charset& out) {
+    out.glyphs.clear();
+    if(!data) return false;
+    std::vector<std::string> glyphs;
+    for(std::size_t at=0;at<capacity && data[at];) {
+        const auto length=sequenceLength(data+at,capacity-at);
+        if(!length) break; // uninitialised padding after the file
+        glyphs.emplace_back(reinterpret_cast<const char*>(data+at),length);
+        at+=length;
+    }
+    if(glyphs.size()<MinimumLoadedGlyphs) return false;
+    out.glyphs=std::move(glyphs);
+    return true;
+}
+
 int fieldIconAction(std::uint8_t icon) {
     constexpr std::uint8_t tokens[]={0x41,0x44,0x48,0x42,0x35,0x36,0x34,
                                      0x37,0x32,0x30,0x33,0x31,0x3b,0x38};

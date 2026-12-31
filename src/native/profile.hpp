@@ -147,6 +147,20 @@ enum class Ffx2Only : unsigned {
     BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
     BattleCommitDress, BattleGrantAp,
     KernelMonsterCommandText, // creature commands 4xxx
+    // Field dialogue windows. See ffx2_dialogue_reader.cpp.
+    FieldTextWindows, // eight window pointers; cursor state is inside each window
+    FieldTextSet,     // sets +0xf0/+0xf4, unlike FFX's +0x90/+0x94
+    FieldTextOpen,    // begins a new active window lifetime
+    FieldTextPage,    // selected page preparation callback (+0x128)
+    FieldTextChoice,  // ordinary choice callback (+0x130); numeric input is separate
+    FieldNumberInput, // numeric entry callback (+0x130 when +0x147 is 2, set at 0x39bc63)
+    TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
+    FieldSave,        // field save block: room word at +0, play time at +0x12c/+0x130
+    ButtonText,       // pointer to token 12 button text offsets (set at 0x3951ac)
+    FieldTimeMode,    // signed mode byte for global field time (0xd9f315)
+    FieldTimeSpeedFlag, // speed override enabled byte (0x9eaf7d)
+    FieldTimeSpeedIndex, // selected speed index (0x9eaf74)
+    FieldTimeSpeeds,  // three speed multipliers (0x942280)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -294,6 +308,19 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::StatusAutoDraw, 0x75c9c0},
     {Ffx2Only::StatusAbilityLists, 0x1665b34},
     {Ffx2Only::KernelMonsterCommandText, 0x9f8168},
+    {Ffx2Only::FieldTextWindows, 0x18ceb20},
+    {Ffx2Only::FieldTextSet, 0x396fc0},
+    {Ffx2Only::FieldTextOpen, 0x396280},
+    {Ffx2Only::FieldTextPage, 0x39b9f0},
+    {Ffx2Only::FieldTextChoice, 0x3926e0},
+    {Ffx2Only::FieldNumberInput, 0x392490},
+    {Ffx2Only::TextBanks, 0x12d6200},
+    {Ffx2Only::FieldSave, 0x9f8510},
+    {Ffx2Only::ButtonText, 0x12d6298},
+    {Ffx2Only::FieldTimeMode, 0xd9f315},
+    {Ffx2Only::FieldTimeSpeedFlag, 0x9eaf7d},
+    {Ffx2Only::FieldTimeSpeedIndex, 0x9eaf74},
+    {Ffx2Only::FieldTimeSpeeds, 0x942280},
     {Ffx2Only::ValueRecords, 0x12ef5b0},
     {Ffx2Only::IconDevice, 0x9c59ec},
     {Ffx2Only::BindingLayout, 0x9c5570},
