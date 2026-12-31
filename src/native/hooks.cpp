@@ -382,6 +382,31 @@ bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,b
     hooks.push_back(std::move(h)); return true;
 }
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {return hookAddressKind(target,id,before,after,false);}
+bool withdrawHook(uintptr_t target,Handler before,Handler after) {
+    // Only queued bootstrap listeners can be withdrawn: no native call can be
+    // reading the listener table until enableHooks publishes dispatch. A
+    // retained partial batch keeps stubs a game thread may still be inside.
+    if(inReader || retainedPartialBatch || dispatchEnabled.load(std::memory_order_acquire)) return false;
+    std::lock_guard<std::mutex> lock(registryMutex);
+    for(auto at=hooks.begin();at!=hooks.end();++at) {
+        auto& h=**at;
+        if(h.target!=target) continue;
+        const auto count=h.count.load(std::memory_order_acquire);
+        for(unsigned i=0;i<count;++i) {
+            if(h.listeners[i].enter!=before || h.listeners[i].leave!=after) continue;
+            for(unsigned j=i+1;j<count;++j) h.listeners[j-1]=h.listeners[j];
+            h.listeners[count-1]={};h.count.store(count-1,std::memory_order_release);
+            // An emptied target leaves the queued batch; if MinHook keeps it,
+            // the stub stays and forwards with no listener.
+            if(count==1 && MH_RemoveHook(reinterpret_cast<void*>(target))==MH_OK) {
+                VirtualFree(h.stub,0,MEM_RELEASE);hooks.erase(at);
+            }
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
 bool hook(unsigned rva, Handler before, Handler after) { return hookAddress(address(rva), rva, before, after); }
 bool hookSnapshot(unsigned rva,Handler before,Handler after) {return hookAddressKind(address(rva),rva,before,after,true);}
 bool enableHooks() {

@@ -187,8 +187,16 @@ bool copy(uintptr_t source,void* out,size_t size){
         std::memcpy(out,bytes.data()+(source-start),size);return true;}
     return false;
 }
+uintptr_t refuseHook=0;
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after){
-    check(target==address(id&0x00ffffffu),"hook target follows relocated module base");hooks[target]={before,after};return true;
+    check(target==address(id&0x00ffffffu),"hook target follows relocated module base");
+    if(target==refuseHook) return false;
+    hooks[target]={before,after};return true;
+}
+bool withdrawHook(uintptr_t target,Handler before,Handler after){
+    const auto it=hooks.find(target);
+    if(it==hooks.end() || it->second!=std::make_pair(before,after)) return false;
+    hooks.erase(it);return true;
 }
 void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool exclusive){
     check(key=='T' && !shift && !exclusive,"plain T repeats dialogue");repeatKey=action;repeatAvailable=available;
@@ -318,6 +326,9 @@ void tests(){
     pageChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::FieldNumberInput)][3]=0;
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
+    setup();refuseHook=at(Ffx2Only::FieldNumberInput);
+    check(!installFfx2Dialogue()&&hooks.empty()&&!receiver&&!repeatKey,"a failed attach withdraws the group and binds no worker or T");
+    refuseHook=0;
     Base=0x600000;setup();check(installFfx2Dialogue()&&hooks.size()==5,"relocated module prologues install against the relocated base");
     page(pageBytes({"Moved"}));check(open()==Lines{L"Moved"},"relocated tables speak");
 }

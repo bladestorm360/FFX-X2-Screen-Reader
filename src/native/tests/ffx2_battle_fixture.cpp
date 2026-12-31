@@ -75,6 +75,10 @@ bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
     if(target==refuseHook) return false;
     ++hooks;installed[target]={before,after};return true;
 }
+bool withdrawHook(uintptr_t target,Handler,Handler){
+    if(!installed.erase(target)) return false;
+    --hooks;return true;
+}
 void hotkeyWhen(unsigned key,void(*press)(bool),bool(*available)()) {reviewKeys[key]={press,available};}
 void hotkeyChordWhen(unsigned key,bool shift,void(*press)(bool),bool(*available)(),bool) {
     reviewKeys[key|(shift?0x10000u:0)]={press,available};
@@ -432,6 +436,7 @@ void hookChecks() {
     }
     refuseHook=battleAddress(Ffx2Only::BattleResultsUpdate);
     check(!installFfx2Battle() && !reviewControls && reviewKeys.empty() && !registered(),"failed attachment publishes no battle owners");
+    check(installed.empty() && !hooks,"failed attachment withdraws the earlier battle hooks");
     call(Ffx2Only::BattleResultsOpen,0,2);
     check(presentedRewards.empty(),"queued callbacks from a partial install stay inert");
     installed.clear();hooks=0;refuseHook=0;

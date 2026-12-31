@@ -71,9 +71,9 @@ bool matches(const BattleHook& hook) {
     recordLog("FFX-2 battle hooks refused: prologue mismatch at rva=%x",ffx2Rva(hook.site));
     return false;
 }
-bool attach(const BattleHook& hook) {
+HookRequest request(const BattleHook& hook) {
     const auto rva=ffx2Rva(hook.site);
-    return hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after);
+    return {address(0)+rva,ffx2HookId(rva),hook.before,hook.after};
 }
 }
 bool installFfx2Battle() {
@@ -86,8 +86,13 @@ bool installFfx2Battle() {
     uint8_t test[sizeof MessageTest]{};
     if(read<uintptr_t>(load+2)!=ffx2Address(Ffx2Only::BattleMessageQueue) ||
        !copy(load+6,test,sizeof test) || std::memcmp(test,MessageTest,sizeof test)) return false;
-    for(const auto& hook:Hooks) if(!attach(hook)) return false;
-    for(const auto& hook:EventHooks) if(!attach(hook)) return false;
+    // One group: a later failure withdraws the earlier listeners, so no stub
+    // of a refused reader is enabled.
+    std::array<HookRequest,std::size(Hooks)+std::size(EventHooks)> group{};
+    std::size_t next=0;
+    for(const auto& hook:Hooks) group[next++]=request(hook);
+    for(const auto& hook:EventHooks) group[next++]=request(hook);
+    if(!hookGroup(group)) return false;
     installBattleFocus();
     installBattleEventSpeech();
     installPartyReader();

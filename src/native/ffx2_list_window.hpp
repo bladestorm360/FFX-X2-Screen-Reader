@@ -49,7 +49,8 @@ struct InputHook {Ffx2Only name;const std::uint8_t* prologue;std::size_t bytes;H
 constexpr std::size_t MaxPrologueBytes=16;
 
 // Checks every prologue before installing any hook, so a changed executable
-// installs none of the group. `refused` is a log format taking the RVA.
+// installs none of the group, and a failed attach withdraws the earlier ones.
+// `refused` is a log format taking the RVA.
 template<std::size_t N>
 bool installInputHooks(const InputHook (&hooks)[N],unsigned domain,speechq::DomainHandler prepare,const char* refused) {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
@@ -60,11 +61,16 @@ bool installInputHooks(const InputHook (&hooks)[N],unsigned domain,speechq::Doma
             recordLog(refused,ffx2Rva(hook.name));return false;
         }
     }
+    std::array<HookRequest,N> group{};
+    for(std::size_t i=0;i<N;++i) {
+        const auto rva=ffx2Rva(hooks[i].name);
+        group[i]={address(0)+rva,ffx2HookId(rva),hooks[i].before,hooks[i].after};
+    }
+    // The worker starts only for a complete group, so no partial set of
+    // callbacks feeds it.
+    if(!hookGroup(group)) return false;
     speechq::registerDomain(domain,prepare,nullptr);
-    bool installed=true;
-    for(const auto& hook:hooks)
-        installed=hookAddress(address(0)+ffx2Rva(hook.name),ffx2HookId(ffx2Rva(hook.name)),hook.before,hook.after) && installed;
-    return installed;
+    return true;
 }
 }
 #endif

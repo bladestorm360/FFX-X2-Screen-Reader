@@ -29,6 +29,21 @@ bool hook(unsigned rva, Handler enter, Handler leave);
 // native owner; it never touches shared reader containers or waits.
 bool hookSnapshot(unsigned rva,Handler enter,Handler leave);
 bool hookAddress(uintptr_t target, unsigned id, Handler enter, Handler leave);
+// Bootstrap only, before enableHooks: removes one queued listener so a reader
+// group that failed part way enables none of its hooks.
+bool withdrawHook(uintptr_t target, Handler enter, Handler leave);
+struct HookRequest {uintptr_t target=0;unsigned id=0;Handler enter=nullptr,leave=nullptr;};
+// Attaches a reader's hooks as one group: on any failure the group's earlier
+// listeners are withdrawn and the call returns false.
+template<std::size_t N>
+bool hookGroup(const std::array<HookRequest,N>& group) {
+    for(std::size_t i=0;i<N;++i) {
+        if(hookAddress(group[i].target,group[i].id,group[i].enter,group[i].leave)) continue;
+        while(i--) withdrawHook(group[i].target,group[i].enter,group[i].leave);
+        return false;
+    }
+    return true;
+}
 bool enableHooks();
 bool applyAddedHooks();
 void discardHooks();
