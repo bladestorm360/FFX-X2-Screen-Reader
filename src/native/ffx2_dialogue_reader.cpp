@@ -66,6 +66,9 @@ std::array<unsigned,SlotLimit> pageSerial{};
 // Page version per slot. A newer capture or window lifetime retires queued
 // speech and the repeat of an older page.
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
+// Open page serial per slot, 0 once its window lifetime ends. Prompts carry
+// it as their ticket, so a choice move never retires the page's prompt.
+std::array<std::atomic<unsigned>,SlotLimit> openPages{};
 struct Review {unsigned slot=SlotLimit,version=0;};
 bool sameReview(Review a,Review b) {return a.slot==b.slot && a.version==b.version;}
 Review currentDialogue; // Native owner only.
@@ -191,7 +194,7 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* ou
 void beginLifetime(Event& e) {
     if(e.epoch!=generation()) return;
     const auto slot=static_cast<unsigned>(e.args[0]);
-    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];lastQueued[slot]={};lastNumber[slot]={};}
+    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];openPages[slot]=0;lastQueued[slot]={};lastNumber[slot]={};}
 }
 unsigned storyRoom() {
     return !read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)?read<std::uint16_t>(ffx2Address(Ffx2Only::FieldSave)):0;
@@ -202,7 +205,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     std::array<std::uint8_t,0x14c> view;
     const auto started=GetTickCount64();
     if(!copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) {
-        if(lastQueued[slot].epoch) {++versions[slot];lastQueued[slot]={};}
+        if(lastQueued[slot].epoch) {++versions[slot];openPages[slot]=0;lastQueued[slot]={};}
         return;
     }
     std::uint32_t source=0;std::uint16_t cursor=0;
@@ -224,6 +227,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
     p.room=storyRoom();
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
+    if(!same) openPages[slot]=p.page;
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
     p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
@@ -271,10 +275,12 @@ void numberUpdated(Event& e) {
     std::memcpy(&callback,view.data()+InputCallback,4);std::memcpy(&value,view.data()+NumberValue,4);
     std::memcpy(&state,view.data()+CursorState,2);
     const unsigned digits=view[NumberDigits],cursor=view[CursorRow];
-    if(callback!=ffx2Address(Ffx2Only::FieldNumberInput) || state==2 || !digits ||
-       digits>ffx2text::NumberDigitLimit || cursor>=digits) return;
+    if(callback!=ffx2Address(Ffx2Only::FieldNumberInput)) return;
     auto& last=lastNumber[slot];
     const bool same=last.set && last.window==window && last.lifetime==lifetimes[slot];
+    // State 2 completes the entry: retire a digit still waiting for speech.
+    if(state==2) {if(same) {++versions[slot];last={};} return;}
+    if(!digits || digits>ffx2text::NumberDigitLimit || cursor>=digits) return;
     if(same && last.value==value && last.cursor==cursor) return;
     Packet p;p.number=true;p.slot=slot;p.version=versions[slot].load();
     if((slot==3 || slot==2) && digits==4) p.room=storyRoom();
@@ -340,8 +346,10 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
+    // Rows and digits carry the slot version; any newer capture retires them.
+    auto row=header;row.ticketSource=&versions[p.slot];row.ticket=p.version;
     if(p.number) {
-        speechq::emitOwned(numberSpeech(p),header,"ffx2-dialogue-number",false,p.interrupt);
+        speechq::emitOwned(numberSpeech(p),row,"ffx2-dialogue-number",false,p.interrupt);
         return;
     }
     if(!p.textLength || p.textLength>p.text.size()) return;
@@ -362,7 +370,8 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
             remembered.get()={pageId,prompt};
             rememberedDialogue.store(pageId);
         }
-        speechq::emitOwned(prompt,header,"ffx2-dialogue-prompt");
+        auto opened=header;opened.ticketSource=&openPages[p.slot];opened.ticket=p.page;
+        speechq::emitOwned(prompt,opened,"ffx2-dialogue-prompt");
     }
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&
@@ -370,7 +379,7 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
         auto choice=wide(page.choices[p.row]);
         if(choice.empty()) choice=L"Empty";
         // The opening choice follows its prompt; a cursor move replaces the last one.
-        speechq::emitOwned(choice,header,"ffx2-dialogue-choice",false,!opening && p.interrupt);
+        speechq::emitOwned(choice,row,"ffx2-dialogue-choice",false,!opening && p.interrupt);
     }
 }
 constexpr std::uint8_t SetPrologue[]={0x55,0x8b,0xec,0x83,0x3d};

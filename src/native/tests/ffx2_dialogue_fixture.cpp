@@ -28,6 +28,9 @@ struct Pending {ffx::speechq::Header header{};std::wstring data;};
 std::vector<Pending> pending;
 std::vector<std::wstring> spoken;
 std::vector<bool> interrupts;
+std::vector<ffx::speechq::Header> headers;
+// The production sink drops an item whose ticket changed before delivery.
+bool live(const ffx::speechq::Header& h){return !h.ticketSource || h.ticketSource->load()==h.ticket;}
 void (*repeatKey)(bool)=nullptr;
 bool (*repeatAvailable)()=nullptr;
 void check(bool ok,const char* name){++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",name);}}
@@ -159,7 +162,7 @@ void invoke(Ffx2Only name,uintptr_t argument){
     if(it->second.first)it->second.first(e);
     if(it->second.second)it->second.second(e);
 }
-void clear(){spoken.clear();interrupts.clear();}
+void clear(){spoken.clear();interrupts.clear();headers.clear();}
 // Runs the hooks, then the worker; returns what it spoke.
 std::vector<std::wstring> run(std::initializer_list<std::pair<Ffx2Only,uintptr_t>> calls){
     clear();for(const auto& [name,argument]:calls) invoke(name,argument);
@@ -210,10 +213,10 @@ bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t
     Pending p;p.header.generation=current;p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));
     pending.push_back(std::move(p));return true;
 }
-bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt){
+bool emitOwned(std::wstring text,const Header& header,const char*,bool,bool interrupt){
     check(!nativeOwner,"dialogue text assembled on preparation worker");
     if(text.empty())return false;
-    spoken.push_back(std::move(text));interrupts.push_back(interrupt);return true;
+    spoken.push_back(std::move(text));interrupts.push_back(interrupt);headers.push_back(header);return true;
 }
 }
 }
@@ -249,6 +252,9 @@ void choiceChecks(){
     unfocus();check(choice().empty(),"losing focus is silent");
     run({{Ffx2Only::FieldTextOpen,0}});focus(1);
     check(ready()==Lines{L"Rikku: Pick",L"Empty"} && !interrupts[0] && !interrupts[1],"a page that opens focused speaks prompt then choice");
+    {const auto prompt=headers[0],first=headers[1];
+    focus(2);check(choice()==Lines{L"No"} && live(prompt) && !live(first),"a row move keeps the prompt and retires the earlier row at delivery");
+    run({{Ffx2Only::FieldTextOpen,0}});check(!live(prompt),"a new window lifetime retires the old prompt at delivery");}
     focus(40);check(choice().empty(),"a row past the choice limit is refused");
     unfocus();poke(Window+0x148,std::uint8_t{0});
 }
@@ -296,7 +302,9 @@ void numberChecks(){
     check(number().empty(),"an unchanged number stays silent");
     poke(Window+0x148,std::uint8_t{2});check(number()==Lines{L"2"} && interrupts[0],"a cursor move speaks the focused digit");
     poke(Window+0x150,std::uint32_t{135});check(number()==Lines{L"0135"} && interrupts[0],"a changed value speaks again");
+    {const auto digit=headers[0];check(live(digit),"a digit is delivered while its entry is open");
     poke(Window+0x144,std::uint16_t{2});poke(Window+0x150,std::uint32_t{136});check(number().empty(),"a closing entry is silent");
+    check(!live(digit),"completing the entry retires a digit still waiting for speech");}
     poke(Window+0x144,std::uint16_t{0});poke(Window+0x148,std::uint8_t{4});check(number().empty(),"a cursor past the digits is refused");
     run({{Ffx2Only::FieldTextOpen,3}});useSlot(3);room(121);poke(Window+0x148,std::uint8_t{0});
     check(run({{Ffx2Only::FieldNumberInput,3}})==Lines{L"0 1 3 6. Digit 1 of 4. 0."},"place entry speaks each digit and the cursor place");
