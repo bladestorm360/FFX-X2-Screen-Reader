@@ -14,7 +14,7 @@ bool helpMenuContext();
 namespace {
 constexpr unsigned Receiver=1,RowLimit=512;
 enum Command : unsigned {Begin=1,Row,Finish,Move,Close,ReadControls};
-enum Flags : unsigned {Grid=1,ResetCursor=2,SkipEmpty=4,Invalid=8,AbilityPage=16,Present=32,HelpPage=64,BattlePage=128,HelpMenu=256,HelpOpening=512};
+enum Flags : unsigned {Grid=1,ResetCursor=2,SkipEmpty=4,Invalid=8,AbilityPage=16,Present=32,HelpPage=64,BattlePage=128,HelpMenu=256,HelpOpening=512,OwnedBattlePage=1024};
 struct View {unsigned epoch=0,serial=0;int character=-1,page=-1;bool visible=false,grid=false,aeon=false,assembled=false,help=false;unsigned nativeArrows=0;bool battle=false;unsigned detailSerial=0;bool helpMenu=false;};
 async::AtomicSnapshot<View> published;
 View nativeView; // Serialized originating native owner only; worker reads published POD.
@@ -31,7 +31,14 @@ struct State {
 ProcessStorage<State> storage;
 thread_local bool collecting=false;
 thread_local StatusBatch drawn;
+#if FFX2_SUPPORT
+bool (*ownedBattleAvailable)()=nullptr;
+#endif
 bool available() {
+#if FFX2_SUPPORT
+    if(ownedBattleAvailable)
+        return nativeView.battle && nativeView.visible && nativeView.epoch==generation() && ownedBattleAvailable();
+#endif
     return !escMenuActive() && nativeView.visible && nativeView.epoch==generation() &&
         (nativeView.battle?battleResultsReviewActive():nativeView.help?helpMenuContext():nativeView.grid?sphereGridOpen():scene==(nativeView.aeon?7:6));
 }
@@ -118,7 +125,10 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
             std::vector<std::wstring> lines;lines.reserve(s.pending.size());
             for(const auto& row:s.pending) if(!row.text.empty()) lines.push_back(row.text);
             const auto separator=(p.flags&HelpPage)?L"\n":L". ";
-            const auto buffer=join(lines,separator);s.pending.front().detail=buffer;
+            auto buffer=join(lines,separator);
+            if((p.flags&OwnedBattlePage) && lines.size()>1 && lines.front().back()==L'.')
+                buffer.erase(lines.front().size(),1); // The heading already supplies the period.
+            s.pending.front().detail=buffer;
             emitSelectionDetailOwned(buffer,p.detail,false,header);
             const auto headline=lines.empty()?std::wstring{}:lines[focus]+(noAbilities && !p.automatic?L". "+text:L"");
             if(p.flags&HelpMenu) {
@@ -147,7 +157,7 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
         return;
     }
     if(p.command==Move) {
-        if(s.serial!=p.serial || s.rows.empty()) return;
+        if(s.serial!=p.serial || s.rows.empty() || ((p.flags&OwnedBattlePage) && !current(p.epoch,p.serial))) return;
         const int direction=(p.flags&1)?1:-1;
         s.row=(s.row+direction+static_cast<int>(s.rows.size()))%static_cast<int>(s.rows.size());
         const auto& selected=s.rows[s.row];
@@ -226,8 +236,15 @@ void standard(StatusBatch& batch) {
 }
 void review(int direction) {
     if(!available()) return;
+#if FFX2_SUPPORT
+    if(nativeView.battle && !ownedBattleAvailable) refreshBattleResultReview();
+#else
     if(nativeView.battle) refreshBattleResultReview();
+#endif
     TextPlan p;prepareCommand(p,Move,nativeView.serial);p.flags=(direction>0?1:0)|(nativeView.help?HelpPage:0);p.detail=beginSelectionDetail();
+#if FFX2_SUPPORT
+    if(nativeView.battle && ownedBattleAvailable) p.flags|=OwnedBattlePage;
+#endif
     if(nativeView.help) {nativeView.detailSerial=p.detail.serial;published.publish(nativeView);}
     commitTextPlan(p);
 }
@@ -303,15 +320,62 @@ bool finishStatusRows(StatusBatch& batch) {
     if(!complete && batch.replaceContext) {nativeView.visible=false;published.publish(nativeView);}
     return complete;
 }
-void installStatusReview() {
+namespace {
+void installReviewReceiver() {
     storage.prepare();registerTextPlanReceiver(Receiver,receive);
     registerTextPlanMaintenance(Receiver,retireWorker);
+}
+}
+void installStatusReview() {
+    installReviewReceiver();
     installGridStatus();hook(0x4d1dd0,nullptr,controller);hook(0x4d2760,drawBefore,drawAfter);
     hook(0x4f4f10,ability,nullptr);hook(0x4f5000,ability,nullptr);
     hotkeyWhen(VK_UP,previous,verticalBuffer);hotkeyWhen(VK_DOWN,next,verticalBuffer);
     hotkeyWhen(VK_LEFT,previous,horizontalBuffer);hotkeyWhen(VK_RIGHT,next,horizontalBuffer);
     hotkeyWhen(VK_OEM_COMMA,previous,reviewable);hotkeyWhen(VK_OEM_PERIOD,next,reviewable);
 }
+#if FFX2_SUPPORT
+void installOwnedBattleReview(bool(*context)()) {
+    ownedBattleAvailable=context;
+    installSelectionDetails();
+    installReviewReceiver();
+    hotkeyChordWhen(VK_UP,false,previous,reviewable);
+    hotkeyChordWhen(VK_DOWN,false,next,reviewable);
+    hotkeyChordWhen(VK_LEFT,false,previous,reviewable);
+    hotkeyChordWhen(VK_RIGHT,false,next,reviewable);
+    hotkeyChordWhen(VK_OEM_COMMA,false,previous,reviewable);
+    hotkeyChordWhen(VK_OEM_PERIOD,false,next,reviewable);
+    hotkeyChordWhen('I',false,[](bool){readSelectionDetail();},reviewable);
+}
+BattleStatusTicket beginOwnedBattleReview() {
+    const auto detail=beginSelectionDetail();
+    const auto serial=++nextSerial;
+    nativeView={detail.epoch,serial,-1,0,true,false,false,true,false,0,true,detail.serial};
+    published.publish(nativeView);
+    return {serial,detail};
+}
+void presentOwnedBattleReview(const BattleStatusTicket& ticket,const speechq::Header& header,
+                              std::vector<std::wstring> rows,unsigned mandatory,bool automatic) {
+    if(header.generation!=generation() || rows.empty()) return;
+    auto& state=storage.get();
+    state.epoch=header.generation;
+    state.pendingValid=true;
+    state.pendingSerial=ticket.serial;
+    state.pending.clear();
+    state.pending.reserve(rows.size());
+    for(unsigned i=0;i<rows.size();++i) {
+        StatusRow row;
+        row.text=std::move(rows[i]);row.mandatory=i<mandatory;
+        state.pending.push_back(std::move(row));
+    }
+    state.received=static_cast<unsigned>(state.pending.size());
+    TextPlan p;
+    p.command=Finish;p.epoch=header.generation;p.serial=ticket.serial;p.batch=state.batch;
+    p.flags=Present|BattlePage|ResetCursor|OwnedBattlePage;p.ordinal=state.received;
+    p.automatic=automatic;p.detail=ticket.detail;
+    receive(header,p,{},{});
+}
+#endif
 void resetStatusReview() {
     activeBatch.store(0,std::memory_order_release);
     nativeView={generation(),++nextSerial,-1,-1,false,false};published.publish(nativeView);

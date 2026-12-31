@@ -75,12 +75,8 @@ inline void captureVitals(unsigned id,StatusVitals& out) {
 
 // Commands 3xxx and 4xxx, auto-abilities 8xxx (0x225130).
 inline uintptr_t statusAbilityTable(unsigned id) {
-    switch(id>>12) {
-    case 3: return read<std::uint32_t>(statusAddress(Ffx2Only::KernelAbilityText),0);
-    case 4: return read<std::uint32_t>(statusAddress(Ffx2Only::KernelMonsterCommandText),0);
-    case 8: return read<std::uint32_t>(statusAddress(Ffx2Only::KernelAutoAbilityText),0);
-    default: return 0;
-    }
+    const auto category=id>>12;
+    return ((category>=3 && category<=4) || category==8)?ffx2KernelTextTable(id):0;
 }
 
 // Displayed names only. A name with an unknown family or table is omitted.

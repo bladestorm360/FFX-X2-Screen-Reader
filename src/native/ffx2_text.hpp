@@ -32,10 +32,20 @@ constexpr bool columnMove(std::uint8_t column) {
     return column==0x31 || column==0x32 || (column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0);
 }
 
-// Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
-// except 0x03, which becomes "\n". With `values`, a message value control
-// 12 3x inserts values[x]; an unbound or empty value refuses the whole text.
+using FieldIconNames=std::array<std::array<char,64>,14>;
+int fieldIconAction(std::uint8_t icon);
+// Token 40 draws one animated icon. Dispatch 0x50dab0 cycles it through
+// actions 0-3, the tokens below, by the frame counter at 0x16d61b4.
+constexpr std::uint8_t DirectionIcon=0x40;
+constexpr std::uint8_t DirectionTokens[]={0x41,0x44,0x48,0x42};
+// Appends the captured label of icon `icon`; token 40 joins the four
+// direction labels with "/". False when a label is missing.
+bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& icons);
+
+// Decodes at most `length` bytes, stopping at 0x00. Control 03 starts a
+// new line; optional captured labels substitute 0b icons. With `values`,
+// each 12 3x inserts values[x]; a missing value refuses the whole text.
 using Values=std::array<std::string,3>;
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
-                   const Values* values=nullptr);
+                   const Values* values=nullptr,const FieldIconNames* icons=nullptr);
 }

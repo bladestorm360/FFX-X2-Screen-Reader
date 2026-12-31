@@ -163,7 +163,10 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(!modEnabled.load()) return;
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2) {
-        if(vk<bindings.size() && bindings[vk].handler) bindings[vk].handler(shift);
+        if(!control) {
+            if(const auto binding=chord(vk,shift)) {binding->handler(shift);return;}
+            if(!shift && vk<bindings.size() && bindings[vk].handler) bindings[vk].handler(false);
+        }
         return;
     }
 #endif
@@ -204,8 +207,10 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
         if(!capturesKey(vk,shift,control,systemModifier)) return false;
         interruptSpeechForInput();
         // Keep ownership through release even when the bounded queue is full.
+        const bool menu=modMenuActive();
+        const auto binding=menu?nullptr:chord(vk,shift);
         (void)queue.tryPush({vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
-            modMenuActive(),false,false});
+            menu,false,false,binding?binding->handler:nullptr});
         return true;
     }
 #endif
@@ -243,7 +248,8 @@ bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(modMenuActive()) return true;
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2)
-        return !shift && !control && !systemModifier && vk<bindings.size() && bindings[vk].handler;
+        return !control && !systemModifier &&
+            (chord(vk,shift) || (!shift && vk<bindings.size() && bindings[vk].handler));
 #endif
     if(vk=='L') return plainRepeatAvailable(shift,control,systemModifier);
     if(blitzCapturesKey(vk,control)) return true;

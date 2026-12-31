@@ -21,9 +21,9 @@ constexpr unsigned TextHeaderBytes=0xc+MaxTextRanges*20;
 constexpr unsigned MinTextStride=8,MaxTextStride=0x200;
 // Finds the range holding `id & 0xfff` in owned header bytes. The game falls
 // back to the first range for an unknown id; this refuses it instead.
-bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange&);
+bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange&,unsigned minimumStride=MinTextStride);
 // Table-relative offset of the record of `id`.
-bool textRecordOffset(const TextRange&,unsigned id,std::uint32_t& record);
+bool textRecordOffset(const TextRange&,unsigned id,std::uint32_t& record,unsigned minimumStride=MinTextStride);
 inline std::uint32_t textStringsOffset(const TextRange& range) {return range.strings+range.records;}
 // Record word +0 is the name (0x21d840 with space 1, via 0x379170); word +4
 // is the help (0x21d7c0 with space 1, via 0x379150).
@@ -54,6 +54,13 @@ bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_
 // loaded table. 0 when the table, its range or the string is unreadable, or
 // the id is outside every range.
 unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Native owner only. Some battle labels use two-byte records.
+unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,unsigned capacity);
+uintptr_t ffx2KernelTextTable(unsigned id);
+bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type);
+unsigned ffx2DressphereClassTextId(unsigned dress,unsigned character);
+// Native owner only. Resolve the bound control names used by a help line.
+void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames&);
 // Preparation worker only. False unless the copy is the complete English
 // table: 310 bytes, 192 glyphs and no NUL.
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);

@@ -54,8 +54,37 @@ bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out) {
     return true;
 }
 
+int fieldIconAction(std::uint8_t icon) {
+    constexpr std::uint8_t tokens[]={0x41,0x44,0x48,0x42,0x35,0x36,0x34,
+                                     0x37,0x32,0x30,0x33,0x31,0x3b,0x38};
+    for(unsigned i=0;i<sizeof tokens;++i) if(tokens[i]==icon) return static_cast<int>(i);
+    return -1;
+}
+
+bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& icons) {
+    const auto label=[&](std::uint8_t token)->const char* {
+        const int action=fieldIconAction(token);
+        if(action<0 || !icons[action].front() || icons[action].back()) return nullptr;
+        return icons[action].data();
+    };
+    if(icon!=DirectionIcon) {
+        const auto name=label(icon);
+        if(name) out+=name;
+        return name!=nullptr;
+    }
+    std::string joined;
+    for(const auto token:DirectionTokens) {
+        const auto name=label(token);
+        if(!name) return false;
+        if(!joined.empty()) joined+='/';
+        joined+=name;
+    }
+    out+=joined;
+    return true;
+}
+
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
-                   const Values* values) {
+                   const Values* values,const FieldIconNames* icons) {
     std::string out;
     if(!source) return out;
     for(std::size_t at=0;at<length;) {
@@ -69,6 +98,11 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
             const unsigned index=source[at+1]-0x30u;
             if(index>=values->size() || (*values)[index].empty()) return {};
             out+=(*values)[index]; at+=2; continue;
+        }
+        if(byte==0x0b && at+1<length && icons) {
+            if(source[at+1]==0x89) out+="Lv.2";
+            else appendIconLabel(out,source[at+1],*icons);
+            at+=2;continue;
         }
         if(byte==0x07 && at+1<length) {
             if(columnMove(source[at+1]) && !out.empty() && out.back()!=' ' && out.back()!='\n') out+=' ';

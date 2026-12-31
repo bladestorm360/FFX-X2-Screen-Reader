@@ -79,21 +79,6 @@ bool dressphereText(unsigned id,unsigned& textId,bool equipment) {
         ffx2menu::dressphereTextId(id,character,remap,sizeof remap,textId,equipment);
 }
 
-// Placement refusal 0x1f3539: a nonzero signed word at block +4 + 32 * node.
-// GridResources holds one layout resource per grid (0x1ecc70); +0x24 is the
-// relative offset of the block pointer; the block starts with the node count.
-bool gridNodeType(unsigned grid,unsigned node,std::int16_t& type) {
-    if(grid>=ffx2menu::GridCount || node>=ffx2menu::GridNodeCount) return false;
-    const auto resource=read<std::uint32_t>(ffx2Address(Ffx2Only::GridResources)+4*grid,0);
-    if(!resource) return false;
-    const auto offset=read<std::uint32_t>(resource+0x24,0);
-    if(!offset || offset>UINTPTR_MAX-resource) return false;
-    const uintptr_t block=read<std::uint32_t>(resource+offset,0);
-    const auto count=read<std::uint32_t>(block,0);
-    if(!block || count<1 || count>ffx2menu::GridNodeCount || node>=count) return false;
-    return copy(block+4+32*node,&type,sizeof type);
-}
-
 // Preparation worker only.
 void prepareGrid(const speechq::Header& header,const std::wstring& owned) {
     GridSnapshot s;
@@ -209,7 +194,7 @@ void nodeAfter(Event& e) {
     if(node.populated && (!dressphereText(node.dressphere,textId,false) ||
        !captureText(s,table(Ffx2Only::KernelDressphereText),textId,false))) return;
     std::int16_t type=0;
-    s.cannotPlace=gridNodeType(node.grid,node.node,type) && type!=0;
+    s.cannotPlace=ffx2GridNodeType(node.grid,node.node,type) && type!=0;
     submit(s,e.epoch);
 }
 
@@ -261,7 +246,7 @@ bool equipDress(uintptr_t panel,ChooserRow& out) {
     ffx2menu::GridSelection node;bool active=false;std::int16_t type=0;
     if(!readNode(panel,node,active) || !active ||
        node.grid!=read<std::uint32_t>(ffx2Address(Ffx2Only::CurrentGrid),~0u) ||
-       !gridNodeType(node.grid,node.node,type) || type!=0) return false;
+       !ffx2GridNodeType(node.grid,node.node,type) || type!=0) return false;
     out.table=Ffx2Only::KernelDressphereText;out.id=node.dressphere;out.empty=!node.populated;
     return out.id<ffx2menu::DresspheresPerClass;
 }
