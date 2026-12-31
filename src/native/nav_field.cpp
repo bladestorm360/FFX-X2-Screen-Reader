@@ -100,8 +100,9 @@ void say(const FieldRequest& f,const speechq::Header& h,std::wstring text,bool i
     if(f.revision!=fieldRevision()) {
         if(f.refresh || f.resume) return;
         if(f.query==BrowseAction::Route) text=L"Field changed. Request the route again.";
-        else if(f.query==BrowseAction::List && interrupt) text=L"Field changed. Scan again.";
-        else return; // Never repeat a scan refusal for its queued row.
+        else if(interrupt && f.query==BrowseAction::List) text=L"Field changed. Scan again.";
+        else if(interrupt && f.query==BrowseAction::Filter) text=filterStateAnnouncement();
+        else return; // Drop stale destination rows.
     }
     speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
 }
@@ -200,7 +201,7 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     }
     track(f,h,target,std::move(mesh),points);
 }
-void browseField(const FieldRequest& f,const speechq::Header& h) {
+void browseField(const FieldRequest& f,const speechq::Header& h,bool& filterReplyPending) {
     browser.prepare();auto& b=browser.get();
     const bool returning=f.resume && b.walk==f.resume && b.room==f.pose.room;
     if(!returning && (b.epoch!=f.epoch || b.room!=f.pose.room || b.visit!=f.visit)) {
@@ -228,18 +229,26 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
         sameRevision && b.identity.kind && f.query!=BrowseAction::List);
     b.revision=f.revision;
     const bool filter=f.query==BrowseAction::Filter;
-    if(filter) toggleFilter();
+    if(filter) {
+        toggleFilter();
+        filterReplyPending=true;
+    }
     const bool hide=setting(Setting::HideUnreachable)!=0;
     const auto visible=[&](const Entity& e){return b.visible(e,hide,false);};
+    bool reachabilityAvailable=false;
     if(hide) {
         const auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
-        if(!mesh.triangles.empty()) for(auto& row:b.entities) {
+        reachabilityAvailable=!mesh.triangles.empty();
+        if(reachabilityAvailable) for(auto& row:b.entities) {
             // Manual crossings and guide steps can require a jump off this floor.
             if(row.category!=L"Event" && !interactionRow(row))
                 row.unreachable=destinationUnreachable(mesh,f.pose.player,row);
         }
-        if(filter) say(f,h,filterAnnouncement(b.rows(visible).size(),false,!mesh.triangles.empty()));
-    } else if(filter) say(f,h,filterAnnouncement(b.rows(visible).size(),false,false));
+    }
+    if(filter) {
+        say(f,h,filterAnnouncement(b.rows(visible).size(),false,reachabilityAvailable));
+        filterReplyPending=false;
+    }
     const auto matches=[&](const Entity& e){return e.worker==worker;};
     const auto forward=f.pose.forward;
     CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
@@ -284,7 +293,7 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
 void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
     if(h.generation!=f.epoch || !current(f)) {
         x2nav::rejectWalk(f.walk);
-        say(f,h,{}); // Only an explicit same-generation scan or route gets a refusal.
+        say(f,h,{}); // Explicit same-generation requests can get a stale-field reply.
         return;
     }
     if(f.query==BrowseAction::Position) {
@@ -294,12 +303,13 @@ void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
             std::fmod(f.pose.yaw*180/3.141592653589793+360.0,360.0));
         say(f,h,text);return;
     }
+    bool filterReplyPending=false;
     try {
         ComputationScope scope(fieldRevisionCounter(),f.revision);
-        browseField(f,h);
+        browseField(f,h,filterReplyPending);
     } catch(const ComputationCancelled&) {
         rejectWalk(f.walk);
-        say(f,h,{});
+        if(filterReplyPending || f.query!=BrowseAction::Filter) say(f,h,{});
     }
 }
 bool readFieldTrack(FieldTrack& t) {return tracking.tryRead(t) && t.serial;}

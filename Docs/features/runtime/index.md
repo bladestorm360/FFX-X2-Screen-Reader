@@ -91,7 +91,8 @@ to the same authored destination after control returns.
 
 - Grave scans. Brackets browse. Shift+Bracket changes category. P repeats
   the selected destination and its distance and bearing. U toggles Hide
-  unreachable destinations.
+  unreachable destinations. A field change can interrupt the reachability
+  check. The setting state still speaks without a destination count.
 - M repeats the current area name, which also speaks on entry. Shift+M
   reads position and field heading. G reads the current gil balance.
 - Backslash reads a path or starts Auto walk when enabled in F8, Navigation.

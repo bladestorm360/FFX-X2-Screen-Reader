@@ -31,6 +31,7 @@ NavAudioState lastAudio;
 unsigned chimes=0;
 bool navigationCaptureAllowed=true;
 unsigned failedHook=0;
+Handler withdrawDuringFilter=nullptr;
 struct Site {Handler before,after;};
 std::map<unsigned,Site> sites;
 std::map<unsigned,void(*)(bool)> keys;
@@ -250,6 +251,12 @@ int setting(Setting s){
 void adjustSetting(Setting s,int delta) {
     check(!owner && s==Setting::HideUnreachable && delta==1,"U updates the shared setting on preparation");
     hideUnreachable=!hideUnreachable;
+    if(withdrawDuringFilter) {
+        owner=true;
+        Event event;event.epoch=epoch;
+        withdrawDuringFilter(event);
+        owner=false;
+    }
 }
 std::wstring settingValue(Setting s){return setting(s)?L"On":L"Off";}
 void publishNavAudio(const NavAudioState& state) {

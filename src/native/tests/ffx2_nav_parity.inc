@@ -41,6 +41,13 @@ void parityChecks() {
     check(spoken.find(L"Person 1,")!=spoken.npos,"missing floor keeps every destination");
     command('U');check(!hideUnreachable && spoken.find(L"Person 1,")!=spoken.npos,"turning off retains the selected identity");
     sceneData();move();
+    withdrawDuringFilter=disable;
+    const auto beforeFilter=x2nav::fieldRevision();
+    command('U');
+    withdrawDuringFilter=nullptr;
+    check(x2nav::fieldRevision()!=beforeFilter && hideUnreachable,"control withdrawal overlaps the applied filter toggle");
+    oneSpeech(L"Hide unreachable destinations: On","interrupted reachability still announces the new filter state");
+    move();command('U');
     command(VK_OEM_3);
     check(lastAudio.active && lastAudio.beacon && lastAudio.front>.99f && lastAudio.steps>0,
         "scan starts the forward route beacon");
