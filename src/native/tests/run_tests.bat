@@ -74,6 +74,8 @@ cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_i
 if errorlevel 1 goto failed
 .\ffx2_input_fixture.exe
 if errorlevel 1 goto failed
+.\ffx2_input_fixture.exe --ffx2-battle
+if errorlevel 1 goto failed
 cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_ACCESSIBILITY_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib
 if errorlevel 1 goto failed
 .\ffx2_accessibility_fixture.exe
@@ -121,6 +123,14 @@ if errorlevel 1 goto failed
 cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_party_fixture.exe "%TEST_SRC%ffx2_party_fixture.cpp" "%TEST_SRC%..\ffx2_party_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
 if errorlevel 1 goto failed
 .\ffx2_party_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_hooks.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\ffx2_battle_speech.cpp" "%TEST_SRC%..\ffx2_battle_results.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_scan.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib gdi32.lib
+if errorlevel 1 goto failed
+.\ffx2_battle_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_battle_results_fixture.exe "%TEST_SRC%ffx2_battle_results_fixture.cpp" "%TEST_SRC%..\ffx2_battle_speech.cpp" "%TEST_SRC%..\status_review.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_battle_results_fixture.exe
 if errorlevel 1 goto failed
 if /I "%~1"=="--ffx2" goto success
 :menuspeech

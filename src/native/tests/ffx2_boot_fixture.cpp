@@ -21,7 +21,9 @@ uint16_t fieldHold=0;
 uintptr_t fieldActor=0;
 Handler request=nullptr,load=nullptr;
 void (*reset)()=nullptr;
+unsigned checks=0;
 void check(bool ok,const char* why) {
+    ++checks;
     if(!ok) {std::fprintf(stderr,"FAIL: %s\n",why);std::exit(1);}
 }
 }
@@ -81,6 +83,8 @@ bool installFfx2Items() {++readerInstalls;return false;}
 bool installFfx2Abilities() {++readerInstalls;return false;}
 bool installFfx2Grid() {++readerInstalls;return false;}
 bool installFfx2Party() {++readerInstalls;return false;}
+bool installFfx2Battle() {++readerInstalls;return false;}
+void ffx2battle::observeBattleOutcome(unsigned) {check(false,"unavailable battle reader never observes results");}
 }
 int main() {
     using namespace ffx;
@@ -108,7 +112,7 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
-    check(readerInstalls==16,"menu, title, Config, shop, items, abilities, garment grid and party readers are offered before each hook batch");
+    check(readerInstalls==18,"menu, title, Config, shop, items, abilities, garment grid, party and battle readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();
@@ -135,5 +139,5 @@ int main() {
     fieldActor=0x700000;check(ffx2ModMenuAvailable(),"controllable story field allows F8");
     fieldHold=1;check(!ffx2ModMenuAvailable(),"scripted hold disables F8");
     fieldHold=0;battlePhase=1;check(!ffx2ModMenuAvailable(),"battle remains outside the opt-in menu contexts");
-    std::puts("PASS: FFX-2 executable, address allowlist, mode, startup, load invalidation and owner toggles.");
+    std::printf("FFX-2 boot fixture: %u checks, 0 failures.\n",checks);
 }

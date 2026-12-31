@@ -154,6 +154,49 @@ abilities once the Creature panel shows it. The Creature ability list speaks
 "Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
 not yet learned, and the help.
 
+### Opt-in FFX-2 main-story battle speech
+
+The battle reader checks all 21 hook signatures and the relocated grid and
+message queue operands before attaching. If any attachment fails, the whole
+reader stays inactive. The native owner copies bounded command, combat, HUD,
+Scan and reward data. The preparation worker decodes the English text and
+feeds the shared speech queue and results review buffer. The input dispatcher
+owns the review keys only while the relevant battle context is active.
+
+- The command queue cues a newly ready ally with “Rikku ready”. Command focus
+  names the owner on opening and reads the focused command. Item focus adds
+  the available count. Skills can add MP cost. F7 Autodetail controls help
+  speech and F11 repeats the complete focus line.
+- Target focus names each target and adds displayed HP for allies, for example
+  “Rikku: HP 95/300”. An enemy’s resource totals are read from the visible Scan
+  panel. Scan also reads displayed affinities, status and immunities.
+- Executed actions name the confirmed target, for example “Rikku: Attack on
+  Goon”. The reader speaks HP/MP damage and healing, misses, KO, revival and
+  known status gains and removals. A committed job change says “Yuna:
+  Spherechange to Gunner”. The battle grid reads its heading, current
+  dressphere and node, including locked or empty nodes.
+- T says “Command: Rikku” or “No active command.” H reads the command owner’s
+  HP and MP and O reads the owner’s ATB percentage. Shift+H and Shift+O follow
+  the displayed HUD order. Shift+T says “No turn order displayed”.
+- The results heading is “EXP, gil, and items earned.” EXP and gil keep their
+  opening totals, and earned AP is read by character. With Autodetail on,
+  loot joins the automatic results line. On the heading, I reads all awards.
+  Use arrows, period or comma to review one row at a time. Native level-up
+  banners and visible Next or Exit prompts have their own speech.
+- A committed defeat on the game-over path says “Game over.” once.
+
+For gameplay confirmation, use English main story and start a battle with
+Goons or a random encounter. Check readiness against command focus. Confirm
+Attack on an enemy and Potion on an injured ally. Check KO before revival
+and compare damage, healing, and status changes with the actions that caused
+them. Open the Spherechange grid, move and cancel, then reopen and commit
+a changed job. Win, review the opening totals and loot with I and arrows,
+and repeat with Autodetail off. Begin a second fight and check for stale
+lines. Use a planned loss to check “Game over.” before title focus. Scan and
+MP checks require a fight with those abilities available. Offline fixtures
+cover copied data, ordering and key ownership. Actual hook delivery and
+screen-reader timing still need gameplay confirmation.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

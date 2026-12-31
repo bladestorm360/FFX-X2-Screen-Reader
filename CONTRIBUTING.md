@@ -68,8 +68,14 @@ Dresspheres, the grid nodes, Equip and its pickers, and the Garment Grid
 questions speak the focused row, node or choice; Equip adds the status
 panel's stats and abilities. The character selector speaks the character with
 dressphere, level, HP and MP, and the Creature ability list speaks each slot.
-Mission Select, other submenus, gameplay and Last Mission tower readers are
-separate development milestones.
+In main-story battles, the reader speaks party readiness, command and target
+focus, executed actions, damage and healing, known status changes, Spherechange,
+and game over. T, H and O review the current command, HP and MP, and ATB.
+Shift+H and Shift+O review the displayed party rows. Shift+T reports when no
+turn order is displayed. Results speak the opening EXP, gil and earned AP.
+Review awards with I, the arrows, comma or period. F7 toggles Autodetail for
+command help and automatic loot speech. Mission Select, other gameplay and
+Last Mission tower readers are separate milestones.
 
 ## Test
 
