@@ -305,7 +305,7 @@ void disarmBattleOutcome() {outcomeEpoch=0;}
 void battleStart(Event& e) {
     if(!ffx2MainStory()) return;
     closeScan();
-    ++episode;result={};seen={};resetMenuFocus();resetResults();outcomeEpoch=e.epoch;
+    ++episode;++combatReview;result={};seen={};resetMenuFocus();resetResults();outcomeEpoch=e.epoch;
 }
 }
 #endif

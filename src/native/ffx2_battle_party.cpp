@@ -31,7 +31,7 @@ struct PartyCapture {
     BattleRead request=BattleRead::Turn;
     std::array<BattlePanel,3> panels{};
     std::array<BattleMeter,3> meters{};
-    unsigned episode=0,charsetBytes=0;
+    unsigned review=0,charsetBytes=0;
     std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     struct Name {std::array<uint8_t,NameBytes> data{};unsigned size=0;};
     std::array<Name,3> names{};
@@ -69,7 +69,7 @@ bool active(PartyCapture& s,unsigned epoch) {
 }
 void captureParty(BattleRead request) {
     const auto epoch=generation();
-    PartyCapture s;s.episode=episode.load();
+    PartyCapture s;s.review=combatReview.load();
     s.request=request;
     if(request==BattleRead::Turn || request==BattleRead::Stats || request==BattleRead::Meter) {
         if(!active(s,epoch) && request!=BattleRead::Turn) return;
@@ -105,8 +105,8 @@ std::wstring reviewRow(const PartyCapture& s,const std::wstring& name,unsigned i
 }
 void prepareParty(const speechq::Header& original,const std::wstring& owned) {
     PartyCapture s;
-    if(!speechq::ownedSnapshot(original,owned,s) || s.episode!=episode.load()) return;
-    auto header=original;header.ticketSource=&episode;header.ticket=s.episode;
+    if(!speechq::ownedSnapshot(original,owned,s) || s.review!=combatReview.load()) return;
+    auto header=original;header.ticketSource=&combatReview;header.ticket=s.review;
     ffx2text::Charset charset;
     const bool ready=parseFfx2Charset(s.charset,s.charsetBytes,charset);
     std::vector<std::wstring> rows;

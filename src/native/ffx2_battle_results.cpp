@@ -107,6 +107,7 @@ void resultsOpen(Event& e) {
     closeScan();
     endResults();
     if(e.args[1]!=2) return;
+    ++combatReview;
     // Observe the native reset at 0x371560. A banner already at 15 on
     // entry belongs to the previous results, even after a queue retry.
     for(unsigned i=0;i<levelMarkers.size();++i)

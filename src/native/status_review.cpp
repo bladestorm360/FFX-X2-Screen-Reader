@@ -34,6 +34,9 @@ thread_local StatusBatch drawn;
 #if FFX2_SUPPORT
 bool (*ownedBattleAvailable)()=nullptr;
 #endif
+// The open owned battle page's serial. Row speech carries it as a ticket, so
+// a row prepared before the page closed is dropped at delivery.
+std::atomic<unsigned> ownedBattlePage{0};
 bool available() {
 #if FFX2_SUPPORT
     if(ownedBattleAvailable)
@@ -161,9 +164,11 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
         const int direction=(p.flags&1)?1:-1;
         s.row=(s.row+direction+static_cast<int>(s.rows.size()))%static_cast<int>(s.rows.size());
         const auto& selected=s.rows[s.row];
-        speechq::emitOwned(selected.text,header,"status-review",false,true);
+        auto row=header;
+        if(p.flags&OwnedBattlePage) {row.ticketSource=&ownedBattlePage;row.ticket=p.serial;}
+        speechq::emitOwned(selected.text,row,"status-review",false,true);
         const bool help=(p.flags&HelpPage)!=0;
-        emitSelectionDetailOwned(help?s.rows.front().detail:selected.detail,p.detail,!help && p.automatic,header);return;
+        emitSelectionDetailOwned(help?s.rows.front().detail:selected.detail,p.detail,!help && p.automatic,row);return;
     }
     if(p.command==Close) retireWorker();
 }
@@ -351,7 +356,7 @@ BattleStatusTicket beginOwnedBattleReview() {
     const auto detail=beginSelectionDetail();
     const auto serial=++nextSerial;
     nativeView={detail.epoch,serial,-1,0,true,false,false,true,false,0,true,detail.serial};
-    published.publish(nativeView);
+    published.publish(nativeView);ownedBattlePage.store(serial,std::memory_order_release);
     return {serial,detail};
 }
 void presentOwnedBattleReview(const BattleStatusTicket& ticket,const speechq::Header& header,
@@ -379,6 +384,7 @@ void presentOwnedBattleReview(const BattleStatusTicket& ticket,const speechq::He
 void resetStatusReview() {
     activeBatch.store(0,std::memory_order_release);
     nativeView={generation(),++nextSerial,-1,-1,false,false};published.publish(nativeView);
+    ownedBattlePage.store(0,std::memory_order_release);
     TextPlan p;prepareCommand(p,Close,nativeView.serial);commitTextPlan(p);
 }
 bool statusReviewAvailable() {return available();}

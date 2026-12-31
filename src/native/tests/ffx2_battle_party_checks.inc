@@ -81,6 +81,16 @@ void partyChecks() {
     check(review('T')==L"Command: Rikku","new key recovers at the same actor");
     drawParty();pressReview('H');++epoch;
     check(drain().empty() && review('O').empty(),"generation retires requests and drawn frames");
+    // The sink drops prepared speech whose ticket changed before delivery.
+    const auto delivered=[]{return !emittedHeader.ticketSource || emittedHeader.ticketSource->load()==emittedHeader.ticket;};
+    const auto closes=reviewCloses; // Later results checks count their own closes.
+    drawParty();check(!review('H').empty() && delivered(),"combat review keeps its ticket until results open");
+    call(Ffx2Only::BattleResultsOpen,0,2);
+    check(!delivered(),"opening results retires combat review prepared before it");
+    drain();call(Ffx2Only::BattleStart);
+    drawParty();pressReview('H');call(Ffx2Only::BattleResultsOpen,0,2);
+    check(drain().find(L"HP")==std::wstring::npos,"combat review queued as results open is never prepared");
+    call(Ffx2Only::BattleStart);reviewCloses=closes;
     drawParty();pressReview('H',true);call(Ffx2Only::BattleStart);
     check(drain().empty() && review('O').empty(),"new encounter invalidates old rows and queued speech");
     put(battleAddress(Ffx2Only::BattlePhase),uint8_t{0x23});

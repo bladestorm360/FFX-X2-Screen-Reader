@@ -31,6 +31,7 @@ struct Pending {unsigned domain;ffx::speechq::Header header;std::wstring bytes;}
 std::vector<Pending> packets;
 std::wstring spoken;
 std::vector<std::wstring> emitted;
+ffx::speechq::Header emittedHeader{};
 using Clock=std::chrono::steady_clock;
 Clock::time_point firstOutput;
 bool interrupted=false;
@@ -104,8 +105,9 @@ bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t
     packets.push_back({domain,header,std::wstring(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t))});
     return true;
 }
-bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
+bool emitOwned(std::wstring text,const Header& header,const char*,bool,bool interrupt) {
     if(emitted.empty()) firstOutput=Clock::now();
+    emittedHeader=header;
     check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);emitted.push_back(spoken);interrupted=interrupt;return true;
 }
 }

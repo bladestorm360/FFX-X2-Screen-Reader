@@ -9,6 +9,7 @@
 
 namespace ffx::ffx2battle {
 std::atomic<unsigned> episode{1};
+std::atomic<unsigned> combatReview{1};
 namespace {
 void unavailable(const Packet& p) {
     recordLog("FFX-2 battle unresolved kind=%u actor=%u target=%u id=%x",

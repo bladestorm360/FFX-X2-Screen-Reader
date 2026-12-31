@@ -109,6 +109,10 @@ int main() {
     press(VK_OEM_PERIOD,L"Garment Grid: A");press(VK_OEM_COMMA,L"Gil earned: 45");
     press(VK_UP,L"EXP earned: 123");press(VK_LEFT,heading.c_str());
     press(VK_UP,L"Dressphere: B");
+    require(ffx::speechq::fixture::lastDeliverable(),"a row move is delivered while its page is open");
+    closeBattleReview();
+    require(!ffx::speechq::fixture::lastDeliverable(),"a row move prepared before the page closed is dropped at delivery");
+    require(presentBattleRewards(opening),"page reopened");drain();
     keys[VK_UP].handler(false);
     closeBattleReview();drain();
     require(spoken.empty(),"closing the page drops a queued review move");
@@ -120,6 +124,7 @@ int main() {
     require(presentBattleRewards(opening),"late page accepted");
     closeBattleReview();drain();
     require(spoken==std::vector<std::wstring>{heading,full},"fast Confirm preserves accepted totals like FFX");
+    require(ffx::speechq::fixture::lastDeliverable(),"the fast Confirm summary survives the page close at delivery");
     require(presentBattleRewards(opening),"old encounter page accepted");
     ++ffx2battle::episode;closeBattleReview();drain();
     require(spoken.empty(),"next encounter cannot replay a queued page");

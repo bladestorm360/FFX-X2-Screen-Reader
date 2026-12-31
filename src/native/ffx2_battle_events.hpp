@@ -31,6 +31,9 @@ struct Packet {
     unsigned actor=0,target=0,id=0;
 };
 extern std::atomic<unsigned> episode;
+// T, H and O review speech. Changes at encounter start and when results
+// open, so combat review queued near the end never speaks over results.
+extern std::atomic<unsigned> combatReview;
 void installBattleEventSpeech();
 bool post(Packet&,unsigned epoch);
 void unresolved(const Event&,Observation,unsigned actor,unsigned id=0);
