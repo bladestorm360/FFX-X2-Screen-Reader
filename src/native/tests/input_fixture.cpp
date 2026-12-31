@@ -140,11 +140,17 @@ static void drain() { fire(0x471d10,{}); }
 static bool battleVisible=false,resultsVisible=false;
 static bool battleContext() {return battleVisible;}
 static bool resultsContext() {return resultsVisible;}
+static bool dialogueVisible=false;
+static unsigned dialoguePresses=0;
+static bool dialogueContext() {return dialogueVisible;}
+static void dialogueKey(bool) {++dialoguePresses;}
 static int battleInputChecks() {
     nativeProfile=NativeProfile::Ffx2;
     installInput();
-    hotkeyChordWhen('T',false,key,battleContext);
+    // As installed: battle plain T is a fallback binding under dialogue's chord.
+    hotkeyWhen('T',key,battleContext);
     hotkeyChordWhen('T',true,key,battleContext);
+    hotkeyChordWhen('T',false,dialogueKey,dialogueContext);
     hotkeyChordWhen(VK_UP,false,key,resultsContext);
     check(!consumeKey('T',false) && !consumeKey('T',true),"field keeps battle keys");
     battleVisible=true;
@@ -156,6 +162,9 @@ static int battleInputChecks() {
     check(consumeKey('T',true),"battle chord accepted before close");
     battleVisible=false;fire(0x225930,{});
     check(pressed==2,"queued battle review drops when its owner closes");
+    battleVisible=true;check(consumeKey('T',false),"battle owns plain T without a dialogue page");
+    battleVisible=false;fire(0x225930,{});
+    check(pressed==2,"queued plain T review drops when battle closes");
     check(!consumeKey(VK_UP,false),"field keeps Up when results are closed");
     resultsVisible=true;
     check(consumeKey(VK_UP,false),"results own unmodified Up");
@@ -164,7 +173,21 @@ static int battleInputChecks() {
     check(consumeKey(VK_UP,false),"second results move queued");
     ++epoch;resultsVisible=false;fire(0x225930,{});
     check(pressed==3 && !consumeKey(VK_UP,false),"load retires the old results move");
-    std::puts("FFX-2 battle input fixture: 12 checks, 0 failures.");
+    battleVisible=true;dialogueVisible=true;
+    check(consumeKey('T',false),"an open dialogue page owns plain T in battle");
+    fire(0x225930,{});
+    check(dialoguePresses==1 && pressed==3,"plain T repeats the dialogue page, not the turn review");
+    dialogueVisible=false;
+    check(consumeKey('T',false),"battle takes plain T back when the page closes");
+    fire(0x225930,{});
+    check(dialoguePresses==1 && pressed==4 && shifted==1,"plain T in battle speaks the turn review");
+    battleVisible=false;dialogueVisible=true;
+    check(consumeKey('T',false),"field dialogue owns plain T");
+    fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"plain T repeats the field page");
+    dialogueVisible=false;
+    check(!consumeKey('T',false),"plain T reaches the game with no page and no battle");
+    std::puts("FFX-2 battle input fixture: 21 checks, 0 failures.");
     return 0;
 }
 #endif

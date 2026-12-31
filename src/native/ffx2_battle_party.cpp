@@ -170,8 +170,9 @@ void hudGauge(Event& e) {
 }
 void installPartyReader() {
     speechq::registerDomain(speechq::Ffx2BattlePartyDomain,prepareParty,nullptr);
-    hotkeyChordWhen('T',false,review<BattleRead::Turn>,available);
-    hotkeyChordWhen('H',false,review<BattleRead::Stats>,available);
+    // Plain T and H are fallbacks: an open dialogue page keeps its T chord.
+    hotkeyWhen('T',review<BattleRead::Turn>,available);
+    hotkeyWhen('H',review<BattleRead::Stats>,available);
     hotkeyChordWhen('O',false,review<BattleRead::Meter>,available);
     hotkeyChordWhen('T',true,review<BattleRead::Order>,available);
     hotkeyChordWhen('H',true,review<BattleRead::Panels>,available);

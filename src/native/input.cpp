@@ -39,6 +39,12 @@ const Binding* chord(unsigned vk,bool shift) {
     const auto& binding=chords[vk][shift?1:0];
     return binding.handler && binding.available && binding.available()? &binding:nullptr;
 }
+// The plain binding for `vk`, when it has no availability check or passes it.
+const Binding* bound(unsigned vk) {
+    if(vk>=bindings.size()) return nullptr;
+    const auto& binding=bindings[vk];
+    return binding.handler && (!binding.available || binding.available())? &binding:nullptr;
+}
 async::TryCaptureQueue<Key,64> queue;
 std::atomic<unsigned> inputRevision{1};
 std::array<bool,256> swallowedMessages{};
@@ -165,7 +171,7 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(nativeProfile==NativeProfile::Ffx2) {
         if(!control) {
             if(const auto binding=chord(vk,shift)) {binding->handler(shift);return;}
-            if(!shift && vk<bindings.size() && bindings[vk].handler) bindings[vk].handler(false);
+            if(const auto binding=shift?nullptr:bound(vk)) binding->handler(false);
         }
         return;
     }
@@ -175,9 +181,7 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(dispatchBattleSensorKey(vk,control)) return;
     if(dispatchMinigameKey(vk,shift)) return;
     if(const auto binding=chord(vk,shift)) { binding->handler(shift); return; }
-    if(vk>=bindings.size()) return;
-    const auto& binding=bindings[vk];
-    if(binding.handler && (!binding.available || binding.available())) binding.handler(shift);
+    if(const auto binding=bound(vk)) binding->handler(shift);
 }
 bool queueControllerHotkey(unsigned vk,bool shift,bool control,bool(*guard)()) {
     // Route controller commands through the keyboard native-return phase; refuse busy or stale context.
@@ -249,17 +253,14 @@ bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2)
         return !control && !systemModifier &&
-            (chord(vk,shift) || (!shift && vk<bindings.size() && bindings[vk].handler));
+            (chord(vk,shift) || (!shift && bound(vk)));
 #endif
     if(vk=='L') return plainRepeatAvailable(shift,control,systemModifier);
     if(blitzCapturesKey(vk,control)) return true;
     if(fieldControlsCapturesKey(vk,control)) return true;
     if(battleSensorCapturesKey(vk,control)) return true;
     if(minigameCapturesKey(vk)) return true;
-    if(chord(vk,shift)) return true;
-    if(vk>=bindings.size()) return false;
-    const auto& binding=bindings[vk];
-    return binding.handler && (!binding.available || binding.available());
+    return chord(vk,shift) || bound(vk);
 }
 void installInput() {
     const auto user = GetModuleHandleW(L"user32.dll");
