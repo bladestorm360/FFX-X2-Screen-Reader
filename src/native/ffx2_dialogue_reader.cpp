@@ -1,0 +1,398 @@
+// FFX-2 field dialogue reader. Speaks each new dialogue page once as the
+// game prepares it, with a colon after a leading speaker name. On a choice
+// page it then speaks the focused choice, and each choice the cursor moves
+// to; a blank choice row is "Empty". Numeric entry speaks the value, then
+// the digit under the cursor as it changes. Character, item, auto-ability
+// and location names, numbers, field time and button labels that the page
+// draws through tokens are resolved on the native owner; a page with a
+// token the reader cannot resolve stays silent rather than drop a word.
+// T repeats the last plain dialogue page while its window stays open.
+// Main story only.
+// Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
+#if FFX2_SUPPORT
+#include "x2_boot.hpp"
+#include "ffx2_dialogue_text.hpp"
+#include "ffx2_encoded_copy.hpp"
+#include "ffx2_list_window.hpp"
+#include "ffx2_table_text.hpp"
+#include "process_storage.hpp"
+#include "ready_text.hpp"
+#include "speech_domains.hpp"
+#include "events.hpp"
+#include "log_capture.hpp"
+#include "profile.hpp"
+#include "runtime.hpp"
+#include <windows.h>
+#include <atomic>
+#include <climits>
+#include <cstring>
+
+namespace ffx {
+namespace {
+uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
+// All offsets are from X-2's own setters, page preparer and choice callback.
+// FFX uses separate window/cursor objects.
+constexpr unsigned SlotLimit=8,PageOffset=0xf4,CursorState=0x144,CursorEnabled=0x146,CursorRow=0x148;
+// Numeric entry 0x392490: callback +0x130, value +0x150, digit cursor +0x148,
+// digit count +0x14a.
+constexpr unsigned InputCallback=0x130,NumberValue=0x150,NumberDigits=0x14a,NumberView=0x158;
+constexpr unsigned NoMacro=ffx2copy::KeepToken,MacroBytes=256;
+// Token 12: 16-byte value records per slot; button entries with offset 0xa
+// show a device placeholder (VA 0xd63f68 or 0xd63f78) instead of text.
+constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
+struct Packet {
+    std::array<std::uint8_t,4096> text{};
+    std::array<std::uint8_t,1024> charset{}; // Loaded table through its NUL.
+    unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
+    unsigned speaker=0; // End of a leading speaker name in text, or 0.
+    bool focus=false,interrupt=false;
+    ULONGLONG copiedAt=0,captureMs=0;
+    // Numeric entry packets carry no text.
+    bool number=false,digitOnly=false;
+    std::uint32_t value=0;unsigned digits=0,cursor=0;
+    ffx2text::FieldTimes times{};
+    ffx2text::FieldIconNames icons{};
+};
+struct Number {uintptr_t window=0;unsigned lifetime=0,value=0,cursor=0;bool set=false;};
+struct Seen {
+    uintptr_t window=0,source=0;
+    unsigned epoch=0,lifetime=0,row=~0u,page=0;
+};
+// Native owner only.
+std::array<Seen,SlotLimit> lastQueued{};
+std::array<Number,SlotLimit> lastNumber{};
+std::array<unsigned,SlotLimit> lifetimes{};
+std::array<unsigned,SlotLimit> pageSerial{};
+// Page version per slot. A newer capture or window lifetime retires queued
+// speech and the repeat of an older page.
+std::array<std::atomic<unsigned>,SlotLimit> versions{};
+struct Review {unsigned slot=SlotLimit,version=0;};
+bool sameReview(Review a,Review b) {return a.slot==b.slot && a.version==b.version;}
+Review currentDialogue; // Native owner only.
+std::atomic<Review> rememberedDialogue{Review{}};
+static_assert(std::atomic<Review>::is_always_lock_free);
+// Preparation worker only: the spoken text of the remembered page.
+struct Remembered {Review page;std::wstring text;};
+ProcessStorage<Remembered> remembered;
+// Preparation worker only. A superseded first capture cannot lose the prompt.
+std::array<unsigned,SlotLimit> promptPages{};
+unsigned workerEpoch=0;
+
+unsigned nameText(const ffx2text::FieldMacro& macro,std::uint8_t* text);
+bool captureFieldTime(unsigned slot,bool global,ffx2text::FieldTime& value) {
+    if(ffx2text::validFieldTime(value)) return true;
+    if(global) {
+        const auto mode=read<std::uint8_t>(ffx2Address(Ffx2Only::FieldTimeMode),0xff);
+        std::uint8_t boosted=0;
+        if(mode>1 || !copy(ffx2Address(Ffx2Only::FieldTimeSpeedFlag),&boosted,sizeof boosted)) return false;
+        const auto save=ffx2Address(Ffx2Only::FieldSave);
+        value.seconds=read<std::int32_t>(save+0x12c,-1);
+        const auto frames=read<std::int32_t>(save+0x130,-1);
+        if(value.seconds<0 || frames<0 || frames>INT32_MAX/100) return false;
+        unsigned speed=1;
+        if(boosted) {
+            const auto choice=read<std::uint32_t>(ffx2Address(Ffx2Only::FieldTimeSpeedIndex),~0u);
+            if(choice>2) return false;
+            speed=1u<<choice;
+            if(read<float>(ffx2Address(Ffx2Only::FieldTimeSpeeds)+choice*4)!=static_cast<float>(speed)) return false;
+        }
+        value.final=static_cast<std::int32_t>(static_cast<std::int64_t>(frames)*100*speed/(mode?50:90));
+    } else {
+        const auto records=read<uintptr_t>(ffx2Address(Ffx2Only::ValueRecords)+slot*4);
+        if(!records) return false;
+        value.seconds=read<std::int32_t>(records+0x64,-1);
+        value.final=read<std::int32_t>(records+0x74,-1);
+    }
+    return ffx2text::validFieldTime(value);
+}
+// Token 12 value record of the window slot: text, or a number's digits.
+unsigned valueText(unsigned slot,unsigned index,std::uint8_t* text) {
+    const auto records=read<uintptr_t>(ffx2Address(Ffx2Only::ValueRecords)+slot*4);
+    if(!records) return 0;
+    const auto record=records+index*ValueRecordBytes;
+    const auto type=read<std::uint8_t>(record+1,0xff);
+    std::int32_t raw=0;
+    if(!copy(record+4,&raw,sizeof raw)) return 0;
+    if(type==0x33 || type==0x36 || (type>=0x13 && type<=0x23))
+        return nameText(ffx2text::fieldValueMacro(type,static_cast<std::uint32_t>(raw)),text);
+    const auto kind=ffx2text::fieldValueKind(type);
+    if(kind==ffx2text::ValueKind::Text) return captureFfx2Encoded(static_cast<std::uint32_t>(raw),text,MacroBytes);
+    if(kind!=ffx2text::ValueKind::Number) return 0;
+    const auto digits=ffx2text::fieldValueDigits(raw,text,MacroBytes-1);
+    if(digits) text[digits]=0;
+    return digits?digits+1:0;
+}
+// Token 12 button text: word offsets every 4 bytes from the table start.
+unsigned buttonText(unsigned index,std::uint8_t* text) {
+    const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::ButtonText));
+    const auto offset=table?read<std::uint16_t>(table+index*4,ButtonPlaceholder):ButtonPlaceholder;
+    return offset==ButtonPlaceholder?0:captureFfx2Encoded(table+offset,text,MacroBytes);
+}
+// Copies the string a table-backed token shows, as getter 0x399fd0 finds
+// it. Returns the length with the terminator, or 0.
+unsigned nameText(const ffx2text::FieldMacro& macro,std::uint8_t* text) {
+    using ffx2text::MacroSource;
+    if(macro.source==MacroSource::Character)
+        return captureFfx2CharacterName(macro.index,text,MacroBytes);
+    if(macro.source==MacroSource::Item)
+        return captureFfx2TableText(read<uintptr_t>(ffx2Address(Ffx2Only::KernelItemText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
+    if(macro.source==MacroSource::AutoAbility)
+        return captureFfx2TableText(read<uintptr_t>(ffx2Address(Ffx2Only::KernelAutoAbilityText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
+    // The location getter bounds its index by the first offset; do the same.
+    return macro.source==MacroSource::Bank?captureFfx2BankText(macro.bankOffset,macro.index,text,MacroBytes):0;
+}
+// Writes the resolved text over the token. NoMacro keeps the token, which
+// the decoder then refuses.
+unsigned resolveMacro(std::uint8_t code,std::uint8_t parameter,unsigned slot,std::uint8_t* out,unsigned capacity) {
+    const auto macro=ffx2text::fieldMacro(code,parameter);
+    if(macro.source==ffx2text::MacroSource::None) return NoMacro;
+    std::uint8_t text[MacroBytes]{};
+    unsigned length=0;
+    if(macro.source==ffx2text::MacroSource::Value) length=valueText(slot,macro.index,text);
+    else if(macro.source==ffx2text::MacroSource::Button) length=buttonText(macro.index,text);
+    else length=nameText(macro,text);
+    return ffx2copy::replaceWithEncoded(out,capacity,text,length);
+}
+// Dialogue pages open with a speaker line: a party name (13 xx) or a
+// dictionary name (19 xx), then 03. Event text has 3566 and 3925 of them.
+// A colon after the name keeps it apart from the line it introduces. The
+// worker adds it to its own copy; page checks keep the captured layout.
+unsigned markSpeaker(std::uint8_t* out,unsigned length,unsigned capacity,unsigned speaker) {
+    constexpr std::uint8_t Colon=0x4a; // ':' in ffx2sjistbl_us.bin
+    if(!speaker || speaker+2>=length || out[speaker]!=0x03 || length>=capacity) return length;
+    std::memmove(out+speaker+1,out+speaker,length-speaker);
+    out[speaker]=Colon;
+    return length+1;
+}
+// True when [from, to) holds only two-byte layout tokens. Choice pages
+// open with 09 30 before the speaker name (Lulu's rest prompt, Besaid).
+bool onlyLayout(const std::uint8_t* from,const std::uint8_t* to) {
+    while(from<to && *from>=6 && *from<=0x2f && to-from>=2) from+=2;
+    return from==to;
+}
+unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* out,unsigned capacity) {
+    if(!source || source>UINTPTR_MAX-capacity) return 0;
+    packet.speaker=0;
+    return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
+        [source](unsigned offset,std::uint8_t& value) { return copy(source+offset,&value,1); },
+        [&](std::uint8_t code,std::uint8_t parameter,std::uint8_t* destination,unsigned available) {
+            if(code==0x12 && parameter>=0xe0 && parameter<=0xef) {
+                const bool global=parameter<0xe4;
+                return captureFieldTime(slot,global,global?packet.times.global:packet.times.slot)
+                    ? ffx2copy::KeepToken : ffx2copy::FailToken;
+            }
+            if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
+            const auto written=resolveMacro(code,parameter,slot,destination,available);
+            if((code==0x13 || code==0x19) && written && written<ffx2copy::FailToken && onlyLayout(out,destination))
+                packet.speaker=static_cast<unsigned>(destination-out)+written;
+            return written;
+        });
+}
+void beginLifetime(Event& e) {
+    if(e.epoch!=generation()) return;
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];lastQueued[slot]={};lastNumber[slot]={};}
+}
+unsigned storyRoom() {
+    return !read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)?read<std::uint16_t>(ffx2Address(Ffx2Only::FieldSave)):0;
+}
+void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
+    if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
+    if(!ffx2MainStory() || read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4)!=window) return;
+    std::array<std::uint8_t,0x14c> view;
+    const auto started=GetTickCount64();
+    if(!copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) {
+        if(lastQueued[slot].epoch) {++versions[slot];lastQueued[slot]={};}
+        return;
+    }
+    std::uint32_t source=0;std::uint16_t cursor=0;
+    std::memcpy(&source,view.data()+PageOffset,sizeof(source));
+    std::memcpy(&cursor,view.data()+CursorState,sizeof(cursor));
+    const bool focus=view[CursorEnabled]==1 && cursor==1;
+    if(choice && !focus) {
+        if(lastQueued[slot].epoch && lastQueued[slot].row!=~0u) {
+            ++versions[slot];lastQueued[slot].row=~0u;
+        }
+        return;
+    }
+    const unsigned row=focus?view[CursorRow]:~0u;
+    if(focus && row>=ffx2text::ChoiceLimit) return;
+    const auto& previous=lastQueued[slot];
+    const bool same=previous.epoch==epoch && previous.lifetime==lifetimes[slot] &&
+        previous.window==window && previous.source==source;
+    if(same && previous.row==row) return;
+    Packet p;p.slot=slot;p.row=row;p.focus=focus;
+    p.room=storyRoom();
+    p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
+    p.interrupt=same && previous.row!=~0u && focus;
+    p.copiedAt=started;
+    p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
+    p.charsetLength=captureFfx2FieldCharset(p.charset.data(),static_cast<unsigned>(p.charset.size()));
+    if(!p.textLength || !p.charsetLength) return;
+    p.captureMs=GetTickCount64()-started;
+    if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,epoch)) {
+        lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
+        currentDialogue=focus?Review{}:Review{slot,p.version};
+    }
+}
+// T is offered only while the remembered plain page is still the open page.
+bool openDialogue() {
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || currentDialogue.slot>=SlotLimit ||
+       !sameReview(currentDialogue,rememberedDialogue.load()) ||
+       currentDialogue.version!=versions[currentDialogue.slot].load() || !ffx2MainStory() ||
+       read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)) return false;
+    const auto& page=lastQueued[currentDialogue.slot];
+    if(page.epoch!=generation() || !page.window || !page.source ||
+       read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+4*currentDialogue.slot)!=page.window) return false;
+    return read<std::uint8_t>(page.window)==1 && read<std::uint8_t>(page.window+1,255)==currentDialogue.slot &&
+        read<uintptr_t>(page.window+PageOffset)==page.source && !read<std::uint8_t>(page.window+CursorEnabled,1) &&
+        read<uintptr_t>(page.window+InputCallback)!=ffx2Address(Ffx2Only::FieldNumberInput);
+}
+void repeatDialogue(bool) {
+    if(openDialogue()) speechq::captureDomain(speechq::Ffx2DialogueDomain,currentDialogue,generation());
+}
+void pageReady(Event& e) {
+    const auto window=e.args[0];
+    const auto slot=read<std::uint8_t>(window+1,255);
+    capturePage(slot,window,e.epoch,false);
+}
+void choiceUpdated(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    if(slot<SlotLimit) capturePage(slot,read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4),e.epoch,true);
+}
+// Runs after the numeric entry callback every frame; queues only changes.
+void numberUpdated(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    if(e.epoch!=generation() || slot>=SlotLimit || !nativeGameThread() || !ffx2MainStory()) return;
+    const auto window=read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4);
+    std::array<std::uint8_t,NumberView> view;
+    if(!window || !copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) return;
+    std::uint32_t callback=0,value=0;std::uint16_t state=0;
+    std::memcpy(&callback,view.data()+InputCallback,4);std::memcpy(&value,view.data()+NumberValue,4);
+    std::memcpy(&state,view.data()+CursorState,2);
+    const unsigned digits=view[NumberDigits],cursor=view[CursorRow];
+    if(callback!=ffx2Address(Ffx2Only::FieldNumberInput) || state==2 || !digits ||
+       digits>ffx2text::NumberDigitLimit || cursor>=digits) return;
+    auto& last=lastNumber[slot];
+    const bool same=last.set && last.window==window && last.lifetime==lifetimes[slot];
+    if(same && last.value==value && last.cursor==cursor) return;
+    Packet p;p.number=true;p.slot=slot;p.version=versions[slot].load();
+    if((slot==3 || slot==2) && digits==4) p.room=storyRoom();
+    p.value=value;p.digits=digits;p.cursor=cursor;p.digitOnly=same && last.value==value;p.interrupt=same;
+    if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
+}
+// US story pages. Work only on the captured, resolved page. Asterisks
+// and stars can be entirely silent at normal punctuation settings.
+void storyPrompt(const Packet& p,std::wstring& prompt) {
+    const auto* text=p.text.data();
+    const unsigned length=p.textLength-1;
+    // Deck page 111. Keep the device-specific action name, including
+    // remapped keys. A spoken verb also works with punctuation disabled.
+    if((p.room==206 || p.room==219) && p.slot==5 && length==10 &&
+       text[3]==0x0b && text[4]==0x33 && text[5]==0x3a) {
+        const auto action=prompt.rfind(L" Zoom");
+        if(action!=std::wstring::npos && action>0 && action+5==prompt.size())
+            prompt=L"Zoom. Press "+prompt.substr(0,action)+L".";
+    }
+    if(p.room==121 && p.slot==1 && length==26 && text[20]==0x4a && text[21]==0x3a) {
+        std::wstring digits;
+        for(unsigned i=22;i<26;++i) {
+            if(i>22) digits+=L", ";
+            if(text[i]==0x44) digits+=i==22?L"Missing":L"missing";
+            else if(text[i]>=0x30 && text[i]<=0x39) digits+=wchar_t(L'0'+text[i]-0x30);
+            else return;
+        }
+        prompt=L"Collected ciphers. "+digits+L".";
+    }
+    if(p.room==245 && length>=9 && length<=45 && text[3]==0x91 && text[length-1]==0x91) {
+        for(size_t i=prompt.find(L'\u2605');i!=std::wstring::npos;i=prompt.find(L'\u2605')) {
+            if(i<2 || prompt[i-2]==L' ') break;
+            prompt.erase(i,1);
+            prompt.insert(i-2,L"high ");
+        }
+    }
+}
+std::wstring numberSpeech(const Packet& p) {
+    const bool places=(p.slot==3 && (p.room==121 || p.room==190)) || (p.slot==2 && p.room==100);
+    if(!places) return p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
+    auto digits=ffx2text::numberText(p.value,p.digits);
+    if(p.cursor>=digits.size()) return {};
+    std::wstring result;
+    if(!p.digitOnly) {
+        for(auto digit:digits) {if(!result.empty()) result+=L" ";result+=digit;}
+        result+=L". ";
+    }
+    return result+L"Digit "+std::to_wstring(p.cursor+1)+L" of 4. "+digits[p.cursor]+L".";
+}
+std::wstring wide(const std::string& text) {
+    return decodeReadyAscii(reinterpret_cast<const std::uint8_t*>(text.data()),static_cast<unsigned>(text.size()));
+}
+void repeatRemembered(const speechq::Header& header,Review request) {
+    if(request.slot>=SlotLimit || request.version!=versions[request.slot].load() || !remembered.ready()) return;
+    const auto& page=remembered.get();
+    if(!sameReview(page.page,request) || page.text.empty()) return;
+    auto output=header;output.ticketSource=&versions[request.slot];output.ticket=request.version;
+    speechq::emitOwned(page.text,output,"ffx2-dialogue-repeat",false,true);
+}
+void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
+    Review request;
+    if(speechq::ownedSnapshot(header,owned,request)) {repeatRemembered(header,request);return;}
+    Packet p;
+    if(!speechq::ownedSnapshot(header,owned,p)) return;
+    if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
+    if(p.number) {
+        speechq::emitOwned(numberSpeech(p),header,"ffx2-dialogue-number",false,p.interrupt);
+        return;
+    }
+    if(!p.textLength || p.textLength>p.text.size()) return;
+    ffx2text::Charset charset;
+    if(p.charsetLength>p.charset.size() || !ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
+    auto text=p.text;
+    const auto length=markSpeaker(text.data(),p.textLength,static_cast<unsigned>(text.size()),p.speaker);
+    const auto page=ffx2text::decodeFieldPage(text.data(),length,charset,p.times,p.icons);
+    recordLog("FFX-2 dialogue slot=%u valid=%d capture-ms=%llu preparation-age-ms=%llu",p.slot,page.valid,p.captureMs,GetTickCount64()-p.copiedAt);
+    if(!page.valid || header.generation!=generation() || p.version!=versions[p.slot].load()) return;
+    if(workerEpoch!=header.generation) {promptPages={};workerEpoch=header.generation;}
+    const bool opening=promptPages[p.slot]!=p.page;
+    if(opening && !page.prompt.empty()) {
+        auto prompt=wide(page.prompt);
+        storyPrompt(p,prompt);
+        if(!page.selector && !p.focus && remembered.ready()) {
+            const Review pageId{p.slot,p.version};
+            remembered.get()={pageId,prompt};
+            rememberedDialogue.store(pageId);
+        }
+        speechq::emitOwned(prompt,header,"ffx2-dialogue-prompt");
+    }
+    promptPages[p.slot]=p.page;
+    if(page.selector && p.focus && p.row<page.choices.size() &&
+       header.generation==generation() && p.version==versions[p.slot].load()) {
+        auto choice=wide(page.choices[p.row]);
+        if(choice.empty()) choice=L"Empty";
+        // The opening choice follows its prompt; a cursor move replaces the last one.
+        speechq::emitOwned(choice,header,"ffx2-dialogue-choice",false,!opening && p.interrupt);
+    }
+}
+constexpr std::uint8_t SetPrologue[]={0x55,0x8b,0xec,0x83,0x3d};
+constexpr std::uint8_t OpenPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
+constexpr std::uint8_t PagePrologue[]={0x55,0x8b,0xec,0x81,0xec,0x14,0x01,0x00,0x00};
+constexpr std::uint8_t ChoicePrologue[]={0x55,0x8b,0xec,0x8b,0x55,0x08,0x66,0xa1};
+constexpr std::uint8_t NumberPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x14};
+const ffx2menu::InputHook Hooks[]={
+    {Ffx2Only::FieldTextSet,SetPrologue,sizeof SetPrologue,beginLifetime,nullptr},
+    {Ffx2Only::FieldTextOpen,OpenPrologue,sizeof OpenPrologue,beginLifetime,nullptr},
+    {Ffx2Only::FieldTextPage,PagePrologue,sizeof PagePrologue,nullptr,pageReady},
+    {Ffx2Only::FieldTextChoice,ChoicePrologue,sizeof ChoicePrologue,nullptr,choiceUpdated},
+    {Ffx2Only::FieldNumberInput,NumberPrologue,sizeof NumberPrologue,nullptr,numberUpdated},
+};
+}
+
+bool installFfx2Dialogue() {
+    remembered.prepare();
+    if(!ffx2menu::installInputHooks(Hooks,speechq::Ffx2DialogueDomain,prepareDialogue,
+                                    "FFX-2 dialogue hooks refused: prologue mismatch at rva=%x")) return false;
+    hotkeyChordWhen('T',false,repeatDialogue,openDialogue);
+    return true;
+}
+}
+#endif

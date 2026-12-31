@@ -73,6 +73,7 @@ void startFfx2(bool& initializedHooks) {
     if(!installFfx2Party()) recordLog("FFX-2 party reader unavailable");
     battleReader=installFfx2Battle();
     if(!battleReader) recordLog("FFX-2 battle reader unavailable");
+    if(!installFfx2Dialogue()) recordLog("FFX-2 dialogue reader unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))
