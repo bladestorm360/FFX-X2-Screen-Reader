@@ -176,8 +176,8 @@ bool onlyLayout(const std::uint8_t* from,const std::uint8_t* to) {
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
     packet.speaker=0;
-    return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
-        [source](unsigned offset,std::uint8_t& value) { return copy(source+offset,&value,1); },
+    Ffx2GuardedReader reader(source,capacity);
+    return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,reader,
         [&](std::uint8_t code,std::uint8_t parameter,std::uint8_t* destination,unsigned available) {
             if(code==0x12 && parameter>=0xe0 && parameter<=0xef) {
                 const bool global=parameter<0xe4;

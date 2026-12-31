@@ -73,11 +73,26 @@ unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetByte
     return source && copy(source,bytes.data(),bytes.size())?static_cast<unsigned>(bytes.size()):0;
 }
 
+bool Ffx2GuardedReader::operator()(unsigned offset,std::uint8_t& value) {
+    if(offset>=capacity) return false;
+    if(offset<start || offset-start>=length) {
+        constexpr unsigned PageBytes=0x1000;
+        const auto at=source+offset;
+        const auto bytes=(std::min)(PageBytes-static_cast<unsigned>(at&(PageBytes-1)),capacity-offset);
+        length=0;
+        if(!copy(at,chunk.data(),bytes)) return copy(at,&value,1);
+        start=offset;length=bytes;
+    }
+    value=chunk[offset-start];
+    return true;
+}
+
 unsigned captureFfx2FieldCharset(std::uint8_t* bytes,unsigned capacity) {
     const auto source=read<uintptr_t>(ffx2Address(Ffx2Only::Charset),0);
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
+    Ffx2GuardedReader reader(source,capacity);
     for(unsigned at=0;at<capacity;++at) {
-        if(!copy(source+at,bytes+at,1)) return 0;
+        if(!reader(at,bytes[at])) return 0;
         if(!bytes[at]) return at+1;
     }
     return 0;
@@ -86,8 +101,8 @@ unsigned captureFfx2FieldCharset(std::uint8_t* bytes,unsigned capacity) {
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned& valueSlots) {
     valueSlots=0;
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
-    return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,
-        [source](unsigned offset,std::uint8_t& value) {return copy(source+offset,&value,1);},
+    Ffx2GuardedReader reader(source,capacity);
+    return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,reader,
         [&valueSlots](std::uint8_t code,std::uint8_t parameter,std::uint8_t*,unsigned) {
             if(code==0x12 && parameter>=0x30 && parameter<=0x32) valueSlots|=1u<<(parameter-0x30);
             return ffx2copy::KeepToken;

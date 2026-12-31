@@ -184,8 +184,10 @@ uintptr_t address(unsigned rva){return rva?Base+rva:Base;}
 unsigned generation(){return epoch;}
 bool nativeGameThread(){return nativeOwner;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+unsigned byteCopies=0; // Single-byte copies of page text or the charset.
 bool copy(uintptr_t source,void* out,size_t size){
     check(nativeOwner,"game memory is only copied on native hook owner");
+    if(size==1 && ((source>=Text && source<Text+0x1000) || (source>=Charset && source<Charset+0x1000))) ++byteCopies;
     for(const auto& [start,bytes]:memory)if(source>=start&&source-start<=bytes.size()&&size<=bytes.size()-(source-start)){
         std::memcpy(out,bytes.data()+(source-start),size);return true;}
     return false;
@@ -240,6 +242,14 @@ void pageChecks(){
     page(pageBytes({"I saw ",{0x13,0x30},{0x03},"there"}));
     check(open()==Lines{L"I saw Yuna there"},"a name inside a line is not a speaker");
     ++epoch;check(repeat().empty(),"a load retires the repeat");
+}
+// Readable whole pages are copied in page-sized chunks, not byte by byte.
+void chunkChecks(){
+    auto text=pageBytes({"Hello"});text.resize(0x1000);page(text);
+    auto charset=memory[Charset];charset.resize(0x1000);region(Charset,charset);
+    byteCopies=0;check(open()==Lines{L"Hello"} && !byteCopies,"page text and charset copy in page-sized chunks");
+    page(pageBytes({"Hello"}));resetCharset();
+    byteCopies=0;check(open()==Lines{L"Hello"} && byteCopies,"a short readable source keeps the bytewise bounds");
 }
 void choiceChecks(){
     page(pageBytes({{0x13,0x31},{0x03},"Pick",{0x03},{0x10,0x30},"Yes",{0x03},{0x10,0x31},{0x03},{0x10,0x32},"No"}));
@@ -331,7 +341,7 @@ void tests(){
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver&&!repeatKey,"FFX profile installs no dialogue reader");
     nativeProfile=NativeProfile::Ffx2;setup();
     check(installFfx2Dialogue()&&hooks.size()==5&&receiver&&repeatKey,"verified profile and all prologues install hooks, worker and T");
-    pageChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();guardChecks();
+    pageChecks();chunkChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::FieldNumberInput)][3]=0;
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     setup();refuseHook=at(Ffx2Only::FieldNumberInput);

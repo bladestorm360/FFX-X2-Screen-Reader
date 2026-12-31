@@ -30,14 +30,28 @@ inline std::uint32_t textStringsOffset(const TextRange& range) {return range.str
 constexpr unsigned TextNameField=0,TextHelpField=4;
 }
 
+// Native owner only. Sequential guarded reads of [source, source+capacity):
+// one copy per touched 4 KiB page instead of one per byte, never past
+// `capacity`. A failed page copy retries that byte alone, so a read fails
+// exactly where a bytewise guarded copy would.
+class Ffx2GuardedReader {
+public:
+    Ffx2GuardedReader(uintptr_t source,unsigned capacity):source(source),capacity(capacity) {}
+    bool operator()(unsigned offset,std::uint8_t& value);
+private:
+    uintptr_t source;
+    unsigned capacity,start=0,length=0;
+    std::array<std::uint8_t,0x1000> chunk{};
+};
 // Native owner only. Copy the loaded English charset file exactly; loader
 // padding beyond the 310-byte file is never read.
 unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes);
 // Native owner only. Field pages address glyphs past the 310-byte file, so
 // copy the loaded table through its NUL. 0 when no NUL fits in `capacity`.
 unsigned captureFfx2FieldCharset(std::uint8_t* bytes,unsigned capacity);
-// Native owner only. Copy a terminated encoded string without reading past its
-// terminator. Control parameters may contain NUL; refuse an incomplete string.
+// Native owner only. Copy a terminated encoded string; reads stop at the
+// terminator's page and within `capacity`. Control parameters may contain
+// NUL; refuse an incomplete string.
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);
 // As above, and sets bit x of `valueSlots` for each message value control
 // 12 3x (x 0 to 2) the string binds.
