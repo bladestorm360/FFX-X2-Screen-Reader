@@ -42,7 +42,10 @@ std::vector<std::uint8_t> charset(){
 }
 std::vector<std::uint8_t> encode(const std::string& text){
     std::vector<std::uint8_t> out;
-    for(char c:text)out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    for(char c:text) {
+        if(c=='@') out.insert(out.end(),{0x0b,0x33});
+        else out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    }
     out.push_back(0);return out;
 }
 // One-range kernel table. "Name|Help" fills the name word (+0) and help word (+4).
@@ -152,14 +155,26 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt){
 namespace {
 using namespace ffx;
 void detailChecks(){
+    constexpr uintptr_t bindings=0x3000000,keyLabel=0x3001000;
+    put(at(Ffx2Only::InputConfig),bindings);put(at(Ffx2Only::IconDevice),0u);
+    put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,keyLabel);
+    region(keyLabel,{'D',0});
+    const auto savedTable=memory[ItemTable];
+    auto itemTable=kernelTable(2,0x8c,{{0x2001,"Potion|Press @ to apply."},{0x2002,"Hi-Potion"}});
+    for(unsigned id:{1u,2u}) {
+        const auto price=0x20+id*0x8c+0x88;
+        std::memcpy(itemTable.data()+price,savedTable.data()+price,4);
+    }
+    region(ItemTable,itemTable);
     setSetting(Setting::AutoDetail,0);speechq::repeatLine.clear();
     check(enterList(Ffx2Only::ShopBuyInput,BuyWindow)==L"Potion. Price: 1234 gil. Owned: 3" &&
-        speechq::repeatLine==L"Potion. Price: 1234 gil. Owned: 3. Restores 200 HP.","Autodetail Off keeps the item help for repeat");
+        speechq::repeatLine==L"Potion. Price: 1234 gil. Owned: 3. Press D to apply.","Autodetail Off keeps the item help for repeat");
     check(interrupted,"shop focus interrupts the previous line");
     check(enterList(Ffx2Only::ShopBuyInput,BuyWindow)==L"Potion. Price: 1234 gil. Owned: 3","re-entry speaks the row again");
     put(BuyWindow+0x4c,std::int16_t{1});speechq::repeatLine=L"stale";
     check(enterList(Ffx2Only::ShopBuyInput,BuyWindow)==L"Hi-Potion. Price: 456 gil. Owned: 0","an item without help speaks the row alone");
     put(BuyWindow+0x4c,std::int16_t{0});
+    region(ItemTable,savedTable);
     setSetting(Setting::AutoDetail,1);
 }
 void tests(){

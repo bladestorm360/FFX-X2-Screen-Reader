@@ -186,8 +186,9 @@ help as the description. The row speaks again when its count changes in
 place, as after Use. An accessory list with no populated rows speaks "No
 accessories." once. The command bar reader speaks the focused label and help
 of the Items bar, the shop bar and the Sell category bar; a parent bar stays
-silent while its child bar or list owns focus. Item icons are not spoken: the
-upstream text decoder does not name them.
+silent while its child bar or list owns focus. Items, Abilities, Garment Grid
+and Shop help use the current keyboard or controller name for supported button
+icons.
 
 The Abilities reader hooks the dressphere-slot list and the ability list. A
 learn row speaks the ability with "Learning" while it is the one being learned
@@ -205,7 +206,20 @@ dressphere and accessory pickers speak like the choosers, and the accessory
 picker's last row speaks Remove. Equip and the Abilities chooser add the status
 panel beside the list: the eight stats and the shown abilities. The two Yes/No
 questions speak the native prompt, with the party members who use the grid,
-followed by the focused choice; a cursor move speaks the choice only.
+followed by the focused choice; a cursor move speaks the choice only. The
+node editor reads the bound buttons when its placement or switch instructions
+first appear and when they change.
+
+For an in-game check, load a main-story save with access to Items and Gunner.
+In Items, open Use, move down and back quickly, then cancel and reopen the
+list. Expect speech to follow focus and say the reopened row once. Repeat
+in Abilities and focus Trigger Happy. Its help and F11 should name the
+currently bound button. In Garment Grids, enter Rearrange on a disposable
+layout. Expect Place or Switch, Remove and Done with their bindings. Move
+between nodes without changing the action, then cancel without saving.
+The node changes speak and the instructions stay quiet until they change
+or reopen. At the Celsius Cabin shop, highlight a Buy item and press F11.
+Expect the item, price, owned count and help.
 
 The party reader hooks the character selector and the Creature status input.
 A character speaks with dressphere, level, HP and MP; the level comes from

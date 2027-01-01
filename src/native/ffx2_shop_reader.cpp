@@ -34,6 +34,7 @@ struct ShopSnapshot {
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
     std::array<std::uint8_t,HelpCapacity> help{};
+    ffx2text::FieldIconNames icons{};
 };
 struct Selection {unsigned phase=0,row=0,id=0,kind=0;bool rowOwned=false,valid=false;};
 
@@ -133,7 +134,7 @@ void prepareShop(const speechq::Header& header,const std::wstring& owned) {
     if(s.hasOwned) row+=L". Owned: "+std::to_wstring(s.owned);
     if(s.hasEquipped) row+=L". Equipped: "+std::to_wstring(s.equipped);
     // The Help bar shows the item's help line for the focused row.
-    ffx2menu::emitFocus({row,ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset))},
+    ffx2menu::emitFocus({row,ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,nullptr,&s.icons))},
         s.automatic,header,"ffx2-shop");
 }
 
@@ -153,6 +154,7 @@ void captureSelection(const Selection& state,bool sell,unsigned epoch) {
     s.nameBytes=captureFfx2TableText(table,state.id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
     s.helpBytes=captureFfx2TableText(table,state.id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
     if(s.charsetBytes) ffx2menu::captureFocus(speechq::Ffx2ShopDomain,s,epoch);
 }

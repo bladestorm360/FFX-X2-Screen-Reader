@@ -39,6 +39,7 @@ struct ItemsSnapshot {
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
     std::array<std::uint8_t,HelpCapacity> help{};
+    ffx2text::FieldIconNames icons{};
 };
 struct Entry {unsigned row=0,id=0,quantity=0;bool available=false,hasQuantity=false;};
 
@@ -126,12 +127,13 @@ void prepareItems(const speechq::Header& header,const std::wstring& owned) {
         if(s.mpCost) line+=L" MP";
     }
     if(s.unavailable) line+=L", unavailable";
-    ffx2menu::emitFocus({line,ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset))},
+    ffx2menu::emitFocus({line,ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,nullptr,&s.icons))},
         s.automatic,header,"ffx2-items");
 }
 
 bool submit(ItemsSnapshot& s,unsigned epoch) {
     if(s.kind!=static_cast<std::uint32_t>(Kind::NoAccessories)) {
+        if(s.helpBytes) captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
         s.charsetBytes=captureFfx2Charset(s.charset);
         if(!s.charsetBytes) return false;
     }
@@ -148,10 +150,6 @@ bool noAccessories(uintptr_t window) {
     return !capacity || (capacity==128 && read32(ffx2Address(Ffx2Only::AccessoryCount),~0u)==0);
 }
 
-void itemsBefore(Event& e) {
-    Entry entry;unsigned mode=0;
-    e.before[0]=readEntry(e.args[0],entry,mode);
-}
 void itemsAfter(Event& e) {
     const auto window=e.args[0];
     Entry entry;unsigned mode=0;
@@ -169,7 +167,9 @@ void itemsAfter(Event& e) {
     }
     // The mode and count are part of the row: Use changes the count in place.
     const auto state=(std::uint64_t{mode}<<32)|(std::uint64_t{entry.available}<<16)|entry.quantity;
-    if(e.before[0] && listVisit.same(window,e.epoch,e.arrival,entry.row,entry.id,state)) return;
+    // The active window's committed row defines the visit. The native update
+    // can republish the cursor during opening without leaving that visit.
+    if(listVisit.same(window,e.epoch,e.arrival,entry.row,entry.id,state)) return;
     const auto table=ffx2KernelTextTable(entry.id);if(!table) return;
     ItemsSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Row);
     s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
@@ -279,7 +279,7 @@ constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
 // push ebp; mov ebp,esp; push ecx; push ebx; push esi; call rel32.
 constexpr std::uint8_t TargetPrologue[]={0x55,0x8b,0xec,0x51,0x53,0x56,0xe8};
 const ffx2menu::InputHook Hooks[]={
-    {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,itemsBefore,itemsAfter},
+    {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,nullptr,itemsAfter},
     {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
     {Ffx2Only::ItemTargetInput,TargetPrologue,sizeof TargetPrologue,targetBefore,targetAfter},
 };

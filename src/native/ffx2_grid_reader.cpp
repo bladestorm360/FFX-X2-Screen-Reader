@@ -21,6 +21,7 @@
 #include "profile.hpp"
 #include "runtime.hpp"
 #include <array>
+#include <atomic>
 #include <iterator>
 #include <string>
 
@@ -29,15 +30,16 @@ namespace {
 constexpr unsigned MenuTextSpace=1;
 constexpr std::size_t NameCapacity=96,HelpCapacity=256;
 
-enum class Kind : std::uint32_t {Text,Node,Question};
+enum class Kind : std::uint32_t {Text,Node,Question,NodeControls};
 constexpr unsigned QuestionUsers=3,UserNameCapacity=40;
 struct GridSnapshot {
     bool automatic=false;
-    std::uint32_t kind=0,empty=0,cannotPlace=0,slot=0;
+    std::uint32_t kind=0,empty=0,cannotPlace=0,slot=0,controlTicket=0;
     std::uint32_t nameBytes=0,helpBytes=0,gridBytes=0,charsetBytes=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{},grid{};
     std::array<std::uint8_t,HelpCapacity> help{};
+    ffx2text::FieldIconNames icons{};
     // Prompt: text in help, choice in name (none for a notice), party names
     // in users.
     std::array<std::uint32_t,QuestionUsers> userBytes{};
@@ -68,6 +70,10 @@ constexpr PromptSite PromptSites[]={
 constexpr unsigned PromptCount=static_cast<unsigned>(std::size(PromptSites));
 struct QuestionVisit {bool visible=false;unsigned epoch=0;int cursor=-1;};
 QuestionVisit questions[PromptCount];
+
+struct ControlVisit {unsigned epoch=0,record=0;bool queued=false;};
+ControlVisit controls; // Native owner only.
+std::atomic<unsigned> controlRevision{0};
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 uintptr_t table(Ffx2Only name) {return read<std::uint32_t>(ffx2Address(name),0);}
@@ -105,13 +111,20 @@ void prepareGrid(const speechq::Header& header,const std::wstring& owned) {
         ffx2menu::emitFocus({line,{}},true,header,"ffx2-grid");
         return;
     }
+    if(s.kind==static_cast<std::uint32_t>(Kind::NodeControls)) {
+        if(s.controlTicket!=controlRevision.load()) return;
+        auto current=header;current.ticketSource=&controlRevision;current.ticket=s.controlTicket;
+        auto line=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,nullptr,&s.icons));
+        if(!line.empty()) speechq::emitOwned(std::move(line),current,"ffx2-grid",false,false);
+        return;
+    }
     if(s.kind==static_cast<std::uint32_t>(Kind::Text)) {
         // Equip slot labels; the English terms are inferred (no native label).
         constexpr const wchar_t* Slots[]={nullptr,L"Garment Grid",L"Dressphere",L"Accessory 1",L"Accessory 2"};
         auto name=s.empty?std::wstring{L"Empty"}:text(s.name.data(),s.nameBytes);
         if(name.empty() || s.slot>=std::size(Slots)) return;
         if(s.slot) name=std::wstring{Slots[s.slot]}+L": "+name;
-        auto detail=text(s.help.data(),s.helpBytes);
+        auto detail=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,nullptr,&s.icons));
         if(const auto status=ffx2menu::statusDetail(s.status,charset);!status.empty())
             detail+=(detail.empty()?L"":detail.back()==L'.'?L" ":L". ")+status;
         ffx2menu::emitFocus({name,detail},s.automatic,header,"ffx2-grid");
@@ -136,7 +149,10 @@ bool submit(GridSnapshot& s,unsigned epoch) {
 bool captureText(GridSnapshot& s,uintptr_t source,unsigned id,bool help) {
     s.nameBytes=captureFfx2TableText(source,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(s.nameBytes<2) return false;
-    if(help) s.helpBytes=captureFfx2TableText(source,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    if(help) {
+        s.helpBytes=captureFfx2TableText(source,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+        captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
+    }
     return true;
 }
 
@@ -181,11 +197,7 @@ void nodeBefore(Event& e) {
     const bool ok=ffx2MainStory() && readNode(e.args[0],node,active);
     e.before[0]=1;e.before[1]=ok && active;e.before[2]=ok?nodeKey(node):-1;
 }
-void nodeAfter(Event& e) {
-    ffx2menu::GridSelection node;bool active=false;
-    if(!e.before[0] || !ffx2MainStory() || !readNode(e.args[0],node,active) || !active) return;
-    const auto key=nodeKey(node);
-    if(e.before[1] && e.before[2]==key) return;
+void captureNodeRow(const Event& e,const ffx2menu::GridSelection& node) {
     GridSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Node);s.empty=!node.populated;
     // The grid name leads only when the grid changes or the panel activates.
     if(!e.before[1] || (static_cast<unsigned>(e.before[2])>>16)!=node.grid)
@@ -197,6 +209,50 @@ void nodeAfter(Event& e) {
     std::int16_t type=0;
     s.cannotPlace=ffx2GridNodeType(node.grid,node.node,type) && type!=0;
     submit(s,e.epoch);
+}
+
+void retireNodeControls() {
+    if(!controls.record) return;
+    ++controlRevision;
+    controls={};
+}
+
+void captureNodeControls(const Event& e) {
+    const auto panel=e.args[0];
+    // The editor promotes its panel to mode 4 before PanelUpdate (0x1f2997).
+    // The placement/switch word selects the help shown by the confirm callback.
+    if(read<std::uint8_t>(ffx2Address(Ffx2Only::GridEditMode),0)!=4 ||
+       read<std::uint32_t>(panel+0x34,0)!=ffx2Address(Ffx2Only::GridNodeEditConfirm)) {
+        retireNodeControls();return;
+    }
+    const auto action=read<std::uint16_t>(panel+0x1a,0xffff);
+    if(action>1) {retireNodeControls();return;}
+    const unsigned record=0x1095+action;
+    if(!e.before[1] || controls.epoch!=e.epoch || controls.record!=record) {
+        retireNodeControls();
+        controls={e.epoch,record,false};
+    }
+    if(controls.queued) return;
+    GridSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::NodeControls);
+    s.helpBytes=captureFfx2TableText(ffx2MenuTextTable(MenuTextSpace),record,ffx2menu::TextHelpField,
+        s.help.data(),static_cast<unsigned>(s.help.size()));
+    if(s.helpBytes<2) return;
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
+    // Both records use these three actions. Retry on the next native update
+    // if the bindings are incomplete so the worker never speaks partial help.
+    for(const auto token:{0x35,0x34,0x36})
+        if(!s.icons[ffx2text::fieldIconAction(static_cast<std::uint8_t>(token))][0]) return;
+    s.controlTicket=controlRevision.load();
+    controls.queued=submit(s,e.epoch);
+}
+
+void nodeAfter(Event& e) {
+    ffx2menu::GridSelection node;bool active=false;
+    if(!e.before[0] || !ffx2MainStory() || !readNode(e.args[0],node,active) || !active) {
+        retireNodeControls();return;
+    }
+    if(!e.before[1] || e.before[2]!=nodeKey(node)) captureNodeRow(e,node);
+    captureNodeControls(e);
 }
 
 // The choosers and the Equip panels are named by panel address and +0x3c

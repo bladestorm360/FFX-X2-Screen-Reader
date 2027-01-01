@@ -56,7 +56,10 @@ std::vector<std::uint8_t> charset(){
 }
 std::vector<std::uint8_t> encode(const std::string& text){
     std::vector<std::uint8_t> out;
-    for(char c:text)out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    for(char c:text) {
+        if(c=='@') out.insert(out.end(),{0x0b,0x33});
+        else out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    }
     out.push_back(0);return out;
 }
 // "Learn <value slot>?" with the given 12 3x parameter.
@@ -89,7 +92,7 @@ void setup(){
     region(at(Ffx2Only::AbilityListInput),{0x55,0x8b,0xec,0x53,0x56,0xe8});
     put(at(Ffx2Only::StoryMode),std::uint32_t{0});put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
     put(at(Ffx2Only::Charset),static_cast<std::uint32_t>(Charset));region(Charset,charset());
-    region(AbilityTable,kernelTable(3,0x14,{{0x3001,"Cure|Restores HP."},{0x3002,"Fire|Deals fire damage."}}));
+    region(AbilityTable,kernelTable(3,0x14,{{0x3001,"Cure|Restores HP."},{0x3002,"Fire|Press @ to hit the target."}}));
     region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5022,"Extra"}}));
     region(AutoTable,kernelTable(2,0x14,{{0x8001,"First Strike|Acts first."}}));
     put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityTable));
@@ -119,9 +122,11 @@ void drain(){
 }
 std::wstring runHook(Ffx2Only name,uintptr_t object,const std::function<void()>& change={},bool arrival=false){
     auto it=hooks.find(at(name));
-    if(it==hooks.end()||!it->second.first){check(false,"fixture called an uninstalled abilities hook");return{};}
+    if(it==hooks.end()||!it->second.second){check(false,"fixture called an uninstalled abilities hook");return{};}
     ffx::Event e;e.rva=ffx::ffx2Rva(name);e.epoch=epoch;e.arrival=arrival;e.args[0]=object;
-    it->second.first(e);if(change)change();if(it->second.second)it->second.second(e);
+    if(it->second.first)it->second.first(e);
+    if(change)change();
+    it->second.second(e);
     drain();auto text=spoken;spoken.clear();return text;
 }
 std::wstring learn(const std::function<void()>& change={}){return runHook(Ffx2Only::DressphereListInput,LearnWindow,change);}
@@ -165,9 +170,15 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool){
 namespace {
 using namespace ffx;
 void learnChecks(){
+    constexpr uintptr_t bindings=0x3000000,keyLabel=0x3001000;
+    put(at(Ffx2Only::InputConfig),bindings);put(at(Ffx2Only::IconDevice),0u);
+    put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,keyLabel);
+    region(keyLabel,{'D',0});
     check(learn()==L"Cure. Learning. 10/40 AP. Restores HP.","the learning target speaks its mark, AP and help");
     check(nativeOutputs==0,"hooks never speak directly");
     check(learn().empty(),"unchanged row stays silent");
+    poke(LearnWindow+0x48,std::int8_t{-1});
+    check(learn([]{focus(LearnWindow,0);}).empty(),"re-published opening slot stays silent");
     check(learn([]{poke(learnRow(1,0)+8,std::uint32_t{11});})==L"Cure. Learning. 11/40 AP. Restores HP.","an AP change on the same row speaks again");
     check(learn([]{focus(LearnWindow,1);})==L"First Strike. Master. Acts first.","a mastered auto-ability says Master");
     check(learn([]{focus(LearnWindow,2);})==L"Empty slot","a hidden slot says empty");
@@ -179,7 +190,7 @@ void learnChecks(){
     check(learn([]{focus(LearnWindow,0);poke(learnRow(1,0)+3,std::uint8_t{0});})==L"Cure. 11/40 AP. Restores HP.","clearing the learning mark speaks again");
     check(learn([]{poke(learnRow(1,0)+3,std::uint8_t{1});poke(learnRow(1,0)+2,std::uint8_t{1});})==L"Cure. Master. Restores HP.","Master hides the learning mark");
     row(learnRow(1,0),1,0x3001,0,1,11,40);
-    check(learn([]{poke(at(Ffx2Only::CharacterBlocks),std::uint8_t{0});})==L"Fire. 0/20 AP. Deals fire damage.","the character's block selects the rows");
+    check(learn([]{poke(at(Ffx2Only::CharacterBlocks),std::uint8_t{0});})==L"Fire. 0/20 AP. Press D to hit the target.","the character's block selects the rows");
     check(learn([]{poke(at(Ffx2Only::CharacterBlocks),std::uint8_t{0xff});}).empty(),"an unused block stays silent");
     check(learn([]{poke(at(Ffx2Only::CharacterBlocks),std::uint8_t{1});put(at(Ffx2Only::AbilityCharacter),std::int8_t{-1});}).empty(),"no character stays silent");
     put(at(Ffx2Only::AbilityCharacter),std::int8_t{0});
@@ -206,11 +217,19 @@ void messageChecks(){
     poke(LearnWindow+0x28,std::uint32_t{5});
 }
 void abilityChecks(){
-    check(ability()==L"Fire. Deals fire damage.","the ability pane speaks name and help without AP");
+    check(ability()==L"Fire. Press D to hit the target.","the ability pane speaks name and help without AP");
     check(ability().empty(),"unchanged ability stays silent");
     check(ability([]{focus(AbilityWindow,1);}).empty(),"a hidden ability stays silent");
     check(learn()==L"Cure. Learning. 11/40 AP. Restores HP.","moving to the learn pane speaks its row");
-    check(ability([]{focus(AbilityWindow,0);})==L"Fire. Deals fire damage.","moving back speaks the ability again");
+    check(ability([]{focus(AbilityWindow,0);})==L"Fire. Press D to hit the target.","moving back speaks the ability again");
+    poke(AbilityWindow+0x48,std::int8_t{-1});
+    check(ability([]{focus(AbilityWindow,0);}).empty(),"re-published ability cursor stays silent");
+    check(ability([]{poke(AbilityWindow+0x28,std::uint32_t{6});}).empty(),"closing the ability pane stays silent");
+    constexpr uintptr_t bindings=0x3000000,padLabel=0x3002000;
+    put(at(Ffx2Only::IconDevice),1u);put(bindings+0x1a4+24*4,16u);
+    put(at(Ffx2Only::PadNames)+16*4,padLabel);region(padLabel,{'R','B',0});
+    check(ability([]{poke(AbilityWindow+0x28,std::uint32_t{5});})==L"Fire. Press RB to hit the target.",
+        "reopening the same row names the active controller binding");
     check(ability([]{focus(AbilityWindow,64);poke(AbilityWindow+0x98,std::uint32_t{80});}).empty(),"a row past the guard stays silent");
     poke(AbilityWindow+0x98,std::uint32_t{16});focus(AbilityWindow,0);
     check(runHook(Ffx2Only::AbilityListInput,LearnWindow).empty(),"an unregistered window stays silent");
@@ -220,7 +239,7 @@ void guardChecks(){
     check(learn([]{focus(LearnWindow,3);}).empty(),"malformed charset suppresses decoded speech");region(Charset,savedCharset);
     queueAccepted=false;check(learn([]{focus(LearnWindow,0);}).empty(),"queue pressure drops the packet");queueAccepted=true;
     auto hook=hooks.at(at(Ffx2Only::DressphereListInput));Event stale;stale.epoch=epoch;stale.arrival=true;stale.args[0]=LearnWindow;
-    hook.first(stale);hook.second(stale);check(!queued.empty(),"stale-generation check starts with a queued packet");
+    hook.second(stale);check(!queued.empty(),"stale-generation check starts with a queued packet");
     ++epoch;drain();check(spoken.empty(),"generation change drops the stale packet");
     put(at(Ffx2Only::StoryMode),std::uint32_t{1});
     check(runHook(Ffx2Only::DressphereListInput,LearnWindow,{},true).empty() && runHook(Ffx2Only::AbilityListInput,AbilityWindow,{},true).empty(),"other story modes stay silent");

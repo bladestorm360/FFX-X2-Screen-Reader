@@ -51,7 +51,11 @@ std::vector<std::uint8_t> encode(const std::string& text){
     // "#x" is the message value control 12 3x.
     for(std::size_t i=0;i<text.size();++i){
         if(text[i]=='#'&&i+1<text.size()){out.push_back(0x12);out.push_back(static_cast<std::uint8_t>(0x30+text[++i]-'0'));continue;}
-        out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(text[i])));
+        if(text[i]=='@') out.insert(out.end(),{0x0b,0x33});
+        else if(text[i]=='$') out.insert(out.end(),{0x0b,0x35});
+        else if(text[i]=='%') out.insert(out.end(),{0x0b,0x34});
+        else if(text[i]=='^') out.insert(out.end(),{0x0b,0x36});
+        else out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(text[i])));
     }
     out.push_back(0);return out;
 }
@@ -87,14 +91,23 @@ void setup(){
     region(at(Ffx2Only::PanelUpdate),{0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56});
     put(at(Ffx2Only::StoryMode),std::uint32_t{0});put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
     put(at(Ffx2Only::Charset),static_cast<std::uint32_t>(Charset));region(Charset,charset());
-    region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
+    constexpr uintptr_t bindings=0x3000000,keyLabel=0x3001000;
+    put(at(Ffx2Only::InputConfig),bindings);put(at(Ffx2Only::IconDevice),0u);
+    put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,keyLabel);
+    region(keyLabel,{'D',0});
+    put(bindings+0x1a4+4*4,32u);put(at(Ffx2Only::KeyNames)+32*4,keyLabel+8);
+    put(bindings+0x1a4+6*4,33u);put(at(Ffx2Only::KeyNames)+33*4,keyLabel+16);
+    put(bindings+0x1a4+5*4,34u);put(at(Ffx2Only::KeyNames)+34*4,keyLabel+24);
+    region(keyLabel+8,{'X',0});region(keyLabel+16,{'Y',0});region(keyLabel+24,{'Z',0});
+    region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Press @ to fire."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
     region(GridTable,kernelTable(0x3f,0x14,{{0,"First Steps|Starter grid."},{1,"Vanguard|Front line."}}));
-    region(MenuTable,kernelTable(0x93,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"},
+    region(MenuTable,kernelTable(0x96,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"},
         {0x106e,"Choose a dressphere for #1."},{0x106f,"Choose a Garment Grid for #1."},
         {0x108f,"The Garment Grid that #0 is using has been modified. Please choose a new dressphere."},
         {0x1090,"One or more currently equipped Garment Grids have been modified. Please choose new dresspheres for #0 and #1."},
         {0x108b,"#0 uses this grid. Change it?"},{0x108c,"#0 and #1 use this grid. Change it?"},
-        {0x108e,"Dresspheres will be removed. Continue?"},{0x1092,"Yes"},{0x1093,"No"}}));
+        {0x108e,"Dresspheres will be removed. Continue?"},{0x1092,"Yes"},{0x1093,"No"},
+        {0x1095,"|$ Place. % Remove. ^ Done."},{0x1096,"|$ Switch. % Remove. ^ Done."}}));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereTable));
     put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(GridTable));
     region(AccessoryTable,kernelTable(0x7f,0x14,{{0x9001,"Ribbon|Wards status."},{0x9002,"Power Ring"}}));
@@ -208,7 +221,7 @@ namespace {
 using namespace ffx;
 void listChecks(){
     const auto list=at(Ffx2Only::GridListPanel);
-    check(gridList()==L"Gunner. Fires guns.","the grid list speaks the focused dressphere and help");
+    check(gridList()==L"Gunner. Press D to fire.","the grid list speaks the focused dressphere and help");
     check(nativeOutputs==0,"hooks never speak directly");
     check(gridList([&]{cursor(list,1);})==L"Gun Mage. Blue magic.","moving the cursor speaks the next dressphere");
     check(gridList([&]{cursor(list,2);})==L"Sort","an action row speaks its label without the help line");
@@ -235,6 +248,24 @@ void nodeChecks(){
     poke(node+0xe,std::uint16_t{1});poke(node+5,std::uint8_t{0});
     check(update(Ffx2Only::GridNodePanel,[&]{poke(node+5,std::uint8_t{1});})==L"Vanguard. Gunner","activation speaks the grid and node");
     check(update(Ffx2Only::GridNodePanel).empty(),"an unchanged node stays silent");
+    // Native grid editor mode 4 and its confirmation callback select help by +0x1a.
+    put(at(Ffx2Only::GridEditMode),std::uint8_t{4});
+    poke(node+0x34,static_cast<std::uint32_t>(at(Ffx2Only::GridNodeEditConfirm)));
+    const auto doneLabel=at(Ffx2Only::KeyNames)+34*4;
+    const auto savedBinding=memory[doneLabel];
+    put(doneLabel,std::uint32_t{0});
+    check(update(Ffx2Only::GridNodePanel).empty(),"incomplete bindings withhold the control help");
+    region(doneLabel,savedBinding);
+    check(update(Ffx2Only::GridNodePanel)==L"X Place. Y Remove. Z Done.","editor entry names the bound button");
+    check(update(Ffx2Only::GridNodePanel).empty(),"unchanged editor instructions stay silent");
+    poke(node+0x1a,std::uint16_t{1});
+    check(update(Ffx2Only::GridNodePanel)==L"X Switch. Y Remove. Z Done.","editor action change replaces the instructions");
+    put(at(Ffx2Only::GridEditMode),std::uint8_t{0});
+    check(update(Ffx2Only::GridNodePanel).empty(),"leaving the editor stays silent");
+    put(at(Ffx2Only::GridEditMode),std::uint8_t{4});
+    check(update(Ffx2Only::GridNodePanel)==L"X Switch. Y Remove. Z Done.","re-entering the editor repeats its instructions");
+    put(at(Ffx2Only::GridEditMode),std::uint8_t{0});
+
     check(update(Ffx2Only::GridNodePanel,[&]{cursor(node,1);})==L"Empty. Cannot place a dressphere.","a locked empty node says so");
     check(update(Ffx2Only::GridNodePanel,[&]{poke(NodeBytes+33,std::uint8_t{2});})==L"Gun Mage. Cannot place a dressphere.","a placed dressphere speaks again");
     poke(NodeBytes+33,std::uint8_t{0});update(Ffx2Only::GridNodePanel);
@@ -264,7 +295,7 @@ void chooserChecks(){
     put(at(Ffx2Only::LastMissionFlag),std::uint8_t{1});
     check(update(Ffx2Only::GridListPanel).empty(),"Last Mission rejects a story chooser even when its panel and callback match");
     put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
-    check(update(Ffx2Only::GridListPanel)==L"Gunner. Fires guns.","the Abilities dressphere chooser speaks dressphere and help");
+    check(update(Ffx2Only::GridListPanel)==L"Gunner. Press D to fire.","the Abilities dressphere chooser speaks dressphere and help");
     check(update(Ffx2Only::GridListPanel,[&]{cursor(list,1);put(at(Ffx2Only::MenuCharacter),std::uint32_t{4});})==L"Gun Mage",
         "other characters get no dressphere help");
     put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});
@@ -280,7 +311,7 @@ void equipChecks(){
     check(update(Ffx2Only::EquipPanel).empty(),"the Equip heading row stays silent");
     check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);})==L"Garment Grid: Vanguard. Front line.","the grid slot names its slot and grid");
     check(update(Ffx2Only::EquipPanel).empty(),"an unchanged slot stays silent");
-    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,3);})==L"Dressphere: Gunner. Fires guns.","the dressphere slot names its dressphere");
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,3);})==L"Dressphere: Gunner. Press D to fire.","the dressphere slot names its dressphere");
     check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,5);})==L"Accessory 1: Ribbon. Wards status.","the first accessory slot names its accessory");
     check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,6);})==L"Accessory 2: Nothing","an empty accessory slot speaks the native text without help");
     check(update(Ffx2Only::EquipPanel,[&]{poke(at(Ffx2Only::EquipAccessories)+4,std::uint32_t{0x9002});})==L"Accessory 2: Power Ring",
@@ -300,7 +331,7 @@ void equipChecks(){
     check(update(Ffx2Only::EquipGridPanel)==L"Vanguard. Front line.","the grid picker speaks the grid");
     check(update(Ffx2Only::EquipGridPanel,[&]{cursor(at(Ffx2Only::EquipGridPanel),1);})==L"First Steps. Starter grid.","the grid picker follows the cursor");
     const auto dress=at(Ffx2Only::EquipDressPanel);
-    check(update(Ffx2Only::EquipDressPanel)==L"Gunner. Fires guns.","the dressphere picker speaks the node dressphere");
+    check(update(Ffx2Only::EquipDressPanel)==L"Gunner. Press D to fire.","the dressphere picker speaks the node dressphere");
     check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,1);}).empty(),"a node with a nonzero layout type stays silent");
     check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,2);})==L"Empty","an empty node says Empty");
     check(update(Ffx2Only::EquipDressPanel,[&]{cursor(dress,0);put(at(Ffx2Only::CurrentGrid),std::uint32_t{0});}).empty(),
@@ -331,7 +362,7 @@ void equipChecks(){
     region(at(Ffx2Only::StatusAbilityLists),std::vector<std::uint8_t>(16,0));
     poke(at(Ffx2Only::StatusAbilityLists),static_cast<std::uint32_t>(AbilityIds));poke(at(Ffx2Only::StatusAbilityLists)+8,std::uint32_t{1});
     const std::wstring status=L" Strength 1, Defense 2, Agility 5, Evasion 7, Magic 3, Magic Defense 4, Accuracy 6, Luck 8. Abilities. Cure";
-    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);cursor(slots,3);})==L"Dressphere: Gunner. Fires guns."+status,
+    check(update(Ffx2Only::EquipPanel,[&]{cursor(slots,1);cursor(slots,3);})==L"Dressphere: Gunner. Press D to fire."+status,
         "Equip adds the status panel to the slot help");
     check(update(Ffx2Only::EquipGridPanel,[&]{cursor(at(Ffx2Only::EquipGridPanel),0);})==L"Vanguard. Front line."+status,
         "the Equip grid picker adds the status panel");
@@ -431,7 +462,7 @@ void tests(){
     Base=0x500000;setup();memory[at(Ffx2Only::PanelUpdate)][3]=0;
     check(!installFfx2Grid()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     Base=0x600000;setup();check(installFfx2Grid()&&hooks.size()==3,"relocated module prologues install against the relocated base");
-    check(gridList()==L"Gunner. Fires guns.","relocated tables speak");
+    check(gridList()==L"Gunner. Press D to fire.","relocated tables speak");
 }
 }
 int main(){tests();std::printf("FFX-2 grid fixture: %d checks, %d failures.\n",checks,failures);return failures?1:0;}

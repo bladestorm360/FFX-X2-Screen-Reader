@@ -40,6 +40,7 @@ struct AbilitiesSnapshot {
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
     std::array<std::uint8_t,HelpCapacity> help{};
+    ffx2text::FieldIconNames icons{};
 };
 struct Entry {unsigned row=0,id=0,currentAp=0,maxAp=0;bool empty=false,progress=false,mastered=false,learning=false;};
 struct Pane {Ffx2Only window,rows;unsigned limit;bool learn;};
@@ -115,7 +116,7 @@ void prepareAbilities(const speechq::Header& header,const std::wstring& owned) {
     const auto name=ffx2text::decode(s.name.data(),s.nameBytes,charset);
     if(s.kind==static_cast<std::uint32_t>(Kind::Learning)) {
         const ffx2text::Values values{"",name};
-        ffx2menu::emitFocus({ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,&values)),{}},
+        ffx2menu::emitFocus({ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,&values,&s.icons)),{}},
             true,header,"ffx2-abilities");
         return;
     }
@@ -124,11 +125,12 @@ void prepareAbilities(const speechq::Header& header,const std::wstring& owned) {
     if(s.learning) line+=L". Learning";
     if(s.progress) line+=s.mastered?L". Master":L". "+std::to_wstring(s.currentAp)+L"/"+std::to_wstring(s.maxAp)+L" AP";
     ffx2menu::emitFocus({line,
-        ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset))},s.automatic,header,"ffx2-abilities");
+        ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,nullptr,&s.icons))},s.automatic,header,"ffx2-abilities");
 }
 
 bool submit(AbilitiesSnapshot& s,unsigned epoch) {
     if(s.kind!=static_cast<std::uint32_t>(Kind::EmptySlot)) {
+        if(s.helpBytes) captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
         s.charsetBytes=captureFfx2Charset(s.charset);
         if(!s.charsetBytes) return false;
     }
@@ -156,10 +158,6 @@ void learningMessage(Event& e) {
     if(submit(s,e.epoch)) visit={window,e.epoch,entry.row,entry.id,Message};
 }
 
-void paneBefore(const Pane& pane,Event& e) {
-    Entry entry;
-    e.before[0]=readEntry(pane,e.args[0],entry);
-}
 void paneAfter(const Pane& pane,Event& e) {
     const auto window=e.args[0];
     const auto phase=read32(window+0x28,~0u);
@@ -171,7 +169,9 @@ void paneAfter(const Pane& pane,Event& e) {
     constexpr std::uint64_t Hidden=~std::uint64_t{0}-1;
     const auto state=entry.empty?Hidden:(std::uint64_t{entry.learning}<<49)|(std::uint64_t{entry.mastered}<<48)|
         (std::uint64_t{entry.currentAp&0xffffff}<<24)|(entry.maxAp&0xffffff);
-    if(e.before[0] && visit.same(window,e.epoch,e.arrival,entry.row,entry.id,state)) return;
+    // The row stays in this visit when the native update republishes its
+    // cursor. Losing the input phase or opening the message leaves the row.
+    if(visit.same(window,e.epoch,e.arrival,entry.row,entry.id,state)) return;
     AbilitiesSnapshot s{};
     s.kind=static_cast<std::uint32_t>(entry.empty?Kind::EmptySlot:Kind::Row);
     if(!entry.empty) {
@@ -182,9 +182,7 @@ void paneAfter(const Pane& pane,Event& e) {
     }
     if(submit(s,e.epoch)) visit={window,e.epoch,entry.row,entry.id,state};
 }
-void learnBefore(Event& e) {paneBefore(LearnPane,e);}
 void learnAfter(Event& e) {paneAfter(LearnPane,e);}
-void abilityBefore(Event& e) {paneBefore(AbilityPane,e);}
 void abilityAfter(Event& e) {paneAfter(AbilityPane,e);}
 
 // Each prologue ends in the call to the input getter 0x37b250.
@@ -193,8 +191,8 @@ constexpr std::uint8_t LearnPrologue[]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8}
 // push ebp; mov ebp,esp; push ebx; push esi; call rel32.
 constexpr std::uint8_t AbilityPrologue[]={0x55,0x8b,0xec,0x53,0x56,0xe8};
 const ffx2menu::InputHook Hooks[]={
-    {Ffx2Only::DressphereListInput,LearnPrologue,sizeof LearnPrologue,learnBefore,learnAfter},
-    {Ffx2Only::AbilityListInput,AbilityPrologue,sizeof AbilityPrologue,abilityBefore,abilityAfter},
+    {Ffx2Only::DressphereListInput,LearnPrologue,sizeof LearnPrologue,nullptr,learnAfter},
+    {Ffx2Only::AbilityListInput,AbilityPrologue,sizeof AbilityPrologue,nullptr,abilityAfter},
 };
 }
 

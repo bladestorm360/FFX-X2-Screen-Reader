@@ -51,7 +51,10 @@ std::vector<std::uint8_t> charset(){
 }
 std::vector<std::uint8_t> encode(const std::string& text){
     std::vector<std::uint8_t> out;
-    for(char c:text)out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    for(char c:text) {
+        if(c=='@') out.insert(out.end(),{0x0b,0x33});
+        else out.push_back(static_cast<std::uint8_t>(0x30+Ascii.find(c)));
+    }
     out.push_back(0);return out;
 }
 // One-range kernel table. "Name|Help" fills the name word (+0) and help word (+4).
@@ -131,9 +134,11 @@ void drain(){
 }
 std::wstring runHook(Ffx2Only name,uintptr_t object,const std::function<void()>& change={},bool arrival=false){
     auto it=hooks.find(at(name));
-    if(it==hooks.end()||!it->second.first){check(false,"fixture called an uninstalled items hook");return{};}
+    if(it==hooks.end()||!it->second.second){check(false,"fixture called an uninstalled items hook");return{};}
     ffx::Event e;e.rva=ffx::ffx2Rva(name);e.epoch=epoch;e.arrival=arrival;e.args[0]=object;
-    it->second.first(e);if(change)change();if(it->second.second)it->second.second(e);
+    if(it->second.first)it->second.first(e);
+    if(change)change();
+    it->second.second(e);
     drain();auto text=spoken;spoken.clear();return text;
 }
 std::wstring items(const std::function<void()>& change={}){return runHook(Ffx2Only::ItemsInput,Window,change);}
@@ -178,6 +183,9 @@ void listChecks(){
     check(items()==L"Potion, 3. Restores 200 HP.","first live observation speaks the focused item, count and help");
     check(nativeOutputs==0,"hooks never speak directly");
     check(items().empty(),"unchanged row stays silent");
+    poke(Window+0x48,std::int8_t{-1});
+    check(items([]{poke(Window+0x48,std::int8_t{0});}).empty(),
+        "restoring the opening cursor within the same visit stays silent");
     check(items([]{poke(Window+0x48,std::int8_t{1});})==L"Hi-Potion, 1, unavailable","second column speaks a greyed item without help");
     check(items([]{poke(Window+0x48,std::int8_t{0});poke(Window+0x4c,std::int16_t{1});})==L"Ether, 5","next row speaks an item without help");
     check(items([]{row(Ffx2Only::ItemRows,2,0x2003,1,4);})==L"Ether, 4","a count change on the same row speaks again");
@@ -198,12 +206,17 @@ void listChecks(){
     check(runHook(Ffx2Only::ItemsInput,KeyWindow).empty(),"an unregistered window stays silent");
 }
 void modeChecks(){
+    constexpr uintptr_t bindings=0x3000000,keyLabel=0x3001000;
+    put(at(Ffx2Only::InputConfig),bindings);put(at(Ffx2Only::IconDevice),0u);
+    put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,keyLabel);
+    region(keyLabel,{'D',0});
+    region(AbilityTable,kernelTable(2,0x14,{{0x3001,"Libra|Press @ to view enemy data."}}));
     check(items([]{poke(Window+0x46,std::uint8_t{2});})==L"Ring, 2. Raises defense.","accessories speak their stock");
     check(items([]{row(Ffx2Only::AccessoryRows,0,0x9001,0,0);})==L"Ring, 0, unavailable","an empty accessory stock is unavailable");
     check(items([]{row(Ffx2Only::AccessoryRows,0,0x2001,0,2);}).empty(),"a wrong-family accessory row stays silent");
     row(Ffx2Only::AccessoryRows,0,0x9001,0,2);
-    check(items([]{poke(Window+0x46,std::uint8_t{4});})==L"Libra, 2 MP. Shows enemy data.","field abilities speak their MP cost");
-    check(items([]{row(Ffx2Only::FieldAbilityRows,0,0x3001,0,0);})==L"Libra. Shows enemy data.","a zero MP cost is not drawn or spoken");
+    check(items([]{poke(Window+0x46,std::uint8_t{4});})==L"Libra, 2 MP. Press D to view enemy data.","field abilities speak their MP cost");
+    check(items([]{row(Ffx2Only::FieldAbilityRows,0,0x3001,0,0);})==L"Libra. Press D to view enemy data.","a zero MP cost is not drawn or spoken");
     check(items([]{poke(Window+0x46,std::uint8_t{3});}).empty(),"an unknown mode stays silent");
     put(at(Ffx2Only::KeyItemWindow),static_cast<std::uint32_t>(KeyWindow));poke(KeyWindow+0x46,std::uint8_t{6});
     check(runHook(Ffx2Only::ItemsInput,KeyWindow)==L"Map. A worn map.","key items speak the name and help");
@@ -255,7 +268,7 @@ void guardChecks(){
     check(items([]{poke(Window+0x4c,std::int16_t{1});}).empty(),"malformed charset suppresses decoded speech");region(Charset,savedCharset);
     queueAccepted=false;check(items([]{poke(Window+0x4c,std::int16_t{0});}).empty(),"queue pressure drops the packet");queueAccepted=true;
     auto hook=hooks.at(at(Ffx2Only::ItemsInput));Event stale;stale.epoch=epoch;stale.arrival=true;stale.args[0]=Window;
-    hook.first(stale);hook.second(stale);check(!queued.empty(),"stale-generation check starts with a queued packet");
+    hook.second(stale);check(!queued.empty(),"stale-generation check starts with a queued packet");
     ++epoch;drain();check(spoken.empty(),"generation change drops the stale packet");
     put(at(Ffx2Only::StoryMode),std::uint32_t{1});
     check(runHook(Ffx2Only::ItemsInput,Window,{},true).empty() && runHook(Ffx2Only::BarInput,Bar,{},true).empty(),"other story modes stay silent");

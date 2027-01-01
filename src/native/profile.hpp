@@ -102,6 +102,7 @@ enum class Ffx2Only : unsigned {
     // confirmation callback +0x34 (0x1f2f63); signed cursor +8, 0 Yes, 1 No.
     GridQuestionPanel, GridQuestionDraw, GridQuestionConfirm,       // rearrange question (0x1f348e)
     GridLayoutQuestionPanel, GridLayoutQuestionDraw, GridLayoutQuestionConfirm, // layout warning, text 0x108e
+    GridEditMode, GridNodeEditConfirm, // editor mode and node panel confirm callback
     GridUserFlags,    // dword per party slot using the selected grid (0x1f3420)
     // Notices with an OK confirmation, same callback layout: grid modified
     // (0x1f2f90; text 0x108e plus the number of flagged slots) and the
@@ -280,6 +281,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GridLayoutQuestionPanel, 0x16c9ca0},
     {Ffx2Only::GridLayoutQuestionDraw, 0x1f2150},
     {Ffx2Only::GridLayoutQuestionConfirm, 0x1f3830},
+    {Ffx2Only::GridEditMode, 0x9f5fb0},
+    {Ffx2Only::GridNodeEditConfirm, 0x1f34f0},
     {Ffx2Only::GridUserFlags, 0x9f5fb4},
     {Ffx2Only::GridModifiedPanel, 0x16c9d00},
     {Ffx2Only::GridModifiedDraw, 0x1f23a0},
