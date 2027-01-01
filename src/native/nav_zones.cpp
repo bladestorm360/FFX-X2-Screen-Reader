@@ -386,6 +386,14 @@ SeparateFloor separateFloor(const Mesh& mesh,Point player,const InteractionZone&
 
 #endif
 
+// A projected endpoint cannot leave its triangle's X/Z bounds.
+static bool withinEndpointReach(const Triangle& t,Point center,double reachSquared) {
+    const auto [x0,x1]=std::minmax({t.points[0].x,t.points[1].x,t.points[2].x});
+    const auto [z0,z1]=std::minmax({t.points[0].z,t.points[1].z,t.points[2].z});
+    const double dx=std::max({x0-center.x,0.0,center.x-x1}),dz=std::max({z0-center.z,0.0,center.z-z1});
+    return dx*dx+dz*dz<=reachSquared;
+}
+
 std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
     if(!zone.valid || !mesh.events.ready) return {};
     if(mesh.crossWater) return crossWaterRoute(mesh,player,zone,horizontalApproach);
@@ -417,14 +425,19 @@ std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const Interact
     // Skip endpoint tests on distant triangles, but still traverse their neighbours.
     // Two extra units cover the 1.01-unit line tolerance and boundary rounding.
     const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
-    const double radius=extent+std::max(0.0,zone.range)+2;
+    const double radius=mesh.ffx2Field?extent+std::max({zone.range,1.01,zone.contactRadius+2})+.01:
+        extent+std::max(0.0,zone.range)+2;
     struct Goal { double cost; Point position; int triangle; };
     std::vector<Goal> goals;
     while(!pending.empty()) {
         nav::checkComputation();
         const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
         const auto& triangle=mesh.triangles[at];
-        if(zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius) for(const auto anchor:anchors) {
+        // Crowded X-2 floors use cheap bounds even for contact targets. Keep
+        // all graph edges: a valid route can detour through distant triangles.
+        const bool testAnchors=mesh.ffx2Field?withinEndpointReach(triangle,zone.center,radius*radius):
+            zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius;
+        if(testAnchors) for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
             const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));

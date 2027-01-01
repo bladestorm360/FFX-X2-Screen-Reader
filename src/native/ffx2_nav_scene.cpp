@@ -18,8 +18,9 @@ bool point(uintptr_t p,Point& result) {
     result={v.x,v.y,v.z};return true;
 }
 bool liveActor(const Pose& s,uintptr_t actor) {
-    return s.actors && actor>=s.actors && actor<=UINTPTR_MAX-0x90f && (actor-s.actors)%0x910==0 &&
-        (actor-s.actors)/0x910<s.count && read<uint8_t>(actor+2)!=0;
+    return s.actors && actor>=s.actors && actor<=UINTPTR_MAX-(Ffx2ActorStride-1) &&
+        (actor-s.actors)%Ffx2ActorStride==0 &&
+        (actor-s.actors)/Ffx2ActorStride<s.count && read<uint8_t>(actor+2)!=0;
 }
 constexpr uint8_t ActionIcon=0x36;
 // 0x324f30 resolves the first four groups from the controller's live counts.
@@ -182,7 +183,7 @@ bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
         if(!s.actor) return fail(PoseFailure::PlayerWorker);
     }
     if(!s.actor) return fail(PoseFailure::NullActor);
-    if(s.count>128 || !liveActor(s,s.actor)) return fail(PoseFailure::InactiveActor);
+    if(s.count>Ffx2ActorLimit || !liveActor(s,s.actor)) return fail(PoseFailure::InactiveActor);
     if(!point(s.actor+0xc,s.player)) return fail(PoseFailure::Position);
     if(!copy(s.actor+0x158,&s.yaw,sizeof s.yaw) || !std::isfinite(s.yaw)) return fail(PoseFailure::Yaw);
     s.room=read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff);

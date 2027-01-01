@@ -161,3 +161,53 @@ void controlStopLogs() {
     verify("observeFieldTick field=room old=185 new=186");
     logCaptureHandler=nullptr;cancelWalk();automatic=false;
 }
+
+void cloisterLift() {
+    using Key=Ffx2Only;
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Key::FieldMovement))).after;
+    const auto ctrl=target(Key::FieldController),room=target(Key::FieldSave);
+    const auto actor=target(Key::ControlledActor),first=ptr(Actors);
+    const auto before=arrivals;
+    Event event;event.epoch=epoch;
+    put(room,uint16_t{153});tick(event);
+    packet.clear();speechCalls.clear();
+    put(ctrl,uint8_t{137});put(actor,uintptr_t{0});tick(event);tick(event);
+    check(packet.empty() && speechCalls.empty(),"the lift hold itself says nothing");
+    put(ctrl,uint8_t{3});put(actor,first);put(first+0xc,33.f);tick(event);
+    check(arrivals==before+2 && speechCalls.empty() && packetDomain==speechq::Ffx2NavigationDomain &&
+          !packet.empty(),"displaced return preserves ordinary arrival and queues lift speech");
+    owner=false;prepare(header,packet);owner=true;
+    check(speechCalls.size()==1 && speechCalls[0].text==L"Lift crossing ended." && !speechCalls[0].interrupt,
+          "lift return speaks once without interrupting arrival");
+    packet.clear();tick(event);
+    check(packet.empty(),"continued field movement does not repeat the lift cue");
+    put(ctrl,uint8_t{137});tick(event);put(ctrl,uint8_t{3});tick(event);
+    check(packet.empty(),"a control hold without travel is silent");
+    put(ctrl,uint8_t{136});tick(event);put(ctrl,uint8_t{3});put(first+0xc,0.f);tick(event);
+    check(packet.empty(),"a different controller state cannot arm a lift return");
+    put(ctrl,uint8_t{137});tick(event);put(room,uint16_t{185});tick(event);
+    put(ctrl,uint8_t{3});put(room,uint16_t{153});put(first+0xc,33.f);tick(event);
+    check(packet.empty(),"another room during the hold retires the cue");
+    put(ctrl,uint8_t{137});tick(event);++epoch;event.epoch=epoch;
+    put(ctrl,uint8_t{3});put(first+0xc,0.f);tick(event);
+    check(packet.empty(),"a generation change retires the cue");
+    put(room,uint16_t{185});tick(event);
+}
+
+void crowdedField() {
+    using Key=Ffx2Only;
+    const auto count=target(Key::FieldActorCount);
+    const auto slot=ptr(Workers)+0x9c;
+    const auto original=ptr(Actors)+0x910;
+    const auto high=ptr(Actors)+149*0x910;
+    std::memcpy(reinterpret_cast<void*>(high),reinterpret_cast<const void*>(original),0x910);
+    put(count,150u);put(slot,high);
+    command(VK_OEM_3);command(VK_OEM_6);
+    check(spoken.find(L"Person 1,")==0,"a 150-actor field exposes a Talk target from slot 149");
+    x2nav::Pose pose;
+    put(count,512u);
+    check(x2nav::fieldPose(pose) && pose.count==512,"field pose accepts the full supported actor count");
+    put(count,513u);
+    check(!x2nav::fieldPose(pose),"the actor bound remains enforced");
+    put(count,2u);put(slot,original);
+}

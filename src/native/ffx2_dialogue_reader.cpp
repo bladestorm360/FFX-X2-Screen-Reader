@@ -16,6 +16,7 @@
 #include "ffx2_encoded_copy.hpp"
 #include "ffx2_list_window.hpp"
 #include "ffx2_table_text.hpp"
+#include "ffx2_checkpoint.hpp"
 #include "process_storage.hpp"
 #include "ready_text.hpp"
 #include "speech_domains.hpp"
@@ -308,6 +309,17 @@ void beginLifetime(Event& e) {
 unsigned storyRoom() {
     return !read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)?read<std::uint16_t>(ffx2Address(Ffx2Only::FieldSave)):0;
 }
+bool queuePage(Packet& page,unsigned epoch,bool opening) {
+    if(opening && x2checkpoint::room(page.room)) {
+        x2checkpoint::Snapshot actors;
+        const auto length=x2checkpoint::capture(actors);
+        page.captureMs=GetTickCount64()-page.copiedAt;
+        return speechq::captureDomain(speechq::Ffx2DialogueDomain,&page,sizeof page,
+            reinterpret_cast<const wchar_t*>(&actors),length,epoch);
+    }
+    page.captureMs=GetTickCount64()-page.copiedAt;
+    return speechq::captureDomain(speechq::Ffx2DialogueDomain,page,epoch);
+}
 void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
     const bool lastMission=ffx2LastMission();
@@ -365,8 +377,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.copiedAt=started;
     p.charsetLength=captureFfx2FieldCharset(p.charset.data(),static_cast<unsigned>(p.charset.size()));
     if(!p.textLength || !p.charsetLength) return;
-    p.captureMs=GetTickCount64()-started;
-    if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,epoch)) {
+    if(queuePage(p,epoch,!samePage)) {
         if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content,lmFrames};
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         currentDialogue=focus?Review{}:Review{slot,p.version};
@@ -530,7 +541,9 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     Review request;
     if(speechq::ownedSnapshot(header,owned,request)) {repeatRemembered(header,request);return;}
     Packet p;
-    if(!speechq::ownedSnapshot(header,owned,p)) return;
+    constexpr auto PageUnits=sizeof(p)/sizeof(wchar_t);
+    if(header.generation!=generation() || owned.size()<PageUnits) return;
+    std::memcpy(&p,owned.data(),sizeof p);
     if(p.slot>=SlotLimit) return;
     if(p.number) {
         if(p.version!=numberVersions[p.slot].load()) return;
@@ -558,6 +571,11 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     if(opening && !page.prompt.empty() && (!p.lastMission || hasWords(page.prompt))) {
         auto prompt=wide(page.prompt);
         const auto cue=storyPrompt(p,prompt);
+        if(x2checkpoint::room(p.room) && page.selector &&
+           std::count_if(page.choices.begin(),page.choices.end(),[](const auto& c){return !c.empty();})==4) {
+            const auto guards=x2checkpoint::guards(std::wstring_view(owned).substr(PageUnits));
+            if(guards) prompt=std::to_wstring(guards)+(guards==1?L" guard. ":L" guards. ")+prompt;
+        }
         if(cue && p.version==versions[p.slot].load()) {
             if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
             x2gagazet::timingCue(cue,header.generation,p.copiedAt);

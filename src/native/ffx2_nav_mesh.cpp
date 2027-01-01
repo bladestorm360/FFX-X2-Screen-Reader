@@ -85,7 +85,9 @@ Mesh decodeFloor(const Floor& floor,int playerTriangle,Point player) {
         !std::isfinite(floor.scale) || floor.scale<=0 || !validIndices(floor)) return {};
     const std::vector<RawNavigationTriangle> triangles(floor.triangles.begin(),floor.triangles.begin()+floor.triangleCount);
     const std::vector<RawNavigationVertex> vertices(floor.vertices.begin(),floor.vertices.begin()+floor.vertexCount);
-    return decodeOwnedNavigationMesh(triangles,vertices,floor.scale,floor.collision,false,playerTriangle,player);
+    auto mesh=decodeOwnedNavigationMesh(triangles,vertices,floor.scale,floor.collision,false,playerTriangle,player);
+    mesh.ffx2Field=true;
+    return mesh;
 }
 }
 #endif

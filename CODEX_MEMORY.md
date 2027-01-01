@@ -15,7 +15,10 @@ uses the opt-in X-2 reader, shared navigation keys and owned field snapshots.
 The chapter and Floating Ruins archive checks pass offline. The Filter
 shortcut confirms its state when control withdrawal interrupts reachability.
 A refused navigation hook withdraws the whole group. Celsius elevator order
-outside the Bridge and gameplay confirmation are pending.
+outside the Bridge and gameplay confirmation are pending. Field navigation
+includes qualified resident labels, the Cloister lift return cue, the Kilika
+checkpoint guard count and the higher X-2 actor bound. The runtime guide lists
+the remaining room-specific gameplay checks.
 
 The FFX-2 review fixes keep opening prompts across choice focus changes
 and retire superseded numeric speech before delivery. Closing results retires

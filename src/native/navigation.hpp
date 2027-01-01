@@ -22,7 +22,9 @@ struct FloorPanels {
 };
 struct Mesh { std::vector<Triangle> triangles; bool openPlane=false,fixedHeight=false; double planeY=0;
     int playerTriangle=-1; Point player; bool swimmingFloor=false; std::vector<std::array<double,3>> floorY;
-    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels; };
+    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels;
+    bool ffx2Field=false;
+};
 bool swimmingPlane();
 struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range=0,height=-1,viewAngle=3.141592653589793;
     unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };

@@ -9,6 +9,7 @@
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
 #include "../x2_boot.hpp"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -223,11 +224,12 @@ void registerDomain(unsigned domain,DomainHandler fn,DomainReset){
     check(domain==Ffx2DialogueDomain || domain==Ffx2MissionDomain,"readers register their own worker domains");
     (domain==Ffx2MissionDomain?missionReceiver:receiver)=fn;
 }
-bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current){
+bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t* extra,unsigned length,unsigned current){
     check(nativeOwner,"snapshot queued on native owner");check(domain==Ffx2DialogueDomain || domain==Ffx2MissionDomain,"snapshot uses a registered domain");
     if(!queueAccepted)return false;
     Pending p;p.handler=domain==Ffx2MissionDomain?missionReceiver:receiver;
     p.header.generation=current;p.header.queuedAt=GetTickCount64();p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));
+    if(length) p.data.append(extra,length);
     pending.push_back(std::move(p));return true;
 }
 bool emitOwned(std::wstring text,const Header& header,const char*,bool,bool interrupt){
@@ -520,7 +522,8 @@ void tests(){
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver&&!repeatKey,"FFX profile installs no dialogue reader");
     nativeProfile=NativeProfile::Ffx2;setup();
     check(installFfx2Dialogue()&&hooks.size()==5&&receiver&&repeatKey,"verified profile and all prologues install hooks, worker and T");
-    pageChecks();chunkChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();lastMissionDialogueChecks();guardChecks();
+    pageChecks();chunkChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();lastMissionDialogueChecks();
+    storyFixture::checkpoint();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::FieldNumberInput)][3]=0;
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     setup();refuseHook=at(Ffx2Only::FieldNumberInput);

@@ -112,6 +112,31 @@ fixtures cover copy ownership, guarded hooks, route decisions, native-axis
 handoff and speech. Live timing, control transitions, and the three-row
 destination order outside Bridge still need a game check.
 
+Active Talk residents use names bound to the script, worker and actor model.
+FFX-2 field navigation accepts up to 512 actor records. Its route search
+checks triangle bounds before projecting near-target approaches. Kilika
+checkpoint dialogue copies actor positions with the opening page and speaks
+the nearby guard count before the four-choice prompt.
+
+#### Field navigation gameplay checks
+
+1. Load a Chapter 1 Zanarkand Cloister save in room 153. Approach each lift
+   crossing. Auto walk says "Arrived." at the trigger. Expect one "Lift
+   crossing ended." when control returns across the room. Rescan for bearings
+   from the new floor. A hold without travel stays quiet.
+2. Load before the Kilika password checkpoints. In Woods 70 and Pilgrimage
+   Road 71, expect "N guards." before the four-choice prompt and the normal
+   focused choice after it. The room 71 autosave reaches the 3-guard and
+   6-guard checkpoints and the checkpoint with consecutive 3-guard and
+   5-guard prompts. Changing choice leaves the count quiet.
+3. Load the Calm Lands Central autosave in room 100. Scan for the available
+   named residents, including an Argent representative if active. Select a
+   nearby resident and press Backslash. Expect directions or Auto walk to
+   start promptly. Repeat from a fresh load and with a warm scan.
+4. At the Chapter 1 Bikanel camp, browse the camp workers. Verify distinct
+   names such as "Camp worker 5" and "Camp worker 7" when those workers have
+   active Talk. Check the same name on P.
+
 ### Opt-in FFX-2 title and menu speech
 
 The title reader follows the native dispatcher to the verified mode-specific

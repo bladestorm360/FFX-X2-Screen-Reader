@@ -130,6 +130,45 @@ void gate() {
     memory[Chunk][shared+2]=2;tick();check(!repeatAvailable(),"invalid gate flags");
     memory[Chunk][shared+2]=1;descriptor(45,0x0c000004);tick();check(!repeatAvailable(),"unrelated descriptors");
 }
+void checkpoint() {
+    constexpr uintptr_t actors=0x5620000;
+    constexpr unsigned stride=0x910;
+    room(71);
+    put(at(Ffx2Only::FieldActors),static_cast<uint32_t>(actors));
+    put(at(Ffx2Only::FieldActorCount),7u);
+    put(at(Ffx2Only::ControlledActor),0u);
+    const auto actor=[&](unsigned i,uint16_t model,uint8_t active,float x,float z) {
+        const auto record=actors+i*stride;
+        region(record,std::vector<uint8_t>(24));
+        poke(record,model);poke(record+2,active);poke(record+12,x);poke(record+20,z);
+    };
+    actor(0,1,1,100,100);
+    actor(1,8277,1,100,165);actor(2,8278,1,100,166);actor(3,8279,1,100,170);
+    actor(4,8277,0,100,140);actor(5,8290,1,100,140);actor(6,8277,1,100,NAN);
+    page(pageBytes({"The password is...",{3},{0x10,0x30},"Craven Monkey",{3},{0x10,0x31},"One",
+        {3},{0x10,0x32},"Two",{3},{0x10,0x33},"Carved Monkey"}));
+    focus(0);
+    clear();invoke(Ffx2Only::FieldTextOpen,0);invoke(Ffx2Only::FieldTextPage,Window);
+    poke(actors+stride+20,180.f);
+    drain();
+    check(spoken==Lines{L"2 guards. The password is...",L"Craven Monkey"},
+        "Kilika uses owned positions, party lead fallback, active guard models and inclusive 66-unit reach");
+    focus(3);
+    check(choice()==Lines{L"Carved Monkey"},"Kilika does not repeat the count on a choice move");
+    room(70);
+    check(open()==Lines{L"1 guard. The password is...",L"Carved Monkey"},"the other checkpoint says singular guard");
+    put(at(Ffx2Only::ControlledActor),static_cast<uint32_t>(actors+stride));
+    check(open()==Lines{L"2 guards. The password is...",L"Carved Monkey"},
+        "a valid controlled actor is the origin and is excluded from its own count");
+    put(at(Ffx2Only::FieldActorCount),513u);
+    check(open()==Lines{L"The password is...",L"Carved Monkey"},"invalid actor count leaves the choice readable");
+    put(at(Ffx2Only::FieldActorCount),7u);
+    room(69);
+    check(open()==Lines{L"The password is...",L"Carved Monkey"},"non-checkpoint rooms keep ordinary choice speech");
+    room(70);unfocus();
+    page(pageBytes({"Move along."}));
+    check(open()==Lines{L"Move along."},"checkpoint dialogue without four choices stays unchanged");
+}
 void network() {
     using namespace ffx;
     start(285,"tusinsel",27450,14,0x380,0x73c0);

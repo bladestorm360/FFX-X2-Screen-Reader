@@ -99,6 +99,26 @@ void celsiusPeople() {
     strcpy_s(t.modelKey,"n063");++t.scriptLength;named(L"Person 9");
 }
 
+void residentNames() {
+    using namespace x2nav;
+    Target t;t.kind=1;t.entry=2;t.worker=42;t.local=7;
+    strcpy_s(t.script,"bika0100");t.scriptLength=95742;t.scriptWorkers=63;
+    strcpy_s(t.modelKey,"n106");
+    const auto named=[&](const wchar_t* name,const char* what) {
+        Entity e;nameTalkEntity(t,{},e);
+        check(e.category==L"NPC" && e.name==name,what);
+    };
+    named(L"Camp worker 5","resident name uses the qualified script, local, model and Talk entry");
+    t.local=10;named(L"Camp worker 7","same-model residents have distinct names");
+    t.local=11;named(L"Camp worker 8","same-model residents keep their own numbers");
+    t.local=8;named(L"Person 43","incorrect local keeps numbered fallback");
+    t.local=7;++t.entry;named(L"Person 43","alternate Talk entry keeps numbered fallback");
+    --t.entry;++t.scriptWorkers;named(L"Person 43","incorrect bank worker count keeps numbered fallback");
+    --t.scriptWorkers;++t.scriptLength;named(L"Person 43","incorrect bank length keeps numbered fallback");
+    --t.scriptLength;t.script[7]='1';named(L"Person 43","incorrect bank name keeps numbered fallback");
+    t.script[7]='0';strcpy_s(t.modelKey,"n107");named(L"Person 43","incorrect model keeps numbered fallback");
+}
+
 void formattedSpeakers() {
     // 09 30 precedes a complete name token on several Celsius Talk pages.
     const auto source=ptr(0x31000)+8;

@@ -22,6 +22,10 @@ namespace {
 using Query=nav::BrowseAction;
 using Frame=nav::FieldRequest;
 struct Ticket {unsigned slot,serial;};
+enum class FieldCue : unsigned { LiftCrossingEnded };
+constexpr unsigned LiftRoom=153;
+struct LiftRide {Point from;unsigned epoch=0;bool known=false,held=false;};
+LiftRide liftRide; // Native movement owner.
 constexpr unsigned SlotCount=4;
 ProcessStorage<std::array<Frame,SlotCount>> frames;
 std::array<std::atomic<unsigned>,SlotCount> tickets{};
@@ -35,6 +39,10 @@ void retire() {
     }
 }
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
+    FieldCue cue;
+    if(speechq::ownedSnapshot(h,bytes,cue) && cue==FieldCue::LiftCrossingEnded) {
+        speechq::emitOwned(L"Lift crossing ended.",h,"ffx2-navigation");return;
+    }
     if(bytes.size()*sizeof(wchar_t)==sizeof(nav::FieldMotion)) {
         nav::FieldMotion motion;std::memcpy(&motion,bytes.data(),sizeof motion);
         nav::prepareFieldMotion(motion,h);return;
@@ -141,16 +149,36 @@ void captureCues(const Pose& p,unsigned epoch) {
     }
     nav::captureFieldMotion(t,p,live,confirmed);
 }
+// In room 153 the platform takes control in native state 137. Announce
+// a crossing on return only if this hold moved the player across the room.
+void noteLiftHold(unsigned epoch,PoseFailure failure) {
+    if(!liftRide.known) return;
+    if(liftRide.epoch!=epoch || (failure!=PoseFailure::Controller && failure!=PoseFailure::NullActor) ||
+       read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff)!=LiftRoom) {
+        liftRide={};return;
+    }
+    if(failure==PoseFailure::Controller) {
+        if(read<uint8_t>(fieldAddress(Ffx2Only::FieldController))==137) liftRide.held=true;
+        else if(!liftRide.held) liftRide={};
+    }
+}
+void liftArrival(const Pose& pose,unsigned epoch) {
+    const bool here=pose.room==LiftRoom && ffx2MainStory();
+    if(here && liftRide.held && liftRide.epoch==epoch && distanceXZ(liftRide.from,pose.player)>2*nav::UnitsPerStep)
+        speechq::captureDomain(speechq::Ffx2NavigationDomain,FieldCue::LiftCrossingEnded,epoch);
+    liftRide={pose.player,epoch,here,false};
+}
 void movement(Event& e) {
     if(!ffx2NavigationReady || !nativeGameThread() || e.epoch!=generation()) return;
     Pose pose;PoseFailure failure=PoseFailure::None;
     if(!modEnabled.load() || !gameFocused() || modMenuActive() || !fieldPose(pose,&failure)) {
-        suspend(e.epoch,failure);return;
+        noteLiftHold(e.epoch,failure);suspend(e.epoch,failure);return;
     }
     const auto previous=fieldRevision();
     const auto replan=observeFieldTick(&pose,e.epoch);
     if(previous!=fieldRevision()) {controlled=false;pauseNavAudio();}
     observeFfx2Location(e.epoch,pose.room,false,ffx2LastMission());
+    liftArrival(pose,e.epoch);
     const auto resume=replan?replan:nav::resumeFieldWalk(BattleState::Field,&pose);
     if(resume) submit(Query::Route,false,resume);
     captureCues(pose,e.epoch);
@@ -161,6 +189,7 @@ void disableNavigation(Event& e) {
     // distinguish a brief actor re-selection from lasting control loss.
     const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
         battleState()==BattleState::Field && fieldWorld();
+    if(!field) liftRide={};
     suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
 }
 }
@@ -171,8 +200,9 @@ void pumpFfx2Navigation() {
     if(!ffx2NavigationReady || !nativeGameThread()) return;
     if(!modEnabled.load() || !fieldWorld()) {cancelWalk();nav::forgetFieldWalk();}
     if(!modEnabled.load() || !gameFocused() || modMenuActive() || ffx2NativeMenuAcceptsInput() || battleState()!=BattleState::Field ||
-       (controlled && !recentField(generation()))) suspend(generation());
-    else if(currentWalk()) checkWalkGap(generation());
+       (controlled && !recentField(generation()))) {
+        liftRide={};suspend(generation());
+    } else if(currentWalk()) checkWalkGap(generation());
     else if(!controlled && nav::awaitingFieldWalk()) nav::resumeFieldWalk(battleState(),nullptr);
 }
 bool installFfx2Navigation() {

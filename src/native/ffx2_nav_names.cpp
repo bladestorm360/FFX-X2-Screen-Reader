@@ -379,6 +379,8 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
 #include "ffx2_chapter3_actors.inc"
 #include "ffx2_chapter4_actors.inc"
 #include "ffx2_chapter5_actors.inc"
+// Remaining field residents, named from their Talk dialogue and location.
+#include "ffx2_field_actors.inc"
         };
         for(const auto& actor:actors)
             if(t.local==actor.local && t.entry==actor.entry && scriptIs(t,actor.script,actor.length,actor.workers) &&

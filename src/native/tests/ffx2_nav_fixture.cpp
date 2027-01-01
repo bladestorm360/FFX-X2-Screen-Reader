@@ -1,4 +1,5 @@
 #include "../ffx2_nav.hpp"
+#include "../ffx2_nav_names.hpp"
 #include "../ffx2_lm.hpp"
 #include "../ffx2_lm_grid.hpp"
 #include "../ffx2_atel.hpp"
@@ -23,6 +24,7 @@
 
 #if FFX2_SUPPORT
 #include "ffx2_focus_output.hpp"
+void runCrowdRouteFixture(void (*check)(bool,const char*));
 namespace {
 using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);
@@ -361,11 +363,16 @@ int main(int argc,char** argv) {
     unnamedPeople();
     fieldObjectNames();
     celsiusPeople();
+    residentNames();
+    runCrowdRouteFixture(check);
     Event event;event.epoch=epoch;
     auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
     auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
     tick(event);check(arrivals==1,"controllable field arrival");
     check(guards.at(VK_F6)(),"field owns the shared beacon shortcut");
+    cloisterLift();
+    event.epoch=epoch;
+    crowdedField();
     nativeMenuOpen=true;
     check(!guards.at(VK_OEM_3)() && !guards.at(VK_OEM_5)() && !guards.at(VK_F6)(),"native menu releases all field shortcuts");
     nativeMenuOpen=false;
