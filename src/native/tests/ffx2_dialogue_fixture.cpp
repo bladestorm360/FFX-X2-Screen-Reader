@@ -438,8 +438,14 @@ void lastMissionDialogueChecks() {
     ++epoch;region(Window,std::vector<uint8_t>(0x5a0));poke(Window,uint8_t{1});poke(Window+0xf4,static_cast<uint32_t>(Text));
     put(at(Ffx2Only::LastMissionFlag),uint8_t{1});put(at(Ffx2Only::StoryMode),1u);
     page(pageBytes({"Tutorial"}));
-    check(open()==Lines{L"Tutorial"} && open().empty(),"Last Mission tutorial redraw stays quiet with nonzero story mode");
+    check(open()==Lines{L"Tutorial"},"Last Mission tutorial speaks with nonzero story mode");
+    check(ready().empty(),"redrawing the same Last Mission lifetime stays quiet");
     check(repeat()==Lines{L"Tutorial"},"T still reviews an open Last Mission tutorial");
+    Sleep(180);
+    check(ready().empty(),"a late redraw without a new lifetime stays quiet");
+    Sleep(180);
+    check(open()==Lines{L"Tutorial"},"an identical message in a new lifetime speaks in the reused window");
+    check(ready().empty(),"redrawing the new Last Mission lifetime stays quiet");
     page(pageBytes({"Use ", {0x31}," now"}));
     check(open().size()==1,"different content in the same Last Mission window is spoken");
     focus(0);page(pageBytes({{0x10,0x30,0x03,0x10,0x31}}));

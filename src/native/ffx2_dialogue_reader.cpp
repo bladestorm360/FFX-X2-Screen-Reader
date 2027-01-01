@@ -71,10 +71,16 @@ struct Seen {
 };
 // Native owner only.
 std::array<Seen,SlotLimit> lastQueued{};
+// Last Mission can reset a visible window about once per frame. The
+// December 22 probe saw an identical new message after a gap of about 300 ms.
+// Retain the fork's 150 ms boundary when the window never reports closing.
+constexpr ULONGLONG LmRefreshGapMs=150;
 struct LmPage {
     uintptr_t window=0;
     unsigned epoch=0,bytes=0;
     std::uint64_t content=0;
+    ULONGLONG seen=0;
+    bool reset=false;
 };
 std::array<LmPage,SlotLimit> lmPages{};
 std::array<Number,SlotLimit> lastNumber{};
@@ -267,9 +273,14 @@ void beginLifetime(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
     if(slot<SlotLimit) {
         if(ffx2LastMission()) {
+            if(!nativeGameThread()) return;
             const auto visible=fieldWindow(slot);
-            if(visible && lmPages[slot].window==visible && lmPages[slot].epoch==e.epoch) return;
-            lmPages[slot]={};
+            auto& page=lmPages[slot];
+            if(visible && page.window==visible && page.epoch==e.epoch) {
+                page.reset=true;
+                return;
+            }
+            page={};
         }
         ++lifetimes[slot];++versions[slot];++numberVersions[slot];
         openPages[slot]=0;lastQueued[slot]={};lastNumber[slot]={};
@@ -320,8 +331,13 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
         float offset=0;
         if(p.valueTokens>=3 || columnOffset(selector,slot,window,offset)) return;
         content=pageContent(p);
-        const auto& last=lmPages[slot];
-        if(last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content) return;
+        auto& last=lmPages[slot];
+        if(last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content &&
+           (!last.reset || started-last.seen<LmRefreshGapMs || selector.window)) {
+            last.seen=started;
+            last.reset=false;
+            return;
+        }
     }
     const bool samePage=same && !(lastMission && !focus);
     p.version=++versions[slot];p.page=samePage?previous.page:++pageSerial[slot];
@@ -332,7 +348,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
     if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,epoch)) {
-        if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content};
+        if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content,started};
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         currentDialogue=focus?Review{}:Review{slot,p.version};
     }
