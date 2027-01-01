@@ -137,9 +137,11 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_dialogue_te
 if errorlevel 1 goto failed
 .\ffx2_dialogue_text_fixture.exe
 if errorlevel 1 goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_dialogue_fixture.exe "%TEST_SRC%ffx2_dialogue_fixture.cpp" "%TEST_SRC%..\ffx2_dialogue_reader.cpp" "%TEST_SRC%..\ffx2_dialogue_text.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_dialogue_fixture.exe "%TEST_SRC%ffx2_dialogue_fixture.cpp" "%TEST_SRC%..\ffx2_dialogue_reader.cpp" "%TEST_SRC%..\ffx2_gagazet.cpp" "%TEST_SRC%..\ffx2_dialogue_text.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
 if errorlevel 1 goto failed
 .\ffx2_dialogue_fixture.exe
+if errorlevel 1 goto failed
+.\ffx2_dialogue_fixture.exe --missions
 if errorlevel 1 goto failed
 :ffx2navigation
 cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:nav_browser_fixture.exe "%TEST_SRC%nav_browser_fixture.cpp" "%TEST_SRC%..\nav_browser.cpp" /link /OPT:REF

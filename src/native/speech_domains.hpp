@@ -4,7 +4,7 @@
 #include <type_traits>
 namespace ffx::speechq {
 constexpr unsigned DomainBase=256,DomainLimit=32;
-enum Domain : unsigned {DialogueVoiceDomain=0,MovieVoiceDomain=1,NamingDomain=2,SelectionDetailDomain=3,SystemMenuDomain=4,EscMenuDomain=5,TextPlanDomain=6,BattleStatusDomain=7,MinigameDomain=8,ButterflyDomain=9,Ffx2MenuDomain=10,Ffx2TitleDomain=11,Ffx2ConfigDomain=13,Ffx2ShopDomain=14,Ffx2ItemsDomain=15,Ffx2AbilitiesDomain=16,Ffx2GridDomain=17,Ffx2PartyDomain=18,Ffx2DialogueDomain=19,Ffx2BattleDomain=20,Ffx2BattleEventsDomain=21,Ffx2BattlePartyDomain=22,Ffx2BattleResultsDomain=23,Ffx2NavigationDomain=24,Ffx2LocationDomain=25,Ffx2LiftDomain=26,Ffx2WalkDomain=27,Ffx2CelsiusMapDomain=28};
+enum Domain : unsigned {DialogueVoiceDomain=0,MovieVoiceDomain=1,NamingDomain=2,SelectionDetailDomain=3,SystemMenuDomain=4,EscMenuDomain=5,TextPlanDomain=6,BattleStatusDomain=7,MinigameDomain=8,ButterflyDomain=9,Ffx2MenuDomain=10,Ffx2TitleDomain=11,Ffx2ConfigDomain=13,Ffx2ShopDomain=14,Ffx2ItemsDomain=15,Ffx2AbilitiesDomain=16,Ffx2GridDomain=17,Ffx2PartyDomain=18,Ffx2DialogueDomain=19,Ffx2BattleDomain=20,Ffx2BattleEventsDomain=21,Ffx2BattlePartyDomain=22,Ffx2BattleResultsDomain=23,Ffx2NavigationDomain=24,Ffx2LocationDomain=25,Ffx2LiftDomain=26,Ffx2WalkDomain=27,Ffx2CelsiusMapDomain=28,Ffx2MissionDomain=29};
 enum ContextFlags : unsigned {SpeechEnabled=1,QueueProtected=2,ModalOpen=4,TutorialOpen=8};
 inline bool modProducer(const char* producer) {return producer && std::strncmp(producer,"mod-",4)==0;}
 using DomainHandler=void(*)(const Header&,const std::wstring&);

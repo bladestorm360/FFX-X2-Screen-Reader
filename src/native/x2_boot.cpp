@@ -2,6 +2,7 @@
 #include "x2_boot.hpp"
 #include "ffx2_nav.hpp"
 #include "ffx2_celsius_map.hpp"
+#include "ffx2_gagazet.hpp"
 #include "profile.hpp"
 #include "events.hpp"
 #include "mod_menu.hpp"
@@ -32,6 +33,7 @@ void inputBoundary(unsigned requests) {
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
     pumpFfx2Navigation();
+    x2gagazet::observe(modEnabled.load() && gameFocused() && !modMenuActive());
     // Game Over interrupts speech, so it waits while the game is in the
     // background or the mod menu holds input, as in the fork.
     if(battleReader && modEnabled.load() && nativeReaderResourcesReady() && gameFocused() && !modMenuActive())
@@ -85,6 +87,7 @@ void startFfx2(bool& initializedHooks) {
     if(!installFfx2Dialogue()) recordLog("FFX-2 dialogue reader unavailable");
     if(!installFfx2Navigation()) recordLog("FFX-2 navigation unavailable");
     if(!celsius::installMap()) recordLog("FFX-2 Mission Select unavailable");
+    if(!x2gagazet::install()) recordLog("FFX-2 mission HUD unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))

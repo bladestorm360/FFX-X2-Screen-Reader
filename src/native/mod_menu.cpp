@@ -63,7 +63,7 @@ constexpr unsigned audioItems[]={option(Setting::Beacon),option(Setting::BeaconV
     option(Setting::RaceCues),option(Setting::ButterflyCues),option(Setting::LightningWarning),option(Setting::JechtCues),BeaconPreview,WallPreview,Back};
 constexpr unsigned navigationItems[]={option(Setting::AutoWalk),option(Setting::AutoWalkPath),option(Setting::HideUnreachable),option(Setting::PartialSteps),option(Setting::HiddenAirshipDestinations),option(Setting::ClockDirections),option(Setting::CameraCuts),HiddenAirshipMenu,Back};
 constexpr unsigned miscItems[]={option(Setting::AutoDetail),option(Setting::AutoExtraInfo),option(Setting::VoicedDialogue),option(Setting::CombatDetail),
-    option(Setting::MenuIndex),option(Setting::SphereNodeNumbers),option(Setting::UnavailableCue),option(Setting::OverdriveAssist),option(Setting::OverdriveCues),option(Setting::LightningAutoDodge),option(Setting::JechtAssist),option(Setting::PolishText),option(Setting::ChocoboAssist),option(Setting::RemiemAssist),option(Setting::ButterflyAssist),option(Setting::BlitzAssist),SpeechBackendMenu,BindingsMenu,TrialMenu,GagazetMenu,SinMenu,Back};
+    option(Setting::MenuIndex),option(Setting::MissionCues),option(Setting::SphereNodeNumbers),option(Setting::UnavailableCue),option(Setting::OverdriveAssist),option(Setting::OverdriveCues),option(Setting::LightningAutoDodge),option(Setting::JechtAssist),option(Setting::PolishText),option(Setting::ChocoboAssist),option(Setting::RemiemAssist),option(Setting::ButterflyAssist),option(Setting::BlitzAssist),SpeechBackendMenu,BindingsMenu,TrialMenu,GagazetMenu,SinMenu,Back};
 constexpr unsigned gagazetItems[]={option(Setting::GagazetAssist),option(Setting::GagazetCues),GagazetGuide,GagazetSelected,GagazetStatus,Back};
 constexpr unsigned sinItems[]={SinMenu,SinGuide,SinStatus,Back};
 constexpr unsigned speechItems[]={option(Setting::SpeakPunctuationNames),Back};
@@ -98,7 +98,7 @@ bool visible(unsigned item) {
         if(!ffx2NavigationReady || !ffx2MainStory()) return false;
         switch(item) {
         case NavigationMenu:case AudioMenu:case MiscMenu:case BeaconPreview:case WallPreview:
-        case option(Setting::MenuIndex):
+        case option(Setting::MenuIndex):case option(Setting::MissionCues):
         case option(Setting::AutoWalk):case option(Setting::AutoWalkPath):
         case option(Setting::HideUnreachable):case option(Setting::PartialSteps):
         case option(Setting::ClockDirections):case option(Setting::CameraCuts):
@@ -109,6 +109,7 @@ bool visible(unsigned item) {
         }
     }
 #endif
+    if(item==option(Setting::MissionCues)) return false;
     if(item==TrialMenu) return context.supported;
     if(item==HiddenAirshipMenu) return hiddenAirshipMenuAvailable();
     if(item==GagazetMenu) return context.gagazet;

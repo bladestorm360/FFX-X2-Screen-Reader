@@ -12,6 +12,7 @@
 #if FFX2_SUPPORT
 #include "x2_boot.hpp"
 #include "ffx2_dialogue_text.hpp"
+#include "ffx2_gagazet.hpp"
 #include "ffx2_encoded_copy.hpp"
 #include "ffx2_list_window.hpp"
 #include "ffx2_table_text.hpp"
@@ -45,7 +46,7 @@ struct Packet {
     std::array<std::uint8_t,1024> charset{}; // Loaded table through its NUL.
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
     unsigned speaker=0; // End of a leading speaker name in text, or 0.
-    bool focus=false,interrupt=false;
+    bool focus=false,interrupt=false,jump=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
     bool number=false,openingValue=false;
@@ -228,6 +229,10 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     std::uint32_t source=0;std::uint16_t cursor=0;
     std::memcpy(&source,view.data()+PageOffset,sizeof(source));
     std::memcpy(&cursor,view.data()+CursorState,sizeof(cursor));
+    if(x2gagazet::ownsHud(slot,source)) {
+        if(lastQueued[slot].epoch) {++versions[slot];openPages[slot]=0;lastQueued[slot]={};}
+        return;
+    }
     const bool focus=view[CursorEnabled]==1 && cursor==1;
     if(choice && !focus) {
         if(lastQueued[slot].epoch && lastQueued[slot].row!=~0u) {
@@ -243,6 +248,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(same && previous.row==row) return;
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
     p.room=storyRoom();
+    p.jump=x2gagazet::jumpPrompt(slot,source);
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     if(!same) openPages[slot]=p.page;
     p.interrupt=same && previous.row!=~0u && focus;
@@ -270,7 +276,7 @@ bool openDialogue() {
         read<uintptr_t>(page.window+InputCallback)!=ffx2Address(Ffx2Only::FieldNumberInput);
 }
 void repeatDialogue(bool) {
-    if(openDialogue()) speechq::captureDomain(speechq::Ffx2DialogueDomain,currentDialogue,generation());
+    if(!x2gagazet::reviewHud() && openDialogue()) speechq::captureDomain(speechq::Ffx2DialogueDomain,currentDialogue,generation());
 }
 void pageReady(Event& e) {
     const auto window=e.args[0];
@@ -312,7 +318,8 @@ void numberUpdated(Event& e) {
 }
 // US story pages. Work only on the captured, resolved page. Asterisks
 // and stars can be entirely silent at normal punctuation settings.
-void storyPrompt(const Packet& p,std::wstring& prompt) {
+float storyPrompt(const Packet& p,std::wstring& prompt) {
+    if(p.jump) return 1320;
     const auto* text=p.text.data();
     const unsigned length=p.textLength-1;
     // Deck page 111. Keep the device-specific action name, including
@@ -329,9 +336,31 @@ void storyPrompt(const Packet& p,std::wstring& prompt) {
             if(i>22) digits+=L", ";
             if(text[i]==0x44) digits+=i==22?L"Missing":L"missing";
             else if(text[i]>=0x30 && text[i]<=0x39) digits+=wchar_t(L'0'+text[i]-0x30);
-            else return;
+            else return 0;
         }
         prompt=L"Collected ciphers. "+digits+L".";
+    }
+    if((p.room==121 || p.room==190) && !p.slot && text[0]==9 && text[1]==0x30 && text[2]==3) {
+        if(length==18 && text[17]==0x3b) return 1320;
+        if(length==19 && text[18]==0x48) return 330;
+    }
+    if(((p.room>=120 && p.room<=126) || p.room==136) && !p.slot && text[0]==9 && text[1]==0x30 && text[2]==3) {
+        if(length==19 && text[3]==0x52 && text[4]==0x7e && text[18]==0x3b) return 1320;
+        if(length==13 && text[3]==0x63 && text[4]==0x58 && text[12]==0x3b) return 330;
+    }
+    if(p.room==96 || p.room==98) {
+        if(p.slot<=2 && length==5 && text[3]==0x0b &&
+           ((text[0]==9 && text[1]==0x30 && text[2]==3) || (text[0]==3 && text[1]==9 && text[2]==0x30))) return 1320;
+        if(p.slot==1 && length==14 && text[3]==0x58 && text[4]==0x7d && text[9]==0x5f) return 1100;
+    }
+    if(p.room==205 && p.slot==1 && text[3]==0x0b && text[4]==0x37) {
+        if(length==18) return 880;
+        if(length==16) return 1320;
+    }
+    if(p.room==70 && p.slot==3 && length==10 && text[3]==0x0b && text[4]==0x36) return 1320;
+    if((p.room==77 || p.room==309 || p.room==53) && !p.slot && text[3]==0x0b && text[4]==0x35) {
+        if(length==8) return 1100;
+        if(length==10) return 660;
     }
     if(p.room==245 && length>=9 && length<=45 && text[3]==0x91 && text[length-1]==0x91) {
         for(size_t i=prompt.find(L'\u2605');i!=std::wstring::npos;i=prompt.find(L'\u2605')) {
@@ -340,6 +369,7 @@ void storyPrompt(const Packet& p,std::wstring& prompt) {
             prompt.insert(i-2,L"high ");
         }
     }
+    return 0;
 }
 std::wstring numberSpeech(const Packet& p,bool digitOnly) {
     const bool places=(p.slot==3 && (p.room==121 || p.room==190)) || (p.slot==2 && p.room==100);
@@ -394,8 +424,12 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     const bool opening=promptPages[p.slot]!=p.page;
     if(opening && !page.prompt.empty()) {
         auto prompt=wide(page.prompt);
-        storyPrompt(p,prompt);
-        if(!page.selector && !p.focus && p.version==versions[p.slot].load() && remembered.ready()) {
+        const auto cue=storyPrompt(p,prompt);
+        if(cue && p.version==versions[p.slot].load()) {
+            if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
+            x2gagazet::timingCue(cue,header.generation,p.copiedAt);
+        }
+        if(!cue && !page.selector && !p.focus && p.version==versions[p.slot].load() && remembered.ready()) {
             const Review pageId{p.slot,p.version};
             remembered.get()={pageId,prompt};
             rememberedDialogue.store(pageId);
@@ -431,7 +465,7 @@ bool installFfx2Dialogue() {
     remembered.prepare();
     if(!ffx2menu::installInputHooks(Hooks,speechq::Ffx2DialogueDomain,prepareDialogue,
                                     "FFX-2 dialogue hooks refused: prologue mismatch at rva=%x")) return false;
-    hotkeyChordWhen('T',false,repeatDialogue,openDialogue);
+    hotkeyChordWhen('T',false,repeatDialogue,[]{return x2gagazet::reviewAvailable() || openDialogue();});
     return true;
 }
 }

@@ -50,7 +50,8 @@ constexpr SettingInfo options[] = {
     {L"Unavailable cue",unavailableCueHelp,L"unavailable_cue",0,0,1,1},
     {L"Sphere Grid node numbers",L"Say node numbers after Sphere Grid node names. Directions that require F6 always give the number to enter.",L"sphere_node_numbers",1,0,1,1},
     {L"Clock directions",L"Give destination directions as a clock position relative to the camera, such as 2 o'clock, and say above or below when the destination is at least two steps higher or lower. Off keeps compass words. Route directions always use compass words.",L"clock_directions",0,0,1,1},
-    {L"Camera change cue",L"Announce sudden camera changes outside an active route.",L"camera_cuts",0,0,1,1}
+    {L"Camera change cue",L"Announce sudden camera changes outside an active route.",L"camera_cuts",0,0,1,1},
+    {L"Mission cues",L"Play timing cues for FFX-2 missions and puzzles. T reads the current timer or score.",L"ffx2_mission_cues",1,0,1,1}
 };
 static_assert(_countof(options)==static_cast<unsigned>(Setting::Count));
 std::atomic<int> values[_countof(options)];

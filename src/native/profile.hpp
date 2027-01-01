@@ -164,6 +164,7 @@ enum class Ffx2Only : unsigned {
     // Main-story field capture, ChMap geometry, native pad and Celsius sprite.
     FieldShowSprite, FieldGil, FieldCamera,
     FieldGraphics, FieldApplySprite, FieldSetMessage, MissionTravelReturn, MissionBridgeReturn,
+    FieldEffect, FieldEffectFlags,
     FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
     FieldLanguageFlags, FieldMovement, FieldActors, FieldActorCount,
     FloorRoot, FloorTriangles, FloorCount, FloorVertices, FloorScale, CollisionGroups,
@@ -333,6 +334,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldSetMessage, 0x313a30},
     {Ffx2Only::MissionTravelReturn, 0x3143d1},
     {Ffx2Only::MissionBridgeReturn, 0x314075},
+    {Ffx2Only::FieldEffect, 0x96e400},
+    {Ffx2Only::FieldEffectFlags, 0xd934a4},
     {Ffx2Only::FieldGil, 0x9ffce8},
     {Ffx2Only::FieldCamera, 0x16ccd78},
     {Ffx2Only::FieldPadSample, 0x2df5f0},

@@ -1,6 +1,9 @@
 // FFX-2 field dialogue: the production hooks and worker over synthetic
 // native memory. Names, pages, labels and glyphs are synthetic.
 #include "../ffx2_table_text.hpp"
+#include "../ffx2_gagazet.hpp"
+#include "../settings.hpp"
+#include <chrono>
 #include "../events.hpp"
 #include "../log_capture.hpp"
 #include "../profile.hpp"
@@ -23,11 +26,12 @@ bool nativeOwner=true,queueAccepted=true;
 unsigned epoch=7;
 std::map<uintptr_t,std::vector<std::uint8_t>> memory;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> hooks;
-ffx::speechq::DomainHandler receiver=nullptr;
-struct Pending {ffx::speechq::Header header{};std::wstring data;};
+ffx::speechq::DomainHandler receiver=nullptr,missionReceiver=nullptr;
+struct Pending {ffx::speechq::DomainHandler handler=nullptr;ffx::speechq::Header header{};std::wstring data;};
 std::vector<Pending> pending;
 std::vector<std::wstring> spoken;
 std::vector<bool> interrupts;
+std::vector<float> tones;
 std::vector<ffx::speechq::Header> headers;
 // The production sink drops an item whose ticket changed before delivery.
 bool live(const ffx::speechq::Header& h){return !h.ticketSource || h.ticketSource->load()==h.ticket;}
@@ -152,7 +156,7 @@ void setup(){
 void drain(){
     decltype(memory) saved;memory.swap(saved);nativeOwner=false;
     auto packets=std::move(pending);pending.clear();
-    for(const auto& p:packets) if(receiver) receiver(p.header,p.data);
+    for(const auto& p:packets) if(p.handler) p.handler(p.header,p.data);
     memory.swap(saved);nativeOwner=true;
 }
 void invoke(Ffx2Only name,uintptr_t argument){
@@ -208,13 +212,22 @@ bool withdrawHook(HookListener listener){return hooks.erase(listener.target)!=0;
 void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool exclusive){
     check(key=='T' && !shift && !exclusive,"plain T repeats dialogue");repeatKey=action;repeatAvailable=available;
 }
+void navAudioTimingBeep(float frequency,unsigned capturedEpoch,Setting gate) {
+    check(!nativeOwner && capturedEpoch==epoch && gate==Setting::MissionCues,"mission cue uses the preparation owner and current epoch");
+    if(setting(gate)) tones.push_back(frequency);
+}
+void navAudioCancelGagazetBeep() {}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
-void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2DialogueDomain,"dialogue registers its own worker domain");receiver=fn;}
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){
+    check(domain==Ffx2DialogueDomain || domain==Ffx2MissionDomain,"readers register their own worker domains");
+    (domain==Ffx2MissionDomain?missionReceiver:receiver)=fn;
+}
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current){
-    check(nativeOwner,"snapshot queued on native owner");check(domain==Ffx2DialogueDomain,"snapshot uses dialogue domain");
+    check(nativeOwner,"snapshot queued on native owner");check(domain==Ffx2DialogueDomain || domain==Ffx2MissionDomain,"snapshot uses a registered domain");
     if(!queueAccepted)return false;
-    Pending p;p.header.generation=current;p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));
+    Pending p;p.handler=domain==Ffx2MissionDomain?missionReceiver:receiver;
+    p.header.generation=current;p.header.queuedAt=GetTickCount64();p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));
     pending.push_back(std::move(p));return true;
 }
 bool emitOwned(std::wstring text,const Header& header,const char*,bool,bool interrupt){
@@ -379,6 +392,46 @@ void guardChecks(){
     poke(at(Ffx2Only::BattlePhase),std::uint8_t{0});
     poke(at(Ffx2Only::FieldTextWindows),std::uint32_t{0});check(open().empty(),"an unregistered window is ignored");
 }
+constexpr auto Open=Ffx2Only::FieldTextOpen,Ready=Ffx2Only::FieldTextPage;
+constexpr auto Number=Ffx2Only::FieldNumberInput,Choice=Ffx2Only::FieldTextChoice;
+constexpr uintptr_t Windows=0x18ceb20,IconName=Labels;
+template<class T> void put(uintptr_t base,unsigned offset,T value) {poke(base+offset,value);}
+
+void missionImage() {
+    const auto listener=receiver;
+    const auto key=repeatKey;
+    const auto available=repeatAvailable;
+    auto previousHooks=std::move(hooks);
+    setup();
+    hooks=std::move(previousHooks);receiver=listener;repeatKey=key;repeatAvailable=available;
+    tones.clear();
+    memory[Charset].assign(0x80,'x');
+    memory[Charset][0]=' ';memory[Charset][1]='A';memory[Charset][2]='B';memory[Charset].push_back(0);
+}
+void iconBindings(bool pad,bool alternate,unsigned action,unsigned nativeIndex,const char* label) {
+    put(at(Ffx2Only::IconDevice),pad?1u:0u);
+    put(at(Ffx2Only::BindingLayout),static_cast<uint8_t>(alternate));
+    poke(IconConfig+(alternate?0x2e8:0x1a4)+4*(action+(pad?14u:0u)),nativeIndex);
+    region(IconName,std::vector<uint8_t>(label,label+std::strlen(label)+1));
+    poke(at(pad?Ffx2Only::PadNames:Ffx2Only::KeyNames)+4*nativeIndex,static_cast<uint32_t>(IconName));
+}
+
+void numberImage(uint32_t value,uint8_t cursor) {
+    poke(Window+0x130,static_cast<uint32_t>(at(Number)));poke(Window+0x14a,uint8_t{4});
+    poke(Window+0x148,cursor);poke(Window+0x150,value);
+}
+
+#include "ffx2_gagazet_fixture.inc"
+#include "ffx2_duty_calls_fixture.inc"
+#include "ffx2_story_fixture.inc"
+#include "ffx2_optional_fixture.inc"
+void missions() {
+    nativeProfile=NativeProfile::Ffx2;setup();
+    check(installFfx2Dialogue() && x2gagazet::install() && missionReceiver,"mission observer shares the installed dialogue reader");
+    if(!missionReceiver) return;
+    gagazetChecks();dutyChecks();missionStoryChecks();optionalChecks();
+}
+
 void tests(){
     nativeProfile=NativeProfile::Reference;hooks.clear();
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver&&!repeatKey,"FFX profile installs no dialogue reader");
@@ -394,4 +447,9 @@ void tests(){
     page(pageBytes({"Moved"}));check(open()==Lines{L"Moved"},"relocated tables speak");
 }
 }
-int main(){tests();std::printf("FFX-2 dialogue fixture: %d checks, %d failures.\n",checks,failures);return failures?1:0;}
+int main(int argc,char** argv) {
+    if(argc==2 && !std::strcmp(argv[1],"--missions")) missions();
+    else tests();
+    std::printf("FFX-2 %s fixture: %d checks, %d failures.\n",argc==2?"mission":"dialogue",checks,failures);
+    return failures?1:0;
+}
