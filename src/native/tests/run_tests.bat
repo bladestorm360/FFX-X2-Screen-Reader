@@ -170,6 +170,8 @@ if errorlevel 1 goto failed
 :ffx2lastmission
 .\ffx2_nav.exe --last-mission
 if errorlevel 1 goto failed
+.\ffx2_nav.exe --last-mission-optional-hook
+if errorlevel 1 goto failed
 if /I "%~1"=="--ffx2-last-mission" goto success
 if /I "%~1"=="--ffx2" goto success
 if /I "%~1"=="--ffx2-navigation" goto success
