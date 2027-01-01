@@ -102,7 +102,9 @@ void observe(bool) {}
 bool installFfx2LastMission() {check(readerInstalls%14==13,"Last Mission follows mission HUD");++readerInstalls;return false;}
 bool lmBrowserAvailable() {return false;}
 void observeLmDungeon() {++lmUpdates;}
-void ffx2DialogueFrame() {}
+bool systemMenu=false;unsigned dialogueFrames=0;
+bool ffx2SystemMenuOpen() {return systemMenu;}
+void ffx2DialogueFrame() {++dialogueFrames;}
 void pumpLmBrowserName() {check(lmUpdates==++lmPumps,"input observes dungeon transitions before pumping the browser");}
 bool x2nav::fieldWorld() {return ffx2MainStory();}
 void pumpFfx2Navigation() {}
@@ -151,6 +153,12 @@ int main() {
     modToggleRequests=1;serviceModToggle();
     check(modEnabled && modResumeEpoch==generation(),"resume publishes the new epoch");
     check(reads==2,"first enabled owner update after loading observes mode");
+    {
+        const auto counted=dialogueFrames;
+        systemMenu=true;serviceModToggle();systemMenu=false;
+        check(dialogueFrames==counted,"paused Escape menu updates do not count as dialogue gap frames");
+        serviceModToggle();check(dialogueFrames==counted+1,"unpaused input update counts one dialogue frame");
+    }
     modToggleRequests=2;serviceModToggle();
     check(modEnabled && modResumeEpoch==generation() && announcements==1,"rapid off/on preserves final state");
     menuInput=true;check(ffx2ModMenuAvailable(),"supported native menu allows F8");

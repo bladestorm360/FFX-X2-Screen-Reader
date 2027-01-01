@@ -45,7 +45,7 @@ bool ready=false,visible=false;
 unsigned epoch=0,last=Unknown;
 
 void observe(Event& e) {
-    if(!ready || !nativeGameThread() || e.epoch!=generation() || !ffx2MainStory()) return;
+    if(!ready || !nativeGameThread() || e.epoch!=generation() || (!ffx2MainStory() && !ffx2LastMission())) return;
     const auto movie=read<uintptr_t>(ffx2Address(Ffx2Only::EscMovie));
     const bool setter=e.rva==ffx2HookId(ffx2Rva(Ffx2Only::EscVisibility));
     if(!movie || movie>UINTPTR_MAX-0x70 || (setter && e.ecx!=movie)) return;
@@ -173,6 +173,7 @@ bool ffx2NativeMenuAcceptsInput() {
     const auto epoch=generation();
     return epoch==mainMenuInputEpoch || (overlay::visible && epoch==overlay::epoch);
 }
+bool ffx2SystemMenuOpen() {return overlay::visible && overlay::epoch==generation();}
 bool installFfx2TopMenu() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     const auto rva=ffx2Rva(Ffx2Only::TopMenuUpdate);

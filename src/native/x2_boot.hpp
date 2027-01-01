@@ -5,6 +5,7 @@ void startFfx2(bool& initializedHooks);
 // ffx2_menu_reader.cpp: hooks the top-level menu update and the HD Remaster
 // home menu, and speaks the focused item. False if no hook was installed.
 bool installFfx2TopMenu();
+bool ffx2SystemMenuOpen(); // Native owner. The Escape overlay is shown.
 // ffx2_title_reader.cpp: reads the active title row.
 bool installFfx2Title();
 // ffx2_config_reader.cpp: reads the main-story Config rows and values.
