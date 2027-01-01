@@ -155,7 +155,9 @@ bool submit(const State& s,bool requested,bool opening=false) {
     if(s.kind==Kind::Activity) {
         if(!requested && !activity::changed(s.activity,last.activity,opening)) return true;
         n.activity=s.activity;
-        if(!opening) n.before=last.activity;
+        // The Sky Slots panel returns as the bottom row stops; keep the reels.
+        if(!opening || (s.activity.mode==activity::Mode::Slots && last.activity.mode==activity::Mode::Reels))
+            n.before=last.activity;
         n.revision=requested?focusSerial.load():++focusSerial;
     }
     if(s.kind==Kind::Story) {

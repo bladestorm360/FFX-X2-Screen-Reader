@@ -18,10 +18,15 @@ inline bool different(const Focus& a,const Focus& b) {
     return a.kind!=b.kind || a.number!=b.number || a.trait!=b.trait ||
         a.amount!=b.amount || a.stock!=b.stock || a.price!=b.price;
 }
-inline bool wager(Mode m) {return m==Mode::Bet || m==Mode::Win || m==Mode::Double || m==Mode::Stake;}
+inline bool wager(Mode m) {return m==Mode::Bet || m==Mode::Win || m==Mode::Double || m==Mode::Stake || m==Mode::Slots;}
 inline bool changed(const Frame& s,const Frame& old,bool opening) {
-    if(opening) return !wager(s.mode);
+    // A spin opens with every row moving. Stopped reels left from the last
+    // spin stay silent until the next spin.
+    if(opening && s.mode==Mode::Slots && old.mode==Mode::Reels) return s.value[5] && !old.value[2];
+    if(opening) return s.mode==Mode::Reels?!s.value[0] && !s.value[1] && !s.value[2]:!wager(s.mode);
     if(urgent(s.seconds,s.fraction,old.seconds,old.fraction) || s.seconds>old.seconds) return true;
+    if(s.mode==Mode::Slots)
+        return s.value[0]!=old.value[0] || s.value[1]!=old.value[1] || s.value[2]!=old.value[2];
     if(s.mode==Mode::Gauntlet)
         return s.value[0]!=old.value[0] || s.value[2]!=old.value[2] ||
             (s.value[1]!=old.value[1] && (s.value[1]<=2 || s.value[1]>old.value[1]));
@@ -115,6 +120,22 @@ inline std::wstring course(const Frame& s,const Frame& old,bool full,bool timed,
     }
     return text;
 }
+// Sky Slots fiends by reel model 4124-4130 (battle/kernel/monster.bin 28-34).
+inline std::wstring reels(const Frame& s,const Frame& old,bool full) {
+    static constexpr const wchar_t* fiends[]={L"Divebeak",L"Peregrine",L"Aquila",L"Death Dauber",
+        L"Assassin Bee",L"Aculeate",L"Vespa"};
+    static constexpr const wchar_t* rows[]={L"Top",L"Middle",L"Bottom"};
+    const auto& v=s.value;
+    if(!v[0] && !v[1] && !v[2]) return L"Reels spinning.";
+    std::wstring text;
+    for(unsigned r=0;r<3;++r) {
+        if(!full && (!v[r] || v[r]==old.value[r])) continue;
+        if(!text.empty()) text+=L' ';
+        text+=std::wstring(rows[r])+L", "+(v[r]?fiends[v[r]-4124]:L"moving")+L".";
+    }
+    if(v[0] && v[0]==v[1] && v[1]==v[2]) text+=L" All three match.";
+    return text;
+}
 inline std::wstring describe(const Frame& s,const Frame& old,bool requested,float& tone) {
     using std::to_wstring;
     const bool fresh=s.mode!=old.mode,full=requested || fresh;
@@ -158,6 +179,12 @@ inline std::wstring describe(const Frame& s,const Frame& old,bool requested,floa
     if(wager(s.mode)) {
         tone=880;
         if(s.mode==Mode::Bet) return L"Bet "+num(0)+L". Credits left "+num(1)+L".";
+        if(s.mode==Mode::Slots && fresh && !requested && old.mode==Mode::Reels) {
+            Frame spin;spin.mode=Mode::Reels;
+            for(unsigned r=0;r<3;++r) spin.value[r]=v[3+r];
+            return reels(spin,old,false);
+        }
+        if(s.mode==Mode::Slots) return L"Tickets "+num(0)+L". Cost "+num(1)+L". Credits left "+num(2)+L".";
         const auto prefix=s.mode==Mode::Win?L"Entrant "+num(4)+L". ":s.mode==Mode::Double?
             L"Entrants "+num(4)+L" and "+num(5)+L". ":L"Credits "+num(4)+L". ";
         return prefix+L"Tickets "+num(0)+L" of "+num(2)+L". Cost "+num(3)+L" credits.";
@@ -167,6 +194,7 @@ inline std::wstring describe(const Frame& s,const Frame& old,bool requested,floa
         return L"Gull Force. Stage "+num(0)+L", "+num(1)+L". Hits "+num(3)+L" of "+num(2)+L". Misses "+num(4)+L".";
     }
     if(s.mode==Mode::Tally) {tone=880;return L"Time tally "+num(0)+L".";}
+    if(s.mode==Mode::Reels) return reels(s,old,full);
     if(s.mode==Mode::Monkey) {
         if(!fresh) tone=v[1]>old.value[1]?1100.f:v[1]<old.value[1]?660.f:880.f;
         return L"Weight "+num(1)+L" of "+num(0)+L". Chests "+num(2)+L". Rikku "+num(5)+L". Paine "+

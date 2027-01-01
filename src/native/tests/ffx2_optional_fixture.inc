@@ -166,6 +166,50 @@ void calm() {
     value(2,0,0x31,20);value(2,1,0x31,240);tick();
     check(tones==std::vector<float>{880} && line(L"Bet 20. Credits left 240."),"wager edits");
     memory[windowAt(2)][0]=0;
+    panel(2,77,{{18,0x3012},{41,0x3112},{75,0x3212}});
+    value(2,0,0x2d,0);value(2,1,0x2d,0);value(2,2,0x30,98);tick();review();
+    check(line(L"Tickets 0. Cost 0. Credits left 98."),"Sky Slots purchase review");
+    value(2,0,0x2d,1);value(2,1,0x2d,1);value(2,2,0x30,97);tick();
+    check(line(L"Tickets 1. Cost 1. Credits left 97."),"Sky Slots ticket purchase");
+    memory[windowAt(2)][0]=0;
+    {
+        // Sky Slots reels: three rows of nine fiends pass the cursor at x -434.
+        const uintptr_t actors=0x44000000,count=at(Ffx2Only::FieldActorCount);
+        memory[actors].assign(28*Ffx2ActorStride,0);memory[count].resize(8);
+        put<unsigned>(count,0,28u);put<unsigned>(count,4,static_cast<unsigned>(actors));
+        const auto reel=[&](unsigned i,unsigned model,float x,float y,float speed) {
+            const auto offset=i*Ffx2ActorStride;
+            put<uint16_t>(actors,offset,static_cast<uint16_t>(model));memory[actors][offset+2]=1;
+            put<float>(actors,offset+0xc,x);put<float>(actors,offset+0x10,y);put<float>(actors,offset+0x154,speed);
+        };
+        const auto spin=[&](unsigned stopped,unsigned bottom) {
+            reel(27,20567,-434,40,0);
+            for(unsigned i=0;i<27;++i) {
+                const unsigned row=i/9,k=i%9;
+                reel(i,k!=4?4128:row==2?bottom:4125,-434.f+(float(k)-4)*50,10.f+20*row,row<stopped?0.f:80.f);
+            }
+        };
+        spin(0,4125);tick();
+        check(line(L"Reels spinning."),"Sky Slots spin start");
+        spin(1,4125);tick();
+        check(line(L"Top, Peregrine."),"Sky Slots top row stops");
+        spin(2,4125);tick();spin(3,4125);tick();
+        check(line(L"Bottom, Peregrine. All three match."),"Sky Slots matching column");
+        review();
+        check(line(L"Top, Peregrine. Middle, Peregrine. Bottom, Peregrine. All three match."),"Sky Slots reel review");
+        spin(0,4130);tick();spin(3,4130);tick();
+        check(line(L"Top, Peregrine. Middle, Peregrine. Bottom, Vespa."),"Sky Slots stops in one frame");
+        spin(0,4128);tick();spin(2,4128);tick();
+        panel(2,77,{{18,0x3012},{41,0x3112},{75,0x3212}});
+        value(2,0,0x2d,0);value(2,1,0x2d,0);value(2,2,0x30,96);spin(3,4128);tick();
+        check(line(L"Bottom, Assassin Bee."),"Sky Slots bottom row stops as the purchase panel returns");
+        spin(3,4125);tick();
+        check(!line(L"Tickets 0. Cost 0. Credits left 96."),"reel changes keep the purchase panel quiet");
+        value(2,0,0x2d,1);value(2,1,0x2d,1);value(2,2,0x30,95);tick();
+        check(line(L"Tickets 1. Cost 1. Credits left 95."),"purchase after a spin");
+        memory[windowAt(2)][0]=0;
+        put<unsigned>(count,0,0u);tick();
+    }
     panel(3,167,{{22,0x3012},{54,0x3112},{80,0x3212},{104,0x3312},{121,0x3412}});
     value(3,0,1,2);value(3,1,0x2b,3);value(3,2,1,10);value(3,3,1,9);value(3,4,0x2d,30);tick();review();
     check(line(L"Entrant 2. Tickets 3 of 9. Cost 30 credits."),"Lupine win wager");
@@ -179,6 +223,11 @@ void calm() {
     memory[windowAt(3)][0]=0;
     panel(5,32,{{25,0x3012}});value(5,0,0x2e,500);tick();
     check(line(L"Time tally 500."),"time tally");
+    panel(3,157,{{32,0x3012},{58,0x3112},{82,0x3212},{102,0x3312},{111,0x3412}});
+    value(3,0,0x2b,1);value(3,1,1,1);value(3,2,1,5);value(3,3,1,99);value(3,4,0x2d,1);tick();
+    value(3,0,0x2b,2);value(3,4,0x2d,2);tick();
+    check(line(L"Credits 99. Tickets 2 of 5. Cost 2 credits."),"Reptile Run wager over the time tally");
+    memory[windowAt(3)][0]=0;
     memory[windowAt(5)][0]=0;
     panel(4,21,{{19,0x3012}});value(4,0,0x2e,31);tick();
     value(4,0,0x2e,30);tick();check(line(L"Reptile Run. Time left 30.") && latestTone()==660,"tally units, not invented seconds");

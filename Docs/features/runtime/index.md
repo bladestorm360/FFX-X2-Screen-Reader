@@ -236,6 +236,14 @@ round and satisfaction. T reviews the visible totals. Check that the final
 total survives the HUD closing at round 15. Other supported story and optional
 HUDs use the same input observer.
 
+At the Sky Slots machine, add and clear tickets. Each change reads the ticket
+count, cost and credits left. During a spin, listen for "Reels spinning", then
+the fiend in the cursor column as each row stops, and "All three match" for a
+full column. The purchase panel returns as the bottom row stops; that row must
+still speak. T reviews all three rows. At Reptile Run, add tickets while the
+time tally stays up behind the wager panel; each change reads credits, tickets
+and cost.
+
 Installed-data replays check script and text tokens. Synthetic fixtures
 exercise capture and preparation under queue refusal and rapid focus changes.
 Audible timing requires gameplay.

@@ -3,11 +3,14 @@
 // Main-story PInput owner only. Never retain a window, worker or bank
 // address in a speech packet. See Docs/ffx2-minigames.md.
 #include "ffx2_story.hpp"
+#include "profile.hpp"
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace ffx::activity {
 enum class Mode {None,Dig,Sand,Rescue,Chase,Machina,Gauntlet,Tower,Tickets,Balloons,
-    Ranch,Real,Cactuar,Coin,Board,Bet,Win,Double,Stake,Monkey,Run,Tally,Gull};
+    Ranch,Real,Cactuar,Coin,Board,Bet,Win,Double,Stake,Monkey,Run,Tally,Gull,Slots,Reels};
 enum class Trait {None,Quota,Gil,Haul,Item,Coin,RareItem,RareCoin,CountEcho,MultEcho,
     GainGil,LoseGil,GainCoin,LoseCoin};
 struct Focus {
@@ -233,6 +236,52 @@ inline bool wagers(Page panel,Frame& out) {
     return v[0]<=v[2] && v[2]<=9999 && v[1]<=9999 && v[3]==v[0]*v[1] &&
            (first?v[4]>=1 && v[4]<=5:v[4]<=99999999) && (!both || (v[5]>=1 && v[5]<=5 && v[5]!=v[4]));
 }
+// Sky Slots reels are field actors: three rows of nine fiends (models
+// 4124-4130) fly past a column cursor (model 20567). Rows stop top to bottom,
+// and a stopped fiend has speed 0 at +0x154 (live 2026-12-26). value[0..2]
+// holds the model in the cursor column per row, top first, or 0 while that
+// row still moves.
+inline bool reels(Frame& out) {
+    const auto base=address(0);
+    const auto actors=read<uintptr_t>(base+ffx2Rva(Ffx2Only::FieldActors));
+    const auto count=read<unsigned>(base+ffx2Rva(Ffx2Only::FieldActorCount));
+    if(!actors || !count || count>Ffx2ActorLimit) return false;
+    struct Fiend {float x,y;unsigned model;bool moving;};
+    std::array<Fiend,27> fiends;
+    unsigned found=0;
+    float column=NAN;
+    for(unsigned i=0;i<count;++i) {
+        const auto actor=actors+i*Ffx2ActorStride;
+        const auto model=read<uint16_t>(actor);
+        if(!read<uint8_t>(actor+2) || (model!=20567 && (model<4124 || model>4130))) continue;
+        float pos[2],speed;
+        if(!copy(actor+0xc,pos,sizeof pos) || !copy(actor+0x154,&speed,sizeof speed) ||
+           !std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(speed)) return false;
+        if(model==20567) column=pos[0];
+        else if(found<fiends.size()) fiends[found++]={pos[0],pos[1],model,speed!=0};
+        else return false;
+    }
+    if(found!=fiends.size() || !std::isfinite(column)) return false;
+    struct Row {float y=NAN,gap=INFINITY;unsigned model=0,size=0;bool moving=false;};
+    std::array<Row,3> rows{};
+    for(unsigned i=0;i<found;++i) {
+        const auto& f=fiends[i];
+        unsigned r=0;
+        while(r<rows.size() && rows[r].size && std::fabs(rows[r].y-f.y)>=1) ++r;
+        if(r==rows.size()) return false;
+        auto& row=rows[r];
+        if(!row.size) row.y=f.y;
+        ++row.size;row.moving|=f.moving;
+        if(std::fabs(f.x-column)<row.gap) {row.gap=std::fabs(f.x-column);row.model=f.model;}
+    }
+    std::sort(rows.begin(),rows.end(),[](const Row& a,const Row& b){return a.y<b.y;});
+    out.mode=Mode::Reels;
+    for(unsigned r=0;r<rows.size();++r) {
+        if(rows[r].size!=9) return false;
+        out.value[r]=rows[r].moving?0:rows[r].model;
+    }
+    return true;
+}
 inline bool calm(PageAt page,Frame& out,unsigned& slots) {
     const Page status{page(4)},stage{page(3)},weight{page(1)},bet{page(2)},tally{page(5)};
     if(status.field() && status.token(19,0) && status.end(21)) {
@@ -259,6 +308,8 @@ inline bool calm(PageAt page,Frame& out,unsigned& slots) {
         return out.value[0]>0 && out.value[4]<100;
     }
     if(tally.field() && tally.token(25,0) && tally.end(32)) {
+        // Reptile Run shows the tally behind its wager panel.
+        if(wagers(stage,out)) {slots=1<<5;return true;}
         out.mode=Mode::Tally;out.value[0]=Values(5).number(0,0x2e);slots=1<<5;
         return out.value[0]<=999999;
     }
@@ -268,7 +319,17 @@ inline bool calm(PageAt page,Frame& out,unsigned& slots) {
         out.mode=Mode::Bet;out.value={credits.number(0,0x31),credits.number(1,0x31)};
         return out.value[0]<=1000 && out.value[1]<=99999999;
     }
-    return wagers(stage,out);
+    // Sky Slots ticket purchase (nagi0000 page 236): tickets, cost, credits left.
+    if(bet.field() && bet.token(18,0) && bet.token(41,1) && bet.token(75,2) && bet.end(77)) {
+        const Values tickets(2);
+        Frame spin;
+        // The panel returns in the frame the bottom row stops; keep that row.
+        const bool stopped=reels(spin);
+        out.mode=Mode::Slots;out.value={tickets.number(0,0x2d),tickets.number(1,0x2d),tickets.number(2,0x30),
+            stopped?spin.value[0]:0,stopped?spin.value[1]:0,stopped?spin.value[2]:0};
+        return out.value[0]<=99 && out.value[1]<=99999 && out.value[2]<=99999999;
+    }
+    return reels(out) || wagers(stage,out);
 }
 inline bool capture(const story::Script& script,PageAt page,Frame& out,unsigned& slots) {
     const unsigned room=script.id.room;
