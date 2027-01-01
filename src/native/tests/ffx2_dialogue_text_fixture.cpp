@@ -15,7 +15,7 @@ ffx::ffx2text::FieldPage page(std::initializer_list<std::uint8_t> source) {
     ffx::ffx2text::Charset charset;
     charset.glyphs.resize(0xd1,".");
     charset.glyphs[0]=" ";charset.glyphs[1]="A";charset.glyphs[2]="B";
-    charset.glyphs[3]="\xc3\xa9";charset.glyphs[0xd0]="Z";
+    charset.glyphs[3]="\xc3\xa9";charset.glyphs[0xd0]="Z";charset.glyphs[0xfe-0x30]="-";
     const std::vector<std::uint8_t> bytes(source);
     return ffx::ffx2text::decodeFieldPage(bytes.data(),bytes.size(),charset);
 }
@@ -48,6 +48,17 @@ int main() {
     expect(p.valid && p.prompt=="AB","highlight and colour controls each skip exactly one operand, including zero and large values");
     p=page({0x10,0x30,0x31,0x07,0x54,0x32,0x30,0x07,0x54,0x31,0x03,0x10,0x31,0x07,0x54,0x32,0});
     expect(p.valid && p.choices[0]=="A B A" && p.choices[1]=="B","column moves in YRP rows become single word breaks");
+    p=page({0x07,0x31,0x31,0x03,0x32,0x07,0x32,0x31,0});
+    expect(p.valid && p.prompt=="A B A","centred and right-aligned text is a separate word");
+    p=page({0x31,0x03,0xfe,0xfe,0xfe,0x03,0x32,0});
+    expect(p.valid && p.prompt=="A B" && p.lines.size()==3 && p.lines[1].empty(),"dash divider lines stay silent and keep their line");
+    p=page({0x31,0x40,0x40,0x40,0x40,0x40,0x30,0x32,0x03,0x31,0x40,0x40,0x40,0x32,0});
+    expect(p.valid && p.prompt=="A: B A...B","dot leaders read as a colon and an ellipsis stays");
+    p=page({0x31,0x03,0x10,0x30,0x31,0x10,0xff,0x40,0x30,0x32,0x03,0x10,0x31,0x32,0x10,0xff,0x40,0x30,0x31,0});
+    expect(p.valid && p.prompt=="A" && p.choices[0]=="A. B" && p.choices[1]=="B. A",
+           "text after a row end marker stays on that row until the line ends");
+    p=page({0x10,0x30,0x31,0x10,0xff,0x03,0x32,0});
+    expect(p.valid && p.choices[0]=="A" && p.prompt=="B","a line after a closed row returns to the prompt");
     p=page({0x07,0x40,0x0a,0x48,0x0a,0x50,0x07,0xdc,0x0b,0x36,0});
     expect(!p.valid,"button icon remains unresolved without captured key labels");
     expect(!page({0x31,0x10}).valid && !page({0x31,0x2c}).valid,"truncated controls fail closed");
@@ -86,7 +97,9 @@ int main() {
     m=fieldMacro(0x1d,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x24 && m.index==0xd0,"token 1d pages by 0xd0");
     m=fieldMacro(0x21,0x31);expect(m.source==MacroSource::Bank && m.bankOffset==0x34 && m.index==0xd1,"token 21");
     m=fieldMacro(0x1f,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x2c && m.index==0xd0,"token 1f");
-    for(const auto code:{0x11,0x14,0x15,0x17,0x18,0x22,0x23,0x25})
+    const auto accessory=fieldMacro(0x17,0xa2);
+    expect(accessory.source==MacroSource::Accessory && accessory.index==0x72,"token 17 names an accessory, as in the Calm Lands prize list");
+    for(const auto code:{0x11,0x14,0x15,0x18,0x22,0x23,0x25})
         expect(fieldMacro(static_cast<std::uint8_t>(code),0x30).source==MacroSource::None,"formatted or unknown tokens stay unresolved");
     expect(fieldMacro(0x16,0x2f).source==MacroSource::None,"parameter below 0x30 is refused");
     m=fieldMacro(0x12,0x4f);expect(m.source==MacroSource::Value && m.index==0x1f,"token 12 below 0x50 is a value record");

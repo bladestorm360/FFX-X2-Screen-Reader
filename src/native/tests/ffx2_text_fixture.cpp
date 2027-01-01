@@ -84,6 +84,12 @@ int main() {
     const unsigned char cut[]={0x3b,0x12};
     expect(decode(cut,sizeof cut,charset,&values).empty(),"truncated value control refuses the text");
 
+    {
+        std::string marks="Drake's (D)Flame Breath! (P)Hit (-)Lure (M) attack (X)Y ()";
+        ffx::ffx2text::dropAbilityMarks(marks);
+        expect(marks=="Drake's Flame Breath! Hit Lure (M) attack (X)Y ()","ability marks before a name are dropped");
+    }
+
     // Malformed tables are refused.
     Charset bad;
     const unsigned char truncated[]={0x41,0xE2,0x80};

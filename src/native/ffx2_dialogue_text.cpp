@@ -1,16 +1,23 @@
 // FFX-2 field dialogue decoder; see ffx2_dialogue_text.hpp.
 #if defined(FFX2_SUPPORT) && FFX2_SUPPORT
 #include "ffx2_dialogue_text.hpp"
+#include <algorithm>
 namespace ffx::ffx2text {
 namespace {
 void flatten(std::string& text) {
     std::string result;
     bool space=false;
-    for(const auto c:text) {
+    for(std::size_t at=0;at<text.size();++at) {
+        const auto c=text[at];
         if(c==' ' || c=='\r' || c=='\n' || c=='\t') {space=!result.empty();continue;}
+        // A dot leader pairs a label with its value, as on the Calm Lands
+        // help pages. Read it as a colon; a three-dot ellipsis stays.
+        const auto end=c=='.'?std::min(text.find_first_not_of('.',at),text.size()):at;
+        if(end-at>=4) {result+=':';at=end-1;space=true;continue;}
         if(space) result+=' ';
         result+=c;space=false;
     }
+    dropAbilityMarks(result);
     text=std::move(result);
 }
 }
@@ -18,6 +25,7 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
     FieldPage page;
     if(!bytes || !length || length>4096) return page;
     int row=-1;
+    bool rowToLineEnd=false;
     std::string line;
     struct Text {
         std::string& target;std::string& line;
@@ -26,7 +34,17 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         void operator+=(char more) {target+=more;line+=more;}
     };
     auto text=[&]() {return Text{row<0?page.prompt:page.choices[row],line};};
-    auto endLine=[&]() {flatten(line);page.lines.push_back(std::move(line));line.clear();};
+    auto endLine=[&]() {
+        // A line of dashes draws a divider, as on the excavation results.
+        // Keep its line slot so later rows keep their line numbers.
+        if(line.size()>=3 && line.find('-')!=std::string::npos && line.find_first_not_of("- ")==std::string::npos) {
+            auto& target=row<0?page.prompt:page.choices[row];
+            if(target.size()>=line.size() && !target.compare(target.size()-line.size(),line.size(),line))
+                target.erase(target.size()-line.size());
+            line.clear();
+        }
+        flatten(line);page.lines.push_back(std::move(line));line.clear();
+    };
     for(std::size_t at=0;at<length;) {
         const auto code=bytes[at++];
         if(code<=2) {
@@ -35,7 +53,11 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
             endLine();
             page.valid=true;return page;
         }
-        if(code==3) {text()+=' ';endLine();continue;}
+        if(code==3) {
+            text()+=' ';endLine();
+            if(rowToLineEnd) {row=-1;rowToLineEnd=false;}
+            continue;
+        }
         if(code==5) continue;
         // The 39A7B0 control branch changes presentation, not text content.
         if(code==0x07 || code==0x09 || code==0x0a || code==0x0c || code==0x0e) {
@@ -55,7 +77,13 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         if(code==0x10) {
             if(at==length) return {};
             const auto marker=bytes[at++];
-            if(marker==0xff) row=-1;
+            // Text that follows the end marker on the same line stays on the
+            // row, as in the Lupine Dash "1: 1.49" entrant odds (nagi0000 217).
+            rowToLineEnd=false;
+            if(marker==0xff) {
+                rowToLineEnd=row>=0 && at<length && bytes[at]>=0x2c;
+                if(!rowToLineEnd) row=-1;
+            }
             else if(marker>=0x30 && marker<0x30+ChoiceLimit) {
                 row=marker-0x30;page.selector=true;page.choiceLines[row]=static_cast<unsigned>(page.lines.size());
             }
@@ -96,6 +124,7 @@ FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter) {
     switch(code) {
     case 0x13: return p<=0x16?FieldMacro{MacroSource::Character,0,p}:FieldMacro{}; // 0x20c470
     case 0x16: return {MacroSource::Item,0,p};                                      // 0x21de70
+    case 0x17: return {MacroSource::Accessory,0,p};                                 // 0x21de50
     case 0x19: case 0x1a: case 0x1b: return {MacroSource::Bank,code*4u-0x4cu,p};
     case 0x24: return {MacroSource::Bank,0x18,p+0xcf};
     case 0x1c: case 0x1d: return {MacroSource::Bank,0x24,(code-0x1cu)*0xd0+p};

@@ -26,7 +26,7 @@ FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&,const F
 // Table-backed tokens of getter 0x399fd0: names, token 12 value records and
 // token 12 button text. Other formatted tokens stay unresolved, so the
 // decoder refuses their page.
-enum class MacroSource {None,Character,Item,Bank,Value,Button,AutoAbility};
+enum class MacroSource {None,Character,Item,Bank,Value,Button,AutoAbility,Accessory};
 struct FieldMacro {MacroSource source=MacroSource::None;unsigned bankOffset=0,index=0;};
 FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter);
 // Native time token snapshot. Components are validated seconds/final units;

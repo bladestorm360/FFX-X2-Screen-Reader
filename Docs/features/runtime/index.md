@@ -244,6 +244,12 @@ still speak. T reviews all three rows. At Reptile Run, add tickets while the
 time tally stays up behind the wager panel; each change reads credits, tickets
 and cost.
 
+Field pages read a dot leader as a colon, as on the Calm Lands help pages,
+and name the accessory prizes in the Calm Lands trade list. The Lupine Dash
+entrant choice reads each number with its odds, such as "1: 1.11". The
+Bikanel excavation results read each label with its value and skip dash
+dividers. Last Mission ability names drop their category mark, such as "(D)".
+
 Installed-data replays check script and text tokens. Synthetic fixtures
 exercise capture and preparation under queue refusal and rapid focus changes.
 Audible timing requires gameplay.
