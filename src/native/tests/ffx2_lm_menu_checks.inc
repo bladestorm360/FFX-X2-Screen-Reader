@@ -64,6 +64,12 @@ void dungeonMenus() {
     open(3,0x179890,7);
     autoDetail(0);
     put(at(K::LastMissionFlag),uint8_t{1});
+    Event shared{};shared.epoch=epoch;shared.args[0]=panel(3);
+    shared.before[0]=11;shared.before[1]=12;shared.before[2]=13;
+    const auto panelHook=sites.at(ffx2HookId(ffx2Rva(K::PanelUpdate)));
+    panelHook.before(shared);
+    check(shared.before[0]==11 && shared.before[1]==12 && shared.before[2]==13,
+        "the Last Mission listener preserves the garment grid's saved state");
     check(focus(3,0)==L"Pack" && speechq::repeatLine==L"Pack. Inspect pack.","dungeon menu uses selected message and F11 help");
     check(focus(3,0).empty(),"stationary dungeon panel stays quiet");
     navigationCaptureAllowed=false;

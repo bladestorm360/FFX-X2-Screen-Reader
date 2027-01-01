@@ -1,5 +1,8 @@
 #include "ffx2_lm_menu.hpp"
 #if FFX2_SUPPORT
+// This reader uses the shared ListVisit and focus speech helpers. It keeps a
+// dungeon-specific ticket because floor transitions retire its rows and opening
+// a dungeon panel also retires pending dungeon browser speech.
 #include "ffx2_lm.hpp"
 #include "ffx2_lm_nodes.hpp"
 #include "ffx2_menu_speech.hpp"
@@ -27,6 +30,8 @@ inline uintptr_t panelAt(unsigned n) {return address(0)+0x16c9a00+n*0x60;}
 
 struct Panel {unsigned number,callback,limit;};
 inline constexpr unsigned Confirm=25,ConfirmPrompt=0x9058;
+// PanelUpdate shares Event::before. The grid node listener uses slots 0 through 2.
+constexpr unsigned EntryRowSlot=3;
 inline constexpr Panel Panels[]={
     {3,0x179890,7}, {4,0x178a40,20}, {5,0x178700,20}, {8,0x178bc0,20},
     // Panel 9 page 3 holds Remove alone as row 20.
@@ -207,7 +212,7 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
     // A qualified selector can resolve the new ID before committing +8.
     // Accept either endpoint of this update, never an intermediate cursor.
     if(observed.panel!=n || observed.epoch!=update.epoch) return 0;
-    const auto entryRow=static_cast<unsigned>(update.before[0]);
+    const auto entryRow=static_cast<unsigned>(update.before[EntryRowSlot]);
     return observed.cursor==row || (entryRow!=0xffff && observed.cursor==entryRow)?observed.id:0;
 }
 
@@ -321,10 +326,10 @@ void observe(Event& e) {
 
 
 void beforePanel(Event& e) {
-    e.before[0]=0xffff;
+    e.before[EntryRowSlot]=0xffff;
     if(!eligible(e) || !lmDungeon()) return;
     observed={};
-    e.before[0]=read<uint16_t>(e.args[0]+8,0xffff);
+    e.before[EntryRowSlot]=read<uint16_t>(e.args[0]+8,0xffff);
 }
 
 void afterPanel(Event& e) {

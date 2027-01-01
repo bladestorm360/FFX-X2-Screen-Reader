@@ -261,6 +261,9 @@ void chooserChecks(){
     poke(chooser+5,std::uint8_t{1});
     const auto list=at(Ffx2Only::GridListPanel);
     poke(list+0x3c,static_cast<std::uint32_t>(at(Ffx2Only::AbilityDressphereChooserCallback)));poke(list+0x1e,std::uint16_t{2});
+    put(at(Ffx2Only::LastMissionFlag),std::uint8_t{1});
+    check(update(Ffx2Only::GridListPanel).empty(),"Last Mission rejects a story chooser even when its panel and callback match");
+    put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
     check(update(Ffx2Only::GridListPanel)==L"Gunner. Fires guns.","the Abilities dressphere chooser speaks dressphere and help");
     check(update(Ffx2Only::GridListPanel,[&]{cursor(list,1);put(at(Ffx2Only::MenuCharacter),std::uint32_t{4});})==L"Gun Mage",
         "other characters get no dressphere help");

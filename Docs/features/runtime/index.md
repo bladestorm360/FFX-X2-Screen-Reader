@@ -243,23 +243,41 @@ Audible timing requires gameplay.
 ### Opt-in FFX-2 Last Mission
 
 The Last Mission flag qualifies the dungeon independently of main-story mode.
-All dungeon runtime and menu hook signatures are checked before attachment.
-The verified island uses the field navigator. In the dungeon, M reads position
+All required dungeon hook signatures are checked before the group attaches.
+Popup speech and the wall cue each qualify independently. The verified island
+uses the field navigator. In the dungeon, M reads position
 and facing. Shift+M reads adjacent squares. Grave and brackets browse revealed
 markers and frontiers. P reads distance. Backslash describes a route over
 discovered floor. Type-7 traps stay excluded until their reveal state is
 confirmed. The preparation worker requests a marker name on the next native
-update. The native owner rechecks the marker before copying its name. Changing
-floors retires pending speech and labels.
+update. The native owner rechecks the marker before copying its name. The floor
+write and native input update retire pending speech and labels on a floor or
+dungeon change. Checking key availability leaves the current visit alone.
 
-Open the tutorial choice, then browse Items, Dresses, Abilities, Status, Sort
-and Config on a dungeon floor. Move between rows and use F11 for full row help.
-Open and cancel an item action. Check both rows of dress confirmation and move
-quickly through a paged list. On a shop floor, compare the item and price with
-the focused row. Check a wall press, an action popup, HP changes and defeat
-speech during play. Ride to another floor and rescan. Compare main-story speech
-on the same build. Last Mission Save/Load row speech, secret floor labels and a
-separate floor-clear announcement remain open.
+Gameplay checks, in order:
+
+1. From a tower save near a repeatable interaction, trigger the same message
+   twice. Let the first message clear before repeating the action. Expect one
+   announcement per interaction. Leave a message visible and listen for
+   duplicate announcements from redraws.
+2. Defeat an enemy and listen for damage followed by one defeat announcement.
+   The defeat includes EXP when the award is positive. Check HP changes, a
+   wall press and an action popup.
+3. Browse a revealed destination, then start a name or distance review and
+   immediately leave or ride to another floor. Once the new floor takes over,
+   expect no speech from the old visit. Rescan on the new floor.
+4. Open the tutorial choice, then browse Items, Dresses, Abilities, Status,
+   Sort and Config. Move between rows and use F11 for full row help. Open and
+   cancel an item action. Check both dress confirmation rows and move quickly
+   through a paged list. On a shop floor, check that the focused row names the
+   matching item and price. Compare main-story dialogue and garment-grid
+   chooser speech on the same build.
+
+Synthetic fixtures exercise dialogue redraws, defeat wording and missing
+records, optional hook refusal, shared panel callbacks and visit retirement.
+Native event timing and audible delivery still need gameplay confirmation.
+Last Mission Save/Load row speech, secret floor labels and a separate floor-clear
+announcement remain open.
 
 ### Opt-in FFX-2 main-story battle speech
 

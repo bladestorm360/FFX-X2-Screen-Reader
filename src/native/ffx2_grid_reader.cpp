@@ -48,7 +48,8 @@ struct GridSnapshot {
 
 // Panel addresses, set once by installFfx2Grid before any hook runs.
 // PanelUpdate runs for every registered panel each frame, so each handler
-// compares its panel before reading game memory.
+// compares its panel before reading game memory. Event::before slots 0 through
+// 2 belong to the grid node listener. Last Mission saves its entry row in slot 3.
 struct Panels {uintptr_t gridList=0,dressphereMenu=0,node=0;};
 Panels panels;
 // One chooser visit: the update path runs every frame.
