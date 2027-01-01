@@ -78,7 +78,7 @@ static_assert(std::atomic<Review>::is_always_lock_free);
 struct Remembered {Review page;std::wstring text;};
 ProcessStorage<Remembered> remembered;
 // Preparation worker only. A superseded first capture cannot lose the prompt.
-std::array<unsigned,SlotLimit> promptPages{};
+std::array<unsigned,SlotLimit> promptPages{},choicePages{};
 unsigned workerEpoch=0;
 
 unsigned nameText(const ffx2text::FieldMacro& macro,std::uint8_t* text);
@@ -353,13 +353,15 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     if(speechq::ownedSnapshot(header,owned,request)) {repeatRemembered(header,request);return;}
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
-    if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
-    // Rows and digits carry the slot version; any newer capture retires them.
+    if(p.slot>=SlotLimit) return;
+    // Choice speech requires the current row; the prompt only needs its page.
     auto row=header;row.ticketSource=&versions[p.slot];row.ticket=p.version;
     if(p.number) {
-        speechq::emitOwned(numberSpeech(p),row,"ffx2-dialogue-number",false,p.interrupt);
+        if(p.version==versions[p.slot].load())
+            speechq::emitOwned(numberSpeech(p),row,"ffx2-dialogue-number",false,p.interrupt);
         return;
     }
+    if(p.page!=openPages[p.slot].load()) return;
     if(!p.textLength || p.textLength>p.text.size()) return;
     ffx2text::Charset charset;
     if(p.charsetLength>p.charset.size() || !ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
@@ -367,13 +369,13 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     const auto length=markSpeaker(text.data(),p.textLength,static_cast<unsigned>(text.size()),p.speaker);
     const auto page=ffx2text::decodeFieldPage(text.data(),length,charset,p.times,p.icons);
     recordLog("FFX-2 dialogue slot=%u valid=%d capture-ms=%llu preparation-age-ms=%llu",p.slot,page.valid,p.captureMs,GetTickCount64()-p.copiedAt);
-    if(!page.valid || header.generation!=generation() || p.version!=versions[p.slot].load()) return;
-    if(workerEpoch!=header.generation) {promptPages={};workerEpoch=header.generation;}
+    if(!page.valid || header.generation!=generation() || p.page!=openPages[p.slot].load()) return;
+    if(workerEpoch!=header.generation) {promptPages={};choicePages={};workerEpoch=header.generation;}
     const bool opening=promptPages[p.slot]!=p.page;
     if(opening && !page.prompt.empty()) {
         auto prompt=wide(page.prompt);
         storyPrompt(p,prompt);
-        if(!page.selector && !p.focus && remembered.ready()) {
+        if(!page.selector && !p.focus && p.version==versions[p.slot].load() && remembered.ready()) {
             const Review pageId{p.slot,p.version};
             remembered.get()={pageId,prompt};
             rememberedDialogue.store(pageId);
@@ -387,7 +389,8 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
         auto choice=wide(page.choices[p.row]);
         if(choice.empty()) choice=L"Empty";
         // The opening choice follows its prompt; a cursor move replaces the last one.
-        speechq::emitOwned(choice,row,"ffx2-dialogue-choice",false,!opening && p.interrupt);
+        if(speechq::emitOwned(choice,row,"ffx2-dialogue-choice",false,choicePages[p.slot]==p.page && p.interrupt))
+            choicePages[p.slot]=p.page;
     }
 }
 constexpr std::uint8_t SetPrologue[]={0x55,0x8b,0xec,0x83,0x3d};

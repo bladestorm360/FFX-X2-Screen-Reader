@@ -271,6 +271,16 @@ void choiceChecks(){
     {const auto prompt=headers[0],first=headers[1];
     focus(2);check(choice()==Lines{L"No"} && live(prompt) && !live(first),"a row move keeps the prompt and retires the earlier row at delivery");
     run({{Ffx2Only::FieldTextOpen,0}});check(!live(prompt),"a new window lifetime retires the old prompt at delivery");}
+    clear();invoke(Ffx2Only::FieldTextOpen,0);focus(0);invoke(Ffx2Only::FieldTextPage,Window);
+    unfocus();invoke(Ffx2Only::FieldTextChoice,0);drain();
+    check(spoken==Lines{L"Rikku: Pick"},"focus loss before preparation keeps only the opening prompt");
+    focus(0);check(choice()==Lines{L"Yes"},"focus returns without repeating the prompt");
+
+    clear();invoke(Ffx2Only::FieldTextOpen,0);focus(0);invoke(Ffx2Only::FieldTextPage,Window);
+    focus(2);queueAccepted=false;invoke(Ffx2Only::FieldTextChoice,0);queueAccepted=true;drain();
+    check(spoken==Lines{L"Rikku: Pick"},"a rejected replacement capture keeps only the opening prompt");
+    check(choice()==Lines{L"No"},"a replacement retry does not repeat the prompt");
+
     focus(40);check(choice().empty(),"a row past the choice limit is refused");
     unfocus();poke(Window+0x148,std::uint8_t{0});
 }
