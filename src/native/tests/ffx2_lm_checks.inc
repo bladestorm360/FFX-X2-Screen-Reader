@@ -298,7 +298,12 @@ void vitals(uintptr_t root) {
     put(node+4,40u);put(node+0x14,9);put(ptr(0x16cc838),result);put(result+0xec,1u);put(block+0xc0,uint8_t{1});
     put(block,4u);put(block+4,40u);
     call(K::LmBattle,[&]{put(node+0x14,5);});check(spoken==L"B 4 damage","a hit on a monster speaks its damage");
-    put(block,9u);call(K::LmBattle,[&]{put(node+0x14,0);});check(spoken==L"B 9 damage. B defeated","a hit to 0 HP is a defeat");
+    put(block,9u);call(K::LmBattle,[&]{put(node+0x14,0);});
+    check(spoken==L"B 9 damage","the killing blow reports damage and leaves defeat wording to the EXP award");
+    const auto nodes=target(K::LmNodeHead);
+    put(nodes,player);call(K::LmBattle,[]{});
+    check(spoken==L"9 damage","a missing monster node still reports damage");
+    put(nodes,node);
     const auto award=[&](uintptr_t receiver,uintptr_t monster,int exp) {
         packet.clear();spoken.clear();Event e{};e.epoch=epoch;e.args[0]=receiver;e.args[1]=monster;
         e.result=static_cast<uintptr_t>(exp);sites.at(ffx2HookId(ffx2Rva(K::LmExp))).after(e);drain();
@@ -309,7 +314,9 @@ void vitals(uintptr_t root) {
     award(player,node,4);check(spoken==L"B defeated. 4 EXP","a respawn reusing the UID is a new defeat");
     award(node,player,4);check(spoken.empty(),"only a monster defeated by the party is spoken");
     put(node+4,41u);award(player,node,0);check(spoken==L"B defeated","an enemy worth no EXP is still defeated");
-    put(node+4,40u);
+    put(node+4,42u);put(node+8,0x1002u);
+    award(player,node,4);check(spoken==L"Enemy defeated. 4 EXP","a missing monster name still reports defeat and EXP");
+    put(node+4,40u);put(node+8,0x1001u);
     const auto tick=[&](uint16_t pad,int16_t facing,unsigned caller=0x1c3e12) {
         put(ptr(0xd93a90),pad);put(root+0x7770+0x28,facing);
         packet.clear();spoken.clear();Event e{};e.epoch=epoch;e.caller=ptr(caller);e.result=2;

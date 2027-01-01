@@ -124,17 +124,11 @@ bool hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& 
 // HP hits of one 0x5fb010 call, read from its result R ([0x1acc838]) after
 // return: target blocks at R+0xf0, stride 0xe8, count R+0xec; hit j is the
 // packed value and uid at +8j, hit count byte +0xc0. Empty hits have uid -1.
-struct BattleHit {int value;uint8_t miss,player,critical,defeated,named;};
+struct BattleHit {int value;uint8_t miss,player,critical,named;};
 constexpr unsigned HitLimit=6;
 // The attacker of a hit on the party: its name and map offset from the player.
 // Map slot i holds the object with UID i (live, F5.5); the ID must match.
 struct BattleView {unsigned hits=0;BattleHit hit[HitLimit]{};LmText name,attacker;MapObject player{},from{};};
-bool monsterHp(uint32_t uid,uint16_t& id,int& hp) {
-    uint32_t kind=0;
-    const auto node=lm::findNode(uid,kind);
-    id=static_cast<uint16_t>(kind);
-    return node && copy(node+0x14,&hp,sizeof hp);
-}
 bool mapSlot(uintptr_t root,uint32_t uid,MapObject& out) {
     int16_t xyz[3]{};uint16_t id=0;
     if(!root || uid>=SlotCount || root>UINTPTR_MAX-0x7770-SlotCount*0x40) return false;
@@ -166,11 +160,13 @@ void battleView(const StatsView& view,uint32_t caster,BattleView& out) {
             if(pair[1]==~0u || hit.kind) continue;
             auto& h=out.hit[out.hits++];
             h={hit.value,uint8_t(hit.miss!=0),uint8_t(pair[1]==view.player.uid || findDress(view,pair[1])),
-               uint8_t(hit.critical),0,0};
+               uint8_t(hit.critical),0};
             if(h.player) continue;
-            uint16_t id=0;int hp=0;
-            h.defeated=monsterHp(pair[1],id,hp) && hp==0;
-            if(monster==~0u && id && out.name.capture(lm::labelId(id))) monster=pair[1];
+            if(monster==~0u) {
+                uint32_t id=0;
+                if(lm::findNode(pair[1],id) && id && out.name.capture(lm::labelId(static_cast<uint16_t>(id))))
+                    monster=pair[1];
+            }
             h.named=monster==pair[1];
         }
     }
@@ -192,7 +188,6 @@ std::wstring battleText(const BattleView& b) {
         const std::wstring critical=h.critical?L"Critical, ":L"";
         if(h.player) add(critical+(h.value>=0?amount+L" damage taken":L"Recovered "+amount));
         else add(critical+who+(h.value>=0?amount+L" damage":L"recovers "+amount));
-        if(h.defeated && !h.player) add((who.empty()?std::wstring(L"Enemy "):who)+L"defeated");
     }
     return out;
 }
@@ -254,7 +249,8 @@ void afterStats(Event& e) {
 }
 // 0x5fe050(receiver, monster, type, ...) awards EXP after a kill; its only
 // gameplay caller is the battle script (0x573182), after the enemy's HP has
-// already reached 0 through 0x6018b0. It returns the EXP added.
+// already reached 0 through 0x6018b0. This award owns the defeat wording
+// and returns the EXP added, including zero.
 struct KillLine {unsigned visit,uid;int exp;LmText name;};
 static_assert(sizeof(KillLine)!=sizeof(FloorLine) && sizeof(KillLine)!=sizeof(PopupLine) &&
     sizeof(KillLine)!=sizeof(StatLine),"Last Mission payloads are told apart by size");
