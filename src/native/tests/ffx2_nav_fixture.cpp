@@ -338,6 +338,12 @@ int main(int argc,char** argv) {
         check(sites.empty(),"refused navigation group withdraws every queued hook");
     }
     failedHook=0;check(installFfx2Navigation() && sites.size()==4,"install the complete navigation group");
+    if(argc==2 && !std::strcmp(argv[1],"--last-mission-optional-hook")) {
+        const auto earlier=checks;
+        lmFixture::install(true);
+        std::printf("Last Mission optional hook fixture: %u checks, 0 failures.\n",checks-earlier);
+        return 0;
+    }
     if(argc==2 && !std::strcmp(argv[1],"--last-mission")) {
         const auto earlier=checks;
         lmFixture::run();

@@ -393,8 +393,6 @@ bool installFfx2LastMission() {
         {Key::LmLevel,LevelCode,sizeof LevelCode,beforeStats,afterStats},
         {Key::LmHpWrite,HpCode,sizeof HpCode,beforeHpWrite,afterStats},
         {Key::LmExp,ExpCode,sizeof ExpCode,nullptr,afterExp},
-        {Key::LmPopup,lm::PopupCode,sizeof lm::PopupCode,beforePopup,afterPopup},
-        {Key::LmTerrainCheck,TerrainCode,sizeof TerrainCode,nullptr,afterTerrainCheck},
         {Key::PanelUpdate,PanelCode,sizeof PanelCode,lm::beforePanel,lm::afterPanel},
         {Key::LmMessage,message,sizeof message,lm::observe,nullptr},
         {Key::LmObjectText,lm::ObjectCode,sizeof lm::ObjectCode,lm::observe,nullptr},
@@ -402,6 +400,11 @@ bool installFfx2LastMission() {
     };
     if(!ffx2menu::installInputHooks(hooks,speechq::Ffx2LmDomain,prepare,
                                    "FFX-2 Last Mission hooks refused: prologue mismatch at rva=%x")) return false;
+    // Both optional listeners feed the same worker as the required group.
+    const ffx2menu::InputHook popup[]={{Key::LmPopup,lm::PopupCode,sizeof lm::PopupCode,beforePopup,afterPopup}};
+    if(!ffx2menu::attachInputHooks(popup,nullptr)) recordLog("FFX-2 Last Mission popup listener unavailable");
+    const ffx2menu::InputHook terrain[]={{Key::LmTerrainCheck,TerrainCode,sizeof TerrainCode,nullptr,afterTerrainCheck}};
+    if(!ffx2menu::attachInputHooks(terrain,nullptr)) recordLog("FFX-2 Last Mission wall cue unavailable");
     installLmBrowserWorker();
     installed=true;
     return true;

@@ -52,13 +52,14 @@ constexpr std::size_t MaxPrologueBytes=16;
 // installs none of the group, and a failed attach withdraws the earlier ones.
 // `refused` is a log format taking the RVA.
 template<std::size_t N>
-bool installInputHooks(const InputHook (&hooks)[N],unsigned domain,speechq::DomainHandler prepare,const char* refused) {
+bool attachInputHooks(const InputHook (&hooks)[N],const char* refused) {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     for(const auto& hook:hooks) {
         std::uint8_t actual[MaxPrologueBytes]{};
         if(hook.bytes>sizeof actual || !copy(address(0)+ffx2Rva(hook.name),actual,hook.bytes) ||
            std::memcmp(actual,hook.prologue,hook.bytes)) {
-            recordLog(refused,ffx2Rva(hook.name));return false;
+            if(refused) recordLog(refused,ffx2Rva(hook.name));
+            return false;
         }
     }
     std::array<HookRequest,N> group{};
@@ -66,9 +67,14 @@ bool installInputHooks(const InputHook (&hooks)[N],unsigned domain,speechq::Doma
         const auto rva=ffx2Rva(hooks[i].name);
         group[i]={address(0)+rva,ffx2HookId(rva),hooks[i].before,hooks[i].after};
     }
+    return hookGroup(group);
+}
+
+template<std::size_t N>
+bool installInputHooks(const InputHook (&hooks)[N],unsigned domain,speechq::DomainHandler prepare,const char* refused) {
     // The worker starts only for a complete group, so no partial set of
     // callbacks feeds it.
-    if(!hookGroup(group)) return false;
+    if(!attachInputHooks(hooks,refused)) return false;
     speechq::registerDomain(domain,prepare,nullptr);
     return true;
 }

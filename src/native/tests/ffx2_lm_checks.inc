@@ -1,6 +1,6 @@
 namespace lmFixture {
 using K=Ffx2Only;
-void install() {
+void install(bool optionalMismatch=false) {
     uint8_t floor[]={0xb8,0,0,0,0,0x99};
     const uint32_t relocated=static_cast<uint32_t>(ptr(0x9f2638));
     std::memcpy(floor+1,&relocated,4);
@@ -27,8 +27,9 @@ void install() {
     std::memcpy(reinterpret_cast<void*>(target(K::LmLookup)),lookup,sizeof lookup);
     std::memcpy(reinterpret_cast<void*>(target(K::LmMessage)),message,sizeof message);
     const auto original=sites.size();
-    for(const auto key:{K::LmFloorWrite,K::LmBattle,K::LmLevel,K::LmHpWrite,K::LmExp,K::LmPopup,
-                        K::LmTerrainCheck,K::PanelUpdate,K::LmObjectText,K::LmLookup,K::LmMessage}) {
+    const K required[]={K::LmFloorWrite,K::LmBattle,K::LmLevel,K::LmHpWrite,K::LmExp,
+        K::PanelUpdate,K::LmObjectText,K::LmLookup,K::LmMessage};
+    for(const auto key:required) {
         const auto saved=read<uint8_t>(target(key));
         put(target(key),uint8_t{0xcc});
         check(!installFfx2LastMission() && sites.size()==original,"a mismatch installs no part of Last Mission");
@@ -37,7 +38,12 @@ void install() {
     failedHook=ffx2HookId(ffx2Rva(K::LmLookup));
     check(!installFfx2LastMission() && sites.size()==original,"attachment refusal withdraws all Last Mission listeners");
     failedHook=0;
-    check(installFfx2LastMission(),"install relocated dungeon hooks");
+    if(optionalMismatch) put(target(K::LmPopup),uint8_t{0xcc});
+    check(installFfx2LastMission(),"install relocated dungeon hooks even if an optional prologue differs");
+    for(const auto key:required)
+        check(sites.count(ffx2HookId(ffx2Rva(key)))==1,"required dungeon listener is installed");
+    check(sites.count(ffx2HookId(ffx2Rva(K::LmTerrainCheck)))==1,"matching terrain listener is installed");
+    check((sites.count(ffx2HookId(ffx2Rva(K::LmPopup)))!=0)==!optionalMismatch,"popup listener requires its own matching prologue");
 }
 void drain() {
     if(packet.empty()) return;
