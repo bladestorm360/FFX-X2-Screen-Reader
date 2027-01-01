@@ -1,6 +1,7 @@
 #if FFX2_SUPPORT
 #include "x2_boot.hpp"
 #include "ffx2_nav.hpp"
+#include "ffx2_celsius_map.hpp"
 #include "profile.hpp"
 #include "events.hpp"
 #include "mod_menu.hpp"
@@ -83,6 +84,7 @@ void startFfx2(bool& initializedHooks) {
     if(!battleReader) recordLog("FFX-2 battle reader unavailable");
     if(!installFfx2Dialogue()) recordLog("FFX-2 dialogue reader unavailable");
     if(!installFfx2Navigation()) recordLog("FFX-2 navigation unavailable");
+    if(!celsius::installMap()) recordLog("FFX-2 Mission Select unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))

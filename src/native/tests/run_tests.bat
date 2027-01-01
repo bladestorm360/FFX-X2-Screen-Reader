@@ -154,6 +154,10 @@ cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_lift_fixtur
 if errorlevel 1 goto failed
 .\ffx2_lift_fixture.exe
 if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_celsius_map_fixture.exe "%TEST_SRC%ffx2_celsius_map_fixture.cpp" "%TEST_SRC%..\ffx2_celsius_map.cpp" "%TEST_SRC%..\ffx2_dialogue_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_celsius_map_fixture.exe
+if errorlevel 1 goto failed
 cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX_FIXTURE_SUPPLIES_JOIN /DFFX_READER_TEST /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\nav_field.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\wall_cues.cpp" "%TEST_SRC%..\nav_cues.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_entities.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_celsius_lift.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
 if errorlevel 1 goto failed
 .\ffx2_nav.exe
