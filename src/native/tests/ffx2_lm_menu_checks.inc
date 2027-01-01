@@ -139,6 +139,8 @@ void dungeonMenus() {
     check(nested(18,0x203960,0x176b1c,0x3001)==L"Spin. Hit twice.","ability callback reads second label");
     check(focus(18,1).empty(),"missing callback retires old ability");
     check(nested(18,0x203960,0x176b1c,0x2001).empty(),"wrong table is rejected");
+    lmMenuMemory[0x3230000][32+0x44+0x2a]=6;
+    check(nested(18,0x203960,0x176b1c,0x3001)==L"Spin, 6 MP. Hit twice.","ability row speaks its MP cost");
     open(5,0x178700,20);
     check(nested(5,0x203960,0x17891c,0x9001)==L"Pack. Inspect pack.","selected action resolves message table");
     const auto exitMessages=0x3290000u;

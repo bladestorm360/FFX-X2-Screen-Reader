@@ -218,7 +218,7 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
 
 struct MenuSnapshot {
     bool automatic=false;
-    unsigned ticket=0,id=0,charsetBytes=0,nameBytes=0,helpBytes=0,page=0,pages=0;
+    unsigned ticket=0,id=0,charsetBytes=0,nameBytes=0,helpBytes=0,page=0,pages=0,mpCost=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,96> name{};
     std::array<std::uint8_t,512> help{};
@@ -275,6 +275,9 @@ bool copyRow(MenuSnapshot& s,unsigned pane,unsigned row,uintptr_t root,bool open
         const unsigned field=(id>>12)==3?LmCommandSecondLabel:
             (id>>12)==9 || (status && row>=1 && row<=6)?4u:8u;
         s.helpBytes=captureFfx2LmText(id,field,s.help.data(),static_cast<unsigned>(s.help.size()));
+        // The Abilities list draws the MP cost from ability record +0x2a.
+        std::uint16_t mp=0;
+        if((id>>12)==3 && ffx2LmRecordWord(3,id,0x2a,mp)) s.mpCost=mp;
         if(status && row==0) playerStatus(root,s.status);
         if(status && row==2 && (id>>12)==5) dressRow(root,s.status);
     }
@@ -380,6 +383,7 @@ bool prepareMenu(const speechq::Header& header,const std::wstring& bytes) {
         auto name=ffx2text::decode(s.name.data(),s.nameBytes,charset);
         if((s.id>>12)==3) ffx2text::dropAbilityMarks(name);
         speech.headline=ffx2text::menuLine(name);
+        if(s.mpCost) speech.headline+=L", "+std::to_wstring(s.mpCost)+L" MP";
         speech.description=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset));
         if(s.id==ConfirmPrompt && !speech.description.empty()) {
             speech.headline=speech.description+L" "+speech.headline;
