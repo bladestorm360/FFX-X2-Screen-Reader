@@ -441,9 +441,12 @@ void lastMissionDialogueChecks() {
     check(open()==Lines{L"Tutorial"},"Last Mission tutorial speaks with nonzero story mode");
     check(ready().empty(),"redrawing the same Last Mission lifetime stays quiet");
     check(repeat()==Lines{L"Tutorial"},"T still reviews an open Last Mission tutorial");
-    Sleep(180);
+    const auto frames=[](unsigned count){while(count--) ffx::ffx2DialogueFrame();};
+    frames(10);
     check(ready().empty(),"a late redraw without a new lifetime stays quiet");
-    Sleep(180);
+    frames(8);
+    check(open().empty(),"a reset within 9 input updates of the last capture stays quiet");
+    frames(9);
     check(open()==Lines{L"Tutorial"},"an identical message in a new lifetime speaks in the reused window");
     check(ready().empty(),"redrawing the new Last Mission lifetime stays quiet");
     page(pageBytes({"Use ", {0x31}," now"}));

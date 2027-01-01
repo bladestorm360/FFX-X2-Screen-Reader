@@ -102,6 +102,7 @@ void observe(bool) {}
 bool installFfx2LastMission() {check(readerInstalls%14==13,"Last Mission follows mission HUD");++readerInstalls;return false;}
 bool lmBrowserAvailable() {return false;}
 void observeLmDungeon() {++lmUpdates;}
+void ffx2DialogueFrame() {}
 void pumpLmBrowserName() {check(lmUpdates==++lmPumps,"input observes dungeon transitions before pumping the browser");}
 bool x2nav::fieldWorld() {return ffx2MainStory();}
 void pumpFfx2Navigation() {}

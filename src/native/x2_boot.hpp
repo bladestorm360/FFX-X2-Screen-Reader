@@ -24,6 +24,7 @@ bool installFfx2Battle();
 namespace ffx2battle {void observeBattleOutcome(unsigned epoch);}
 // ffx2_dialogue_reader.cpp: reads field dialogue pages, choices and number entry.
 bool installFfx2Dialogue();
+void ffx2DialogueFrame(); // Native input owner, once per input update.
 bool ffx2TitleAcceptsInput();
 bool ffx2NativeMenuAcceptsInput();
 bool ffx2ModMenuAvailable();

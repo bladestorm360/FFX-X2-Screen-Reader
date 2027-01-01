@@ -34,6 +34,7 @@ void inputBoundary(unsigned requests) {
         toggleMod(1,(requests&1)!=0);
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
+    ffx2DialogueFrame();
     observeLmDungeon();
     pumpFfx2Navigation();
     pumpLmBrowserName();

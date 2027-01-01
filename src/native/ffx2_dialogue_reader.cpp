@@ -73,13 +73,16 @@ struct Seen {
 std::array<Seen,SlotLimit> lastQueued{};
 // Last Mission can reset a visible window about once per frame. The
 // December 22 probe saw an identical new message after a gap of about 300 ms.
-// Retain the fork's 150 ms boundary when the window never reports closing.
-constexpr ULONGLONG LmRefreshGapMs=150;
+// When the window never reports closing, require the fork's 150 ms boundary,
+// counted as 9 native input updates at 60 fps.
+constexpr unsigned LmRefreshGapFrames=9;
+// Native owner only. Advanced once per native input update.
+unsigned lmFrames=0;
 struct LmPage {
     uintptr_t window=0;
     unsigned epoch=0,bytes=0;
     std::uint64_t content=0;
-    ULONGLONG seen=0;
+    unsigned seen=0;
     bool reset=false;
 };
 std::array<LmPage,SlotLimit> lmPages{};
@@ -333,8 +336,8 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
         content=pageContent(p);
         auto& last=lmPages[slot];
         if(last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content &&
-           (!last.reset || started-last.seen<LmRefreshGapMs || selector.window)) {
-            last.seen=started;
+           (!last.reset || lmFrames-last.seen<LmRefreshGapFrames || selector.window)) {
+            last.seen=lmFrames;
             last.reset=false;
             return;
         }
@@ -348,7 +351,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
     if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,epoch)) {
-        if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content,started};
+        if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content,lmFrames};
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         currentDialogue=focus?Review{}:Review{slot,p.version};
     }
@@ -576,6 +579,9 @@ const ffx2menu::InputHook Hooks[]={
 };
 }
 
+void ffx2DialogueFrame() {
+    if(nativeGameThread()) ++lmFrames;
+}
 bool installFfx2Dialogue() {
     remembered.prepare();
     if(!ffx2menu::installInputHooks(Hooks,speechq::Ffx2DialogueDomain,prepareDialogue,
