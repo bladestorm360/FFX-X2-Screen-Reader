@@ -52,6 +52,8 @@ bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& ic
 // Decodes at most `length` bytes, stopping at 0x00. Control 03 starts a
 // new line; optional captured labels substitute 0b icons. With `values`,
 // each 12 3x inserts values[x]; a missing value refuses the whole text.
+// Removes Last Mission category marks such as "(D)" attached to an ability name.
+void dropAbilityMarks(std::string& text);
 using Values=std::array<std::string,3>;
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
                    const Values* values=nullptr,const FieldIconNames* icons=nullptr);

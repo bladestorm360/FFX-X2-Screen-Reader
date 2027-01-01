@@ -206,8 +206,8 @@ place ("Digit 2 of 4."). A newer value or cursor position retires queued
 numeric speech. The latest utterance includes the full value until the
 speech backend accepts it. The reader rewords the Zoom legend, the
 collected-cipher record and the rating stars. T repeats the open dialogue
-page while no cursor is active. Last Mission, Gagazet and
-Celsius lift text are separate milestones.
+page while no cursor is active. A visible mission HUD takes precedence on T.
+Last Mission uses the same dialogue owner for tutorials and shop choices.
 
 For gameplay confirmation, move rapidly on Lulu's rest choice in Besaid.
 Listen for one opening prompt and the final choice. When the Besaid cipher
@@ -215,6 +215,51 @@ entry becomes available, move and edit quickly, then Confirm. Expect the
 full value to remain available on opening, only the latest pending digit to
 speak, and no pending digits after Confirm. Fixtures cover preparation and
 delivery tickets. Actual speech timing requires gameplay.
+
+### Opt-in FFX-2 mission speech
+
+On the Celsius Bridge, talk to Buddy. Mission Select reads the chapter,
+completion, location, visible hotspots, difficulty and focused row or action.
+Dialogue owns the prompts. Speech confirms departure after the game commits
+the destination and entrance. Move quickly across the list, open a mission
+popup and cancel back to the list. Listen for current focus and difficulty.
+Early saves can have a single destination. Free selection requires the Floating
+Ruins mission and Buddy's tutorial. Test travel only on an approved travel run.
+
+In the Floating Ruins, listen for Mission time, the countdown and Mission
+complete. T reads the live timer during the race, after entry to the Passage
+and at expiry. Urgency tones mark 30, 10 and 5 seconds left. The Jump tone
+follows the revealed prompt and its actual action binding. The Mission cues
+setting in F8 Miscellaneous controls the tones. Use the existing route for
+jumps, switches and ledges. In Chapter 2, Duty Calls reads the chosen direction,
+round and satisfaction. T reviews the visible totals. Check that the final
+total survives the HUD closing at round 15. Other supported story and optional
+HUDs use the same input observer.
+
+Installed-data replays check script and text tokens. Synthetic fixtures
+exercise capture and preparation under queue refusal and rapid focus changes.
+Audible timing requires gameplay.
+
+### Opt-in FFX-2 Last Mission
+
+The Last Mission flag qualifies the dungeon independently of main-story mode.
+All dungeon runtime and menu hook signatures are checked before attachment.
+The verified island uses the field navigator. In the dungeon, M reads position
+and facing. Shift+M reads adjacent squares. Grave and brackets browse revealed
+markers and frontiers. P reads distance. Backslash describes a route over
+discovered floor. Type-7 traps stay excluded until their reveal state is
+confirmed. The preparation worker requests a marker name on the next native
+update. The native owner rechecks the marker before copying its name. Changing
+floors retires pending speech and labels.
+
+Open the tutorial choice, then browse Items, Dresses, Abilities, Status, Sort
+and Config on a dungeon floor. Move between rows and use F11 for full row help.
+Open and cancel an item action. Check both rows of dress confirmation and move
+quickly through a paged list. On a shop floor, compare the item and price with
+the focused row. Check a wall press, an action popup, HP changes and defeat
+speech during play. Ride to another floor and rescan. Compare main-story speech
+on the same build. Last Mission Save/Load row speech, secret floor labels and a
+separate floor-clear announcement remain open.
 
 ### Opt-in FFX-2 main-story battle speech
 

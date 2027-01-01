@@ -2,6 +2,7 @@
 #if FFX2_SUPPORT
 #include "events.hpp"
 #include "ffx2_location.hpp"
+#include "ffx2_lm.hpp"
 #include "ffx2_celsius_lift.hpp"
 #include "x2_boot.hpp"
 #include "nav_field.hpp"
@@ -48,10 +49,14 @@ bool fieldKeyAvailable() {
     // Keep scan and route dispatchable across a cut. submit still requires a
     // fresh controlled pose before it can capture a destination or arm a walk.
     return ffx2NavigationReady && nativeGameThread() && nativeReaderResourcesReady() && fieldRoomVisit() &&
-        ffx2MainStory() && !ffx2TitleAcceptsInput() && !ffx2NativeMenuAcceptsInput() &&
+        fieldWorld() && !ffx2TitleAcceptsInput() && !ffx2NativeMenuAcceptsInput() &&
         battleState()==BattleState::Field && !modMenuActive() && gameFocused();
 }
 bool available() {return fieldKeyAvailable() && recentField(generation());}
+bool dungeonAvailable() {return lmBrowserAvailable() && !lmMenuAcceptsInput() && !ffx2TitleAcceptsInput() && gameFocused() && !modMenuActive();}
+bool browseAvailable() {return available() || dungeonAvailable();}
+bool scanAvailable() {return fieldKeyAvailable() || dungeonAvailable();}
+bool storyAvailable() {return available() && ffx2MainStory();}
 void gilKey(bool) {
     if(!available()) return;
     // The getter at 0x20c1f0 reads the wallet. Results use a separate countdown.
@@ -60,6 +65,7 @@ void gilKey(bool) {
     else output(L"Gil unavailable.",true,"current-gil");
 }
 void submit(Query q,bool refresh=false,unsigned resume=0) {
+    if(!refresh && !resume && dungeonAvailable()) {submitLmBrowser(q);return;}
     if(!refresh) {
         nav::forgetFieldWalk();
         if(q!=Query::Distance && q!=Query::Position) pauseNavRouteAudio();
@@ -144,7 +150,7 @@ void movement(Event& e) {
     const auto previous=fieldRevision();
     const auto replan=observeFieldTick(&pose,e.epoch);
     if(previous!=fieldRevision()) {controlled=false;pauseNavAudio();}
-    observeFfx2Location(e.epoch,pose.room);
+    observeFfx2Location(e.epoch,pose.room,false,ffx2LastMission());
     const auto resume=replan?replan:nav::resumeFieldWalk(BattleState::Field,&pose);
     if(resume) submit(Query::Route,false,resume);
     captureCues(pose,e.epoch);
@@ -154,7 +160,7 @@ void disableNavigation(Event& e) {
     // 0x32c890 starts a control transition. The before hook cannot
     // distinguish a brief actor re-selection from lasting control loss.
     const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
-        battleState()==BattleState::Field && ffx2MainStory();
+        battleState()==BattleState::Field && fieldWorld();
     suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
 }
 }
@@ -163,7 +169,7 @@ namespace ffx {
 void pumpFfx2Navigation() {
     using namespace x2nav;
     if(!ffx2NavigationReady || !nativeGameThread()) return;
-    if(!modEnabled.load() || !ffx2MainStory()) {cancelWalk();nav::forgetFieldWalk();}
+    if(!modEnabled.load() || !fieldWorld()) {cancelWalk();nav::forgetFieldWalk();}
     if(!modEnabled.load() || !gameFocused() || modMenuActive() || ffx2NativeMenuAcceptsInput() || battleState()!=BattleState::Field ||
        (controlled && !recentField(generation()))) suspend(generation());
     else if(currentWalk()) checkWalkGap(generation());
@@ -195,18 +201,24 @@ bool installFfx2Navigation() {
     speechq::registerDomain(speechq::Ffx2WalkDomain,[](const speechq::Header& h,const std::wstring& bytes){prepareWalkUpdate(h,bytes);},nullptr);
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
-    hotkeyWhen(nav::key::Position,[](bool) {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);},available);
-    hotkeyChordWhen(nav::key::Position,true,[](bool){submit(Query::Position);},available);
+    hotkeyWhen(nav::key::Position,[](bool) {
+        if(dungeonAvailable()) submitLmBrowser(Query::Position);
+        else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true,ffx2LastMission());}
+    },browseAvailable);
+    hotkeyChordWhen(nav::key::Position,true,[](bool){
+        if(dungeonAvailable()) submitLmBrowser(Query::Position,true);
+        else submit(Query::Position);
+    },browseAvailable);
     hotkeyWhen(nav::key::Beacon,toggleNavigationBeacon,available);
-    hotkeyWhen(nav::key::Gil,gilKey,available);
+    hotkeyWhen(nav::key::Gil,gilKey,storyAvailable);
     hotkeyWhen(nav::key::Filter,[](bool){submit(Query::Filter);},available);
-    hotkeyWhen(nav::key::Scan,[](bool){submit(Query::List);},fieldKeyAvailable);
-    hotkeyWhen(nav::key::Previous,[](bool){submit(Query::Previous);},available);
-    hotkeyWhen(nav::key::Next,[](bool){submit(Query::Next);},available);
-    hotkeyChordWhen(nav::key::Previous,true,[](bool){submit(Query::CategoryPrevious);},available);
-    hotkeyChordWhen(nav::key::Next,true,[](bool){submit(Query::CategoryNext);},available);
-    hotkeyWhen(nav::key::Distance,[](bool){submit(Query::Distance);},available);
-    hotkeyWhen(nav::key::Route,[](bool){submit(Query::Route);},fieldKeyAvailable);
+    hotkeyWhen(nav::key::Scan,[](bool){submit(Query::List);},scanAvailable);
+    hotkeyWhen(nav::key::Previous,[](bool){submit(Query::Previous);},browseAvailable);
+    hotkeyWhen(nav::key::Next,[](bool){submit(Query::Next);},browseAvailable);
+    hotkeyChordWhen(nav::key::Previous,true,[](bool){submit(Query::CategoryPrevious);},browseAvailable);
+    hotkeyChordWhen(nav::key::Next,true,[](bool){submit(Query::CategoryNext);},browseAvailable);
+    hotkeyWhen(nav::key::Distance,[](bool){submit(Query::Distance);},browseAvailable);
+    hotkeyWhen(nav::key::Route,[](bool){submit(Query::Route);},scanAvailable);
     startNavAudio();
     startWallCueWorker();
     ffx2NavigationReady=true;

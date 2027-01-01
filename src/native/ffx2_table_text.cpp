@@ -152,6 +152,29 @@ unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,uns
     return captureTableField(table,id,0,out,capacity,true);
 }
 
+namespace {
+uintptr_t lmTable(unsigned index) {
+    if(index>0x13) return 0;
+    return read<uintptr_t>(ffx2Address(Ffx2Only::LmTables)+index*4);
+}
+}
+unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity) {
+    const unsigned index=id>>12;
+    const bool effect=index==5 || index==6 || index==7;
+    if(index>10 || !(field==0 || (field==4 && (effect || index==0 || index==9)) ||
+       (field==8 && (effect || index==2 || index==3)) || (index==3 && field==LmCommandHelp))) return 0;
+    uintptr_t record=0,strings=0;
+    std::uint16_t offset=0;
+    if(!tableRecord(lmTable(index),id,field+2,record,strings,2) ||
+       !copy(record+field,&offset,sizeof offset) || strings>UINTPTR_MAX-offset) return 0;
+    return captureFfx2Encoded(strings+offset,out,capacity);
+}
+bool ffx2LmRecordWord(unsigned tableIndex,unsigned id,unsigned offset,std::uint16_t& value) {
+    uintptr_t record=0,strings=0;
+    return offset<=ffx2menu::MaxTextStride-2 && tableRecord(lmTable(tableIndex),id,offset+2,record,strings,2) &&
+        copy(record+offset,&value,sizeof value);
+}
+
 uintptr_t ffx2KernelTextTable(unsigned id) {
     switch(id>>12) {
     case 2:return read<uintptr_t>(ffx2Address(Ffx2Only::KernelItemText));

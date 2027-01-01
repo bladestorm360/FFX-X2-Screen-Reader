@@ -3,6 +3,8 @@
 #include "ffx2_nav.hpp"
 #include "ffx2_celsius_map.hpp"
 #include "ffx2_gagazet.hpp"
+#include "ffx2_lm.hpp"
+#include "ffx2_nav_scene.hpp"
 #include "profile.hpp"
 #include "events.hpp"
 #include "mod_menu.hpp"
@@ -33,6 +35,7 @@ void inputBoundary(unsigned requests) {
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
     pumpFfx2Navigation();
+    pumpLmBrowserName();
     x2gagazet::observe(modEnabled.load() && gameFocused() && !modMenuActive());
     // Game Over interrupts speech, so it waits while the game is in the
     // background or the mod menu holds input, as in the fork.
@@ -52,7 +55,9 @@ void inputBoundary(unsigned requests) {
 bool ffx2ModMenuAvailable() {
     if(!nativeGameThread() || !nativeReaderResourcesReady()) return false;
     if(ffx2TitleAcceptsInput() || ffx2NativeMenuAcceptsInput()) return true;
-    if(!sawMapLoad.load(std::memory_order_acquire) || !ffx2MainStory()) return false;
+    if(!sawMapLoad.load(std::memory_order_acquire)) return false;
+    if(lmBrowserAvailable()) return true;
+    if(!x2nav::fieldWorld()) return false;
     const auto base=address(0);
     const auto controller=base+ffx2Rva(Ffx2Only::FieldController);
     // The field can set its control bits during actor reselection. It must
@@ -88,6 +93,7 @@ void startFfx2(bool& initializedHooks) {
     if(!installFfx2Navigation()) recordLog("FFX-2 navigation unavailable");
     if(!celsius::installMap()) recordLog("FFX-2 Mission Select unavailable");
     if(!x2gagazet::install()) recordLog("FFX-2 mission HUD unavailable");
+    if(!installFfx2LastMission()) recordLog("FFX-2 Last Mission unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))

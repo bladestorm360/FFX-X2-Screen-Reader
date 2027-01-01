@@ -53,6 +53,7 @@ enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Posi
 // A failed read suppresses field activity but cannot arm an encounter.
 enum class BattleState { Unknown, Field, Battle };
 BattleState battleState();
+bool fieldWorld();
 // The pilot pad may hold state 137. Only a terminal arrival check can use
 // that pose. All other callers require player control and clear flags.
 enum class PoseUse { Navigation, PilotPad };

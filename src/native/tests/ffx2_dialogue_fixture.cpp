@@ -387,7 +387,8 @@ void guardChecks(){
     ++epoch;drain();check(spoken.empty(),"a generation change drops the stale page");
     put(at(Ffx2Only::StoryMode),std::uint32_t{1});check(open().empty(),"other story modes stay silent");
     put(at(Ffx2Only::StoryMode),std::uint32_t{0});put(at(Ffx2Only::LastMissionFlag),std::uint8_t{1});
-    check(open().empty(),"Last Mission stays silent");put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
+    check(open()==Lines{L"Guard"},"Last Mission admits revealed field dialogue");
+    put(at(Ffx2Only::LastMissionFlag),std::uint8_t{0});
     poke(at(Ffx2Only::BattlePhase),std::uint8_t{1});check(open()==Lines{L"Guard"} && repeat().empty(),"T is withdrawn in battle");
     poke(at(Ffx2Only::BattlePhase),std::uint8_t{0});
     poke(at(Ffx2Only::FieldTextWindows),std::uint32_t{0});check(open().empty(),"an unregistered window is ignored");
@@ -432,12 +433,37 @@ void missions() {
     gagazetChecks();dutyChecks();missionStoryChecks();optionalChecks();
 }
 
+void lastMissionDialogueChecks() {
+    constexpr uintptr_t ItemsWindow=0x3300000,PriceWindow=0x3301000,ItemsPage=0x3302000,PricePage=0x3303000;
+    ++epoch;region(Window,std::vector<uint8_t>(0x5a0));poke(Window,uint8_t{1});poke(Window+0xf4,static_cast<uint32_t>(Text));
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});put(at(Ffx2Only::StoryMode),1u);
+    page(pageBytes({"Tutorial"}));
+    check(open()==Lines{L"Tutorial"} && open().empty(),"Last Mission tutorial redraw stays quiet with nonzero story mode");
+    check(repeat()==Lines{L"Tutorial"},"T still reviews an open Last Mission tutorial");
+    page(pageBytes({"Use ", {0x31}," now"}));
+    check(open().size()==1,"different content in the same Last Mission window is spoken");
+    focus(0);page(pageBytes({{0x10,0x30,0x03,0x10,0x31}}));
+    const auto column=[&](unsigned slot,uintptr_t window,uintptr_t source,const std::vector<uint8_t>& contents) {
+        region(window,std::vector<uint8_t>(0x5a0));
+        poke(window,uint8_t{1});poke(window+1,static_cast<uint8_t>(slot));poke(window+0xa,uint16_t{2});
+        poke(window+0x18,18.f);poke(window+0xf4,static_cast<uint32_t>(source));
+        poke(at(Ffx2Only::FieldTextWindows)+4*slot,static_cast<uint32_t>(window));region(source,contents);
+    };
+    column(1,ItemsWindow,ItemsPage,pageBytes({"Potion"}));
+    column(2,PriceWindow,PricePage,pageBytes({"25"}));
+    clear();invoke(Ffx2Only::FieldTextOpen,1);invoke(Ffx2Only::FieldTextPage,ItemsWindow);drain();
+    check(spoken.empty(),"visible shop columns stay silent outside selector focus");
+    check(open()==Lines{L"Empty"},"a blank Last Mission shop row says Empty");
+    focus(1);
+    check(choice()==Lines{L"Potion, 25"} && interrupts.back(),"shop speaks the matching item and price");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});put(at(Ffx2Only::StoryMode),0u);
+}
 void tests(){
     nativeProfile=NativeProfile::Reference;hooks.clear();
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver&&!repeatKey,"FFX profile installs no dialogue reader");
     nativeProfile=NativeProfile::Ffx2;setup();
     check(installFfx2Dialogue()&&hooks.size()==5&&receiver&&repeatKey,"verified profile and all prologues install hooks, worker and T");
-    pageChecks();chunkChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();guardChecks();
+    pageChecks();chunkChecks();choiceChecks();tokenChecks();iconChecks();storyChecks();numberChecks();lastMissionDialogueChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::FieldNumberInput)][3]=0;
     check(!installFfx2Dialogue()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
     setup();refuseHook=at(Ffx2Only::FieldNumberInput);

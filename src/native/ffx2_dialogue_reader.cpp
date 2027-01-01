@@ -7,7 +7,7 @@
 // draws through tokens are resolved on the native owner; a page with a
 // token the reader cannot resolve stays silent rather than drop a word.
 // T repeats the last plain dialogue page while its window stays open.
-// Main story only.
+// Last Mission uses the same windows and binds shop rows from visible columns.
 // Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
 #if FFX2_SUPPORT
 #include "x2_boot.hpp"
@@ -26,6 +26,8 @@
 #include <windows.h>
 #include <atomic>
 #include <climits>
+#include <cctype>
+#include <cmath>
 #include <cstring>
 
 namespace ffx {
@@ -43,10 +45,14 @@ constexpr unsigned NoMacro=ffx2copy::KeepToken,MacroBytes=256;
 constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
 struct Packet {
     std::array<std::uint8_t,4096> text{};
+    std::array<std::uint8_t,2048> columns{};
+    std::array<unsigned,SlotLimit> columnLengths{};
+    std::array<int,SlotLimit> columnShift{};
     std::array<std::uint8_t,1024> charset{}; // Loaded table through its NUL.
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
     unsigned speaker=0; // End of a leading speaker name in text, or 0.
-    bool focus=false,interrupt=false,jump=false;
+    unsigned valueTokens=0;
+    bool focus=false,interrupt=false,jump=false,lastMission=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
     bool number=false,openingValue=false;
@@ -65,6 +71,12 @@ struct Seen {
 };
 // Native owner only.
 std::array<Seen,SlotLimit> lastQueued{};
+struct LmPage {
+    uintptr_t window=0;
+    unsigned epoch=0,bytes=0;
+    std::uint64_t content=0;
+};
+std::array<LmPage,SlotLimit> lmPages{};
 std::array<Number,SlotLimit> lastNumber{};
 std::array<unsigned,SlotLimit> lifetimes{};
 std::array<unsigned,SlotLimit> pageSerial{};
@@ -189,7 +201,7 @@ bool speakerJoiner(const std::uint8_t* from,const std::uint8_t* to) {
 }
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
-    packet.speaker=0;
+    packet.speaker=0;packet.valueTokens=0;
     Ffx2GuardedReader reader(source,capacity);
     return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,reader,
         [&](std::uint8_t code,std::uint8_t parameter,std::uint8_t* destination,unsigned available) {
@@ -199,6 +211,7 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* ou
                     ? ffx2copy::KeepToken : ffx2copy::FailToken;
             }
             if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
+            if(code==0x12 && parameter>=0x30 && parameter<0xe0) ++packet.valueTokens;
             const auto written=resolveMacro(code,parameter,slot,destination,available);
             if((code==0x13 || code==0x19) && written && written<ffx2copy::FailToken
                 && (onlyLayout(out,destination) || (packet.speaker && speakerJoiner(out+packet.speaker,destination))))
@@ -206,10 +219,58 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* ou
             return written;
         });
 }
+constexpr unsigned WindowGroup=0x0a,WindowY=0x18;
+constexpr float ColumnLineHeight=18.f,ColumnReach=2*ColumnLineHeight;
+struct Selector {unsigned slot=SlotLimit;uintptr_t window=0;};
+
+uintptr_t fieldWindow(unsigned slot) {
+    const auto window=read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4);
+    if(!window || window>UINTPTR_MAX-NumberView || read<uint8_t>(window)!=1 ||
+       read<uint8_t>(window+1,255)!=slot) return 0;
+    return window;
+}
+Selector lastMissionSelector() {
+    for(unsigned slot=0;slot<SlotLimit;++slot) {
+        const auto window=fieldWindow(slot);
+        if(window && read<uint8_t>(window+CursorEnabled)==1 && read<uint16_t>(window+CursorState)==1)
+            return {slot,window};
+    }
+    return {};
+}
+bool columnOffset(const Selector& selector,unsigned slot,uintptr_t window,float& offset) {
+    // The shop speaker/prompt group is 4. The Buy and Sell rows and price
+    // columns are separate windows drawn within two lines of the selector.
+    if(!selector.window || selector.slot==slot || read<uint16_t>(window+WindowGroup,0xffff)==4) return false;
+    offset=read<float>(window+WindowY,NAN)-read<float>(selector.window+WindowY,NAN);
+    return offset>=-ColumnReach && offset<=ColumnReach;
+}
+void copyLastMissionColumns(const Selector& selector,Packet& p) {
+    unsigned used=0;
+    for(unsigned slot=0;slot<SlotLimit && used<p.columns.size();++slot) {
+        const auto window=fieldWindow(slot);
+        float offset=0;
+        if(!window || !columnOffset(selector,slot,window,offset)) continue;
+        const auto length=copyPage(read<uintptr_t>(window+PageOffset),slot,p,p.columns.data()+used,
+            static_cast<unsigned>(p.columns.size())-used);
+        p.columnLengths[slot]=length;used+=length;
+        p.columnShift[slot]=static_cast<int>(std::round(offset/ColumnLineHeight));
+    }
+}
+std::uint64_t pageContent(const Packet& p) {
+    std::uint64_t hash=14695981039346656037ull;
+    for(unsigned i=0;i<p.textLength;++i) hash=(hash^p.text[i])*1099511628211ull;
+    return hash;
+}
+
 void beginLifetime(Event& e) {
     if(e.epoch!=generation()) return;
     const auto slot=static_cast<unsigned>(e.args[0]);
     if(slot<SlotLimit) {
+        if(ffx2LastMission()) {
+            const auto visible=fieldWindow(slot);
+            if(visible && lmPages[slot].window==visible && lmPages[slot].epoch==e.epoch) return;
+            lmPages[slot]={};
+        }
         ++lifetimes[slot];++versions[slot];++numberVersions[slot];
         openPages[slot]=0;lastQueued[slot]={};lastNumber[slot]={};
     }
@@ -219,17 +280,19 @@ unsigned storyRoom() {
 }
 void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
-    if(!ffx2MainStory() || read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4)!=window) return;
+    const bool lastMission=ffx2LastMission();
+    if((!lastMission && !ffx2MainStory()) || read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4)!=window) return;
     std::array<std::uint8_t,0x14c> view;
     const auto started=GetTickCount64();
     if(!copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) {
+        lmPages[slot]={};
         if(lastQueued[slot].epoch) {++versions[slot];openPages[slot]=0;lastQueued[slot]={};}
         return;
     }
     std::uint32_t source=0;std::uint16_t cursor=0;
     std::memcpy(&source,view.data()+PageOffset,sizeof(source));
     std::memcpy(&cursor,view.data()+CursorState,sizeof(cursor));
-    if(x2gagazet::ownsHud(slot,source)) {
+    if(!lastMission && x2gagazet::ownsHud(slot,source)) {
         if(lastQueued[slot].epoch) {++versions[slot];openPages[slot]=0;lastQueued[slot]={};}
         return;
     }
@@ -245,19 +308,31 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     const auto& previous=lastQueued[slot];
     const bool same=previous.epoch==epoch && previous.lifetime==lifetimes[slot] &&
         previous.window==window && previous.source==source;
-    if(same && previous.row==row) return;
-    Packet p;p.slot=slot;p.row=row;p.focus=focus;
-    p.room=storyRoom();
-    p.jump=x2gagazet::jumpPrompt(slot,source);
-    p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
-    if(!same) openPages[slot]=p.page;
-    p.interrupt=same && previous.row!=~0u && focus;
-    p.copiedAt=started;
+    if(same && previous.row==row && (!lastMission || focus)) return;
+    Packet p;p.slot=slot;p.row=row;p.focus=focus;p.lastMission=lastMission;
+    p.room=lastMission?0:storyRoom();
+    p.jump=!lastMission && x2gagazet::jumpPrompt(slot,source);
+    const auto selector=lastMission?lastMissionSelector():Selector{};
+    if(focus && selector.slot==slot) copyLastMissionColumns(selector,p);
     p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
+    std::uint64_t content=0;
+    if(lastMission && !focus && p.textLength) {
+        float offset=0;
+        if(p.valueTokens>=3 || columnOffset(selector,slot,window,offset)) return;
+        content=pageContent(p);
+        const auto& last=lmPages[slot];
+        if(last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content) return;
+    }
+    const bool samePage=same && !(lastMission && !focus);
+    p.version=++versions[slot];p.page=samePage?previous.page:++pageSerial[slot];
+    if(!samePage) openPages[slot]=p.page;
+    p.interrupt=samePage && previous.row!=~0u && focus;
+    p.copiedAt=started;
     p.charsetLength=captureFfx2FieldCharset(p.charset.data(),static_cast<unsigned>(p.charset.size()));
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
     if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,epoch)) {
+        if(lastMission) lmPages[slot]=focus?LmPage{}:LmPage{window,epoch,p.textLength,content};
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         currentDialogue=focus?Review{}:Review{slot,p.version};
     }
@@ -266,8 +341,8 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
 bool openDialogue() {
     if(!nativeGameThread() || !nativeReaderResourcesReady() || currentDialogue.slot>=SlotLimit ||
        !sameReview(currentDialogue,rememberedDialogue.load()) ||
-       currentDialogue.version!=versions[currentDialogue.slot].load() || !ffx2MainStory() ||
-       read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)) return false;
+       currentDialogue.version!=versions[currentDialogue.slot].load() ||
+       (!ffx2LastMission() && (!ffx2MainStory() || read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)))) return false;
     const auto& page=lastQueued[currentDialogue.slot];
     if(page.epoch!=generation() || !page.window || !page.source ||
        read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+4*currentDialogue.slot)!=page.window) return false;
@@ -290,7 +365,7 @@ void choiceUpdated(Event& e) {
 // Runs after the numeric entry callback every frame; queues only changes.
 void numberUpdated(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
-    if(e.epoch!=generation() || slot>=SlotLimit || !nativeGameThread() || !ffx2MainStory()) return;
+    if(e.epoch!=generation() || slot>=SlotLimit || !nativeGameThread() || !(ffx2LastMission() || ffx2MainStory())) return;
     const auto window=read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4);
     std::array<std::uint8_t,NumberView> view;
     if(!window || !copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) return;
@@ -311,7 +386,7 @@ void numberUpdated(Event& e) {
     if(changed) last={window,e.epoch,lifetimes[slot],value,digits,cursor,
         sameValue?last.valueVersion:version,sameValue?last.openingValue:!same,false};
     Packet p;p.number=true;p.slot=slot;p.version=version;
-    if((slot==3 || slot==2) && digits==4) p.room=storyRoom();
+    if((slot==3 || slot==2) && digits==4 && !ffx2LastMission()) p.room=storyRoom();
     p.value=value;p.digits=digits;p.cursor=cursor;
     p.valueVersion=last.valueVersion;p.openingValue=last.openingValue;
     last.submitted=speechq::captureDomain(speechq::Ffx2DialogueDomain,p,e.epoch);
@@ -393,6 +468,29 @@ void repeatRemembered(const speechq::Header& header,Review request) {
     auto output=header;output.ticketSource=&versions[request.slot];output.ticket=request.version;
     speechq::emitOwned(page.text,output,"ffx2-dialogue-repeat",false,true);
 }
+bool hasWords(const std::string& line) {
+    return std::any_of(line.begin(),line.end(),[](unsigned char c){return std::isalnum(c)!=0 || c>=0x80;});
+}
+// The row marker contains no words. Pair it with the text and price at the
+// same drawn line, excluding columns made entirely of layout/icon glyphs.
+std::string columnRow(const Packet& p,const ffx2text::Charset& charset,unsigned line) {
+    std::string result;
+    unsigned at=0;
+    for(unsigned slot=0;slot<SlotLimit;++slot) {
+        const auto length=p.columnLengths[slot];
+        if(!length) continue;
+        if(length>p.columns.size()-at) return {};
+        const auto column=ffx2text::decodeFieldPage(p.columns.data()+at,length,charset);
+        at+=length;
+        const auto index=static_cast<int>(line)-p.columnShift[slot];
+        if(!column.valid || index<0 || static_cast<unsigned>(index)>=column.lines.size()) continue;
+        const auto& text=column.lines[index];
+        if(!hasWords(text)) continue;
+        if(!result.empty()) result+=", ";
+        result+=text;
+    }
+    return result;
+}
 void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     Review request;
     if(speechq::ownedSnapshot(header,owned,request)) {repeatRemembered(header,request);return;}
@@ -422,7 +520,7 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     if(!page.valid || header.generation!=generation() || p.page!=openPages[p.slot].load()) return;
     if(workerEpoch!=header.generation) {promptPages={};choicePages={};workerEpoch=header.generation;}
     const bool opening=promptPages[p.slot]!=p.page;
-    if(opening && !page.prompt.empty()) {
+    if(opening && !page.prompt.empty() && (!p.lastMission || hasWords(page.prompt))) {
         auto prompt=wide(page.prompt);
         const auto cue=storyPrompt(p,prompt);
         if(cue && p.version==versions[p.slot].load()) {
@@ -440,8 +538,9 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&
        header.generation==generation() && p.version==versions[p.slot].load()) {
-        auto choice=wide(page.choices[p.row]);
-        if(choice.empty()) choice=L"Empty";
+        auto label=page.choices[p.row];
+        if(p.lastMission && label.empty()) label=columnRow(p,charset,page.choiceLines[p.row]);
+        auto choice=label.empty()?std::wstring(L"Empty"):wide(label);
         // The opening choice follows its prompt; a cursor move replaces the last one.
         if(speechq::emitOwned(choice,row,"ffx2-dialogue-choice",false,choicePages[p.slot]==p.page && p.interrupt))
             choicePages[p.slot]=p.page;

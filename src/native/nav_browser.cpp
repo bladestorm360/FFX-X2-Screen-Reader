@@ -51,6 +51,27 @@ bool Browser::browse(BrowseAction action,const Visible& visibleRow,const Visible
     return true;
 }
 
+bool DeferredBrowser::select(BrowseAction action,std::vector<Entity> found,const Heading& heading) {
+    const auto key=[](const Entity& e){return std::make_pair(e.worker,e.id);};
+    refresh([&]{return std::move(found);},key,row.worker>=0 && action!=BrowseAction::List);
+    const bool chosen=browse(action,[&](const Entity& e){return inCategory(e);},
+        [&](const Entity& e){return key(e)==key(row);},heading,
+        [&](const Entity& e,unsigned total,bool cut,bool index) {
+            row=e;count=total;interrupt=cut;indexed=index;
+        },[](const Entity*,unsigned){});
+    if(!chosen) row={};
+    return chosen;
+}
+
+std::wstring DeferredBrowser::describe(std::wstring name,Point position,const std::wstring& place) {
+    if(name.empty()) return {};
+    row.name=std::move(name);row.position=position;
+    auto text=row.name+(indexed?L", ":L": ")+place;
+    if(row.inactive) text+=L", currently inactive";
+    if(indexed) text+=menuIndex(selected,count);
+    return text;
+}
+
 // Clock positions after a distance take "at"; here and unknown stand alone.
 std::wstring destinationDirection(Point from,Point to,bool height,const wchar_t* clockPrefix) {
     const Point delta{to.x-from.x,height?to.y-from.y:0,to.z-from.z};

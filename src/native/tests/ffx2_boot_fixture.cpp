@@ -1,5 +1,6 @@
 // Synthetic native calls. No executable, game text or installed profile needed.
 #include "../x2_boot.hpp"
+#include "../ffx2_nav_scene.hpp"
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../mod_state.hpp"
@@ -90,14 +91,18 @@ bool modMenuActive() {return modMenuOpen;}
 bool installFfx2Battle() {++readerInstalls;return battleInstalls;}
 void ffx2battle::observeBattleOutcome(unsigned) {check(battleInstalls,"unavailable battle reader never observes results");++observations;}
 bool installFfx2Dialogue() {++readerInstalls;return false;}
-bool installFfx2Navigation() {check(readerInstalls%13==10,"navigation follows dialogue");++readerInstalls;return false;}
+bool installFfx2Navigation() {check(readerInstalls%14==10,"navigation follows dialogue");++readerInstalls;return false;}
 namespace celsius {
-bool installMap() {check(readerInstalls%13==11,"Mission Select follows navigation");++readerInstalls;return false;}
+bool installMap() {check(readerInstalls%14==11,"Mission Select follows navigation");++readerInstalls;return false;}
 }
 namespace x2gagazet {
-bool install() {check(readerInstalls%13==12,"mission HUD follows Mission Select");++readerInstalls;return false;}
+bool install() {check(readerInstalls%14==12,"mission HUD follows Mission Select");++readerInstalls;return false;}
 void observe(bool) {}
 }
+bool installFfx2LastMission() {check(readerInstalls%14==13,"Last Mission follows mission HUD");++readerInstalls;return false;}
+bool lmBrowserAvailable() {return false;}
+void pumpLmBrowserName() {}
+bool x2nav::fieldWorld() {return ffx2MainStory();}
 void pumpFfx2Navigation() {}
 }
 int main() {
@@ -126,7 +131,7 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
-    check(readerInstalls==26,"menu, title, Config, shop, items, abilities, garment grid, party, battle, dialogue, navigation, Mission Select and mission HUD readers are offered before each hook batch");
+    check(readerInstalls==28,"menu, title, Config, shop, items, abilities, garment grid, party, battle, dialogue, navigation, Mission Select, mission HUD and Last Mission readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();

@@ -143,13 +143,30 @@ BattleState battleState() {
         return BattleState::Unknown;
     return phase?BattleState::Battle:BattleState::Field;
 }
+bool fieldWorld() {
+    if(ffx2MainStory()) return true;
+    if(!ffx2LastMission() || read<uintptr_t>(fieldAddress(Ffx2Only::LmDungeon),1)) return false;
+    // Last Mission's island uses the native field engine. Restrict reuse to
+    // the verified script so title, dungeon and stale story state stay out.
+    const auto worker=read<uintptr_t>(fieldAddress(Ffx2Only::FieldController)+0x1c);
+    if(!worker || worker>UINTPTR_MAX-0x30 || read<uint16_t>(worker+0x2e,0xffff)!=0) return false;
+    const auto chunk=read<uintptr_t>(worker+4);
+    constexpr unsigned Limit=0x800000;
+    if(!chunk || chunk>UINTPTR_MAX-Limit || read<unsigned>(chunk)!=31412 || read<uint16_t>(chunk+0x34)!=77) return false;
+    const auto header=read<unsigned>(chunk+0x38,~0u);
+    const auto nameOffset=read<unsigned>(chunk+0xc,~0u);
+    char name[sizeof("lmev0300")]{};
+    return header<=Limit-2 && read<uintptr_t>(worker)==chunk+header && read<uint16_t>(chunk+header)==1 &&
+        nameOffset<=Limit-sizeof name && copy(chunk+nameOffset,name,sizeof name) &&
+        !std::memcmp(name,"lmev0300",sizeof name);
+}
 bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
     if(failure) *failure=PoseFailure::None;
     const auto fail=[&](PoseFailure issue) {
         if(failure) *failure=issue;
         return false;
     };
-    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return fail(PoseFailure::Unavailable);
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || !fieldWorld()) return fail(PoseFailure::Unavailable);
     if(battleState()!=BattleState::Field || ffx2NativeMenuAcceptsInput()) return fail(PoseFailure::Unavailable);
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     const auto state=read<uint8_t>(ctrl);

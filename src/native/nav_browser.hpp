@@ -41,6 +41,17 @@ struct Browser {
         const std::wstring& swim,const std::wstring& side,double unitsPerStep=UnitsPerStep) const;
 };
 
+// A label can arrive after the selection. Keep ordering, selection, category
+// and row speech in the browser while a reader resolves the selected identity.
+struct DeferredBrowser : Browser {
+    Entity row;
+    unsigned count=0;
+    bool indexed=false,interrupt=false;
+    bool select(BrowseAction,std::vector<Entity>,const Heading&);
+    // The caller owns the distance and direction words, such as a grid offset.
+    std::wstring describe(std::wstring name,Point position,const std::wstring& place);
+};
+
 std::wstring destinationDirection(Point from,Point to,bool height=true,const wchar_t* clockPrefix=L"at ");
 inline const std::wstring& label(const Entity& e) {return e.name.empty()?e.category:e.name;}
 }

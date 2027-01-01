@@ -56,6 +56,16 @@ unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capaci
 // As above, and sets bit x of `valueSlots` for each message value control
 // 12 3x (x 0 to 2) the string binds.
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned& valueSlots);
+// Last Mission command record byte offsets (static table evidence).
+inline constexpr unsigned LmCommandName=0x00;
+inline constexpr unsigned LmCommandSecondLabel=0x08;
+inline constexpr unsigned LmCommandHelp=0x10;
+// Last Mission IDs encode the table in the high nibble and record in the low
+// twelve bits. Native owner only; copies the selected field from the loaded LM table.
+unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Native owner only. Copies word `offset` of record `id` in LM table
+// `tableIndex` (0x603960).
+bool ffx2LmRecordWord(unsigned tableIndex,unsigned id,unsigned offset,std::uint16_t& value);
 // Native owner only. The name of character `index` (0..0x16) from the name
 // table 0x20c470 selects: a renamed table, else the default 40-byte records.
 unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity);

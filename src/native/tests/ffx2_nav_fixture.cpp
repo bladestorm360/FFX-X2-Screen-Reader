@@ -1,4 +1,6 @@
 #include "../ffx2_nav.hpp"
+#include "../ffx2_lm.hpp"
+#include "../ffx2_lm_grid.hpp"
 #include "../ffx2_atel.hpp"
 #include "../ffx2_table_text.hpp"
 #include "../ffx2_nav_walk.hpp"
@@ -29,7 +31,8 @@ bool owner=true,automatic=false,focused=true,menuOpen=false,nativeMenuOpen=false
 bool beacon=false,walls=false,arrivalSound=true,hideUnreachable=false;
 NavAudioState lastAudio;
 unsigned chimes=0;
-bool navigationCaptureAllowed=true;
+bool navigationCaptureAllowed=true,autodetail=true;
+std::map<uintptr_t,std::vector<uint8_t>> lmMenuMemory;
 unsigned failedHook=0;
 Handler withdrawDuringFilter=nullptr;
 struct Site {Handler before,after;};
@@ -197,6 +200,7 @@ void replayCrossing(const char* filename) {
 #include "ffx2_chapter3_fixture.inc"
 #include "ffx2_chapter4_fixture.inc"
 #include "ffx2_chapter5_fixture.inc"
+#include "ffx2_lm_checks.inc"
 }
 namespace ffx {
 // Link the production cue owners, but fail on any FFX memory or hook path.
@@ -231,6 +235,10 @@ void emitSelectionDetailOwned(std::wstring,SelectionDetailToken,bool,const speec
 uintptr_t address(unsigned rva){return ptr(rva);}
 bool copy(uintptr_t p,void* out,size_t bytes) {
     check(owner,"worker does not access game memory");
+    for(const auto& [from,data]:lmMenuMemory)
+        if(p>=from && p-from<=data.size() && bytes<=data.size()-(p-from)) {
+            std::memcpy(out,data.data()+(p-from),bytes);return true;
+        }
     if(p<ptr(0) || p-ptr(0)>memory.size() || bytes>memory.size()-(p-ptr(0))) return false;
     std::memcpy(out,reinterpret_cast<const void*>(p),bytes);return true;
 }
@@ -241,6 +249,7 @@ bool modMenuActive(){return menuOpen;}
 bool ffx2TitleAcceptsInput(){return false;}
 bool ffx2NativeMenuAcceptsInput(){return nativeMenuOpen;}
 int setting(Setting s){
+    if(s==Setting::AutoDetail) return autodetail?1:0;
     if(s==Setting::HideUnreachable) return hideUnreachable;
     if(s==Setting::Beacon) return beacon;
     if(s==Setting::Walls) return walls;
@@ -296,7 +305,7 @@ bool withdrawHook(HookListener listener) {
 }
 void installFfx2Location(){}
 void suspendFfx2Location(){}
-void observeFfx2Location(unsigned,unsigned,bool){++arrivals;}
+void observeFfx2Location(unsigned,unsigned,bool,bool){++arrivals;}
 namespace speechq {
 void registerDomain(unsigned domain,DomainHandler h,DomainReset){receivers[domain]=h;}
 void registerDomainMaintenance(unsigned,DomainMaintenance){}
@@ -329,6 +338,12 @@ int main(int argc,char** argv) {
         check(sites.empty(),"refused navigation group withdraws every queued hook");
     }
     failedHook=0;check(installFfx2Navigation() && sites.size()==4,"install the complete navigation group");
+    if(argc==2 && !std::strcmp(argv[1],"--last-mission")) {
+        const auto earlier=checks;
+        lmFixture::run();
+        std::printf("Last Mission navigation and runtime fixture: %u checks, 0 failures.\n",checks-earlier);
+        return 0;
+    }
     if(argc==3 && !std::strcmp(argv[1],"--ruins")) {replayRuins(argv[2]);return 0;}
     if(argc==2) {replayCrossing(argv[1]);return 0;}
     gagazetLines();

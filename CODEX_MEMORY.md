@@ -1,5 +1,12 @@
 # FFX current memory — December17
 
+[FFX-2 mission speech and Last Mission](Docs/features/runtime/index.md#opt-in-ffx-2-mission-speech)
+are staged locally on pr/ffx2-extras. Mission Select, Floating Ruins and
+supported mission HUDs use owned snapshots and existing speech and input owners.
+Last Mission adds dungeon panels, floor and combat feedback, and island and
+dungeon navigation. Type-7 traps stay excluded. Gameplay and Last Mission
+Save/Load speech remain open.
+
 [FFX-2 main-story field navigation](Docs/features/runtime/index.md#opt-in-ffx-2-field-navigation)
 uses the opt-in X-2 reader, shared navigation keys and owned field snapshots.
 The chapter and Floating Ruins archive checks pass offline. The Filter

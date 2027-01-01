@@ -19,6 +19,7 @@ constexpr unsigned NoArea=0xffffffffu;
 struct LocationSnapshot {
     std::array<std::uint8_t,EncodedCapacity> text{};
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
+    bool island=false;
     unsigned textBytes=0,charsetBytes=0,epoch=0,room=0,area=NoArea,serial=0;
 };
 struct Observation {
@@ -41,9 +42,10 @@ unsigned currentArea() {
     return copy(save+offset,&area,sizeof area)?area:0xffffu;
 }
 
-bool captureLocation(LocationSnapshot& snapshot,unsigned epoch,unsigned room,unsigned area) {
+bool captureLocation(LocationSnapshot& snapshot,unsigned epoch,unsigned room,unsigned area,bool island) {
     snapshot={};
-    snapshot.epoch=epoch;snapshot.room=room;snapshot.area=area;
+    snapshot.epoch=epoch;snapshot.room=room;snapshot.area=area;snapshot.island=island;
+    if(island) return true;
     snapshot.textBytes=captureFfx2AreaText(area,snapshot.text.data(),static_cast<unsigned>(snapshot.text.size()));
     if(!snapshot.textBytes) return false;
     snapshot.charsetBytes=captureFfx2Charset(snapshot.charset);
@@ -56,8 +58,9 @@ void prepareLocation(const speechq::Header& header,const std::wstring& owned) {
     if(snapshot.textBytes>snapshot.text.size() || snapshot.charsetBytes>snapshot.charset.size() ||
         snapshot.serial!=latestSerial.load(std::memory_order_acquire)) return;
     ffx2text::Charset charset;
-    if(!parseFfx2Charset(snapshot.charset,snapshot.charsetBytes,charset)) return;
-    const auto area=ffx2text::menuLine(ffx2text::decode(snapshot.text.data(),snapshot.textBytes,charset));
+    if(!snapshot.island && !parseFfx2Charset(snapshot.charset,snapshot.charsetBytes,charset)) return;
+    const auto area=snapshot.island?L"Iutycyr Tower":
+        ffx2text::menuLine(ffx2text::decode(snapshot.text.data(),snapshot.textBytes,charset));
     if(!area.empty() && header.generation==generation() &&
         snapshot.serial==latestSerial.load(std::memory_order_acquire) &&
         speechq::emitOwned(area,header,"ffx2-location",false,false))
@@ -76,9 +79,10 @@ void suspendFfx2Location() {
     submitted.set=false;
 }
 
-void observeFfx2Location(unsigned epoch,unsigned room,bool repeat) {
-    if(nativeProfile!=NativeProfile::Ffx2 || !nativeGameThread() || epoch!=generation() || !ffx2MainStory()) return;
-    const auto area=currentArea();
+void observeFfx2Location(unsigned epoch,unsigned room,bool repeat,bool island) {
+    if(nativeProfile!=NativeProfile::Ffx2 || !nativeGameThread() || epoch!=generation() ||
+       !(island?ffx2LastMission():ffx2MainStory())) return;
+    const auto area=island?0u:currentArea();
     if(repeat || !latest.set || latest.epoch!=epoch || latest.room!=room || latest.area!=area) {
         latest={epoch,room,area,latestSerial.fetch_add(1,std::memory_order_acq_rel)+1,true};
     }
@@ -86,7 +90,7 @@ void observeFfx2Location(unsigned epoch,unsigned room,bool repeat) {
     if(!repeat && submitted.set && submitted.epoch==epoch && submitted.room==room && submitted.area==area &&
         submitted.serial==latest.serial) return;
     LocationSnapshot snapshot;
-    if(!captureLocation(snapshot,epoch,room,area)) {
+    if(!captureLocation(snapshot,epoch,room,area,island)) {
         if(repeat && submitted.set && submitted.epoch==epoch && submitted.room==room && submitted.area==area)
             submitted.set=false;
         return;
@@ -100,6 +104,6 @@ void observeFfx2Location(unsigned epoch,unsigned room,bool repeat) {
 #else
 void installFfx2Location() {}
 void suspendFfx2Location() {}
-void observeFfx2Location(unsigned,unsigned,bool) {}
+void observeFfx2Location(unsigned,unsigned,bool,bool) {}
 #endif
 }

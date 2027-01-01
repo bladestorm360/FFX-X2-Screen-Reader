@@ -98,6 +98,17 @@ bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& ic
     return true;
 }
 
+void dropAbilityMarks(std::string& text) {
+    const auto mark=[](char c) {return c=='P' || c=='M' || c=='D' || c=='S' || c=='-';};
+    const auto alnum=[](char c) {return (c>='A' && c<='Z') || (c>='a' && c<='z') || (c>='0' && c<='9');};
+    std::string result;
+    for(std::size_t at=0;at<text.size();++at) {
+        if(text[at]=='(' && at+3<text.size() && mark(text[at+1]) && text[at+2]==')' && alnum(text[at+3])) {at+=2;continue;}
+        result+=text[at];
+    }
+    text=std::move(result);
+}
+
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
                    const Values* values,const FieldIconNames* icons) {
     std::string out;

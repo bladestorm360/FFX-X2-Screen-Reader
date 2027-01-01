@@ -16,4 +16,13 @@ inline std::wstring battleTargetText(const std::wstring& name,int64_t current,in
         (mp?L"MP ":L"HP ")+std::to_wstring(current));
 }
 
+inline std::wstring vitalChangeText(int level,int current,int maximum) {
+    std::wstring line;
+    if(level) line=L"Level "+std::to_wstring(level);
+    if(current>=0) {
+        if(!line.empty()) line+=L". ";
+        line+=resourcePairText(false,current,maximum);
+    }
+    return line;
+}
 }
