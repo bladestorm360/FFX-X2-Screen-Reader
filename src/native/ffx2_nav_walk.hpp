@@ -2,6 +2,7 @@
 #include "ffx2_nav_mesh.hpp"
 #include "ffx2_nav_scene.hpp"
 #include "speech_domains.hpp"
+#if FFX2_SUPPORT
 namespace ffx::x2nav {
 unsigned requestWalk();
 bool cancelWalk();
@@ -20,3 +21,4 @@ unsigned fieldRevision();
 const std::atomic<unsigned>& fieldRevisionCounter();
 unsigned fieldRoomVisit();
 }
+#endif
