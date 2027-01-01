@@ -25,6 +25,7 @@ unsigned lmFloorVisit();
 void installLmBrowserWorker();
 void retireLmBrowser();
 uintptr_t lmDungeon();
+void observeLmDungeon(); // Native input owner, before serving pending browser names.
 bool lmBrowserAvailable();
 bool lmMenuAcceptsInput();
 void submitLmBrowser(nav::BrowseAction action,bool adjacent=false);

@@ -18,7 +18,7 @@ unsigned story=0;
 uint8_t mission=0;
 bool readable=true,enabled=true,resources=true,titleInput=false,menuInput=false;
 bool battleInstalls=false,focused=true,modMenuOpen=false;
-unsigned observations=0;
+unsigned observations=0,lmUpdates=0,lmPumps=0;
 uint8_t battlePhase=0,fieldControl=0;
 uint16_t fieldHold=0;
 uintptr_t fieldActor=0;
@@ -101,7 +101,8 @@ void observe(bool) {}
 }
 bool installFfx2LastMission() {check(readerInstalls%14==13,"Last Mission follows mission HUD");++readerInstalls;return false;}
 bool lmBrowserAvailable() {return false;}
-void pumpLmBrowserName() {}
+void observeLmDungeon() {++lmUpdates;}
+void pumpLmBrowserName() {check(lmUpdates==++lmPumps,"input observes dungeon transitions before pumping the browser");}
 bool x2nav::fieldWorld() {return ffx2MainStory();}
 void pumpFfx2Navigation() {}
 }

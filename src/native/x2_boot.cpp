@@ -34,6 +34,7 @@ void inputBoundary(unsigned requests) {
         toggleMod(1,(requests&1)!=0);
         if(serviceOwnerReset(true) && modEnabled.load()) modResumeEpoch=generation();
     }
+    observeLmDungeon();
     pumpFfx2Navigation();
     pumpLmBrowserName();
     x2gagazet::observe(modEnabled.load() && gameFocused() && !modMenuActive());

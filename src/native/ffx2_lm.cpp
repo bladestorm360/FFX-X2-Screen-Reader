@@ -30,13 +30,24 @@ void changeVisit() {
     lm::retireMenu();
     retireLmBrowser();
 }
+void observeVisit(uintptr_t root,unsigned epoch) {
+    if(lastDungeon==root && floorEpoch==epoch) return;
+    if(lastDungeon || root) changeVisit();
+    floorEpoch=epoch;lastDungeon=root;lastFloor=0;
+}
 bool active(const Event& e) {
     return installed && modEnabled.load() && nativeGameThread() && nativeReaderResourcesReady() &&
         e.epoch==generation() && ffx2LastMission();
 }
+bool onVisit(const Event& e) {
+    return active(e) && floorEpoch==e.epoch && lastDungeon && lmDungeon()==lastDungeon;
+}
 void floorWrite(Event& e) {
     if(!active(e)) return;
-    if(!lmDungeon()) return;
+    const auto root=lmDungeon();
+    // A floor write can precede the next input update on entry.
+    observeVisit(root,e.epoch);
+    if(!root) return;
     unsigned raw=0;
     if(!copy(at(Key::LmArgument),&raw,sizeof raw)) return;
     if(raw!=lastFloor) {changeVisit();lastFloor=raw;}
@@ -58,12 +69,12 @@ struct PopupLine {unsigned visit;LmText text;};
 // through 0x5cc3f0 and plays a sound through 0x744330, so each call is one
 // shown popup. Panel 7 still holds the previous dismissal at this point.
 void beforePopup(Event& e) {
-    if(!active(e) || !lmDungeon()) return;
+    if(!onVisit(e)) return;
     e.before[0]=visit.load();
     e.before[1]=read<uintptr_t>(at(Key::LmArgument));
 }
 void afterPopup(Event& e) {
-    if(!active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
+    if(!onVisit(e) || unsigned(e.before[0])!=visit.load()) return;
     // 0x5dea8a publishes the same encoded pointer that 0x5de87d measures.
     const auto shown=read<uintptr_t>(at(Key::LmPopupShown));
     if(!shown || shown!=uintptr_t(e.before[1])) return;
@@ -140,8 +151,7 @@ bool mapSlot(uintptr_t root,uint32_t uid,MapObject& out) {
 void battleAttacker(const StatsView& view,uint32_t caster,BattleView& out) {
     uint32_t kind=0;
     if(caster==view.player.uid || findDress(view,caster) || !lm::findNode(caster,kind)) return;
-    const auto root=lmDungeon();
-    if(!mapSlot(root,0,out.player) || out.player.id>2 || !mapSlot(root,caster,out.from) ||
+    if(!mapSlot(lastDungeon,0,out.player) || out.player.id>2 || !mapSlot(lastDungeon,caster,out.from) ||
        out.from.id!=static_cast<uint16_t>(kind) || !out.attacker.capture(lm::labelId(static_cast<uint16_t>(kind))))
         out.attacker.size=0;
 }
@@ -195,7 +205,7 @@ struct ObservedVitals {Vitals values{};unsigned levelSerial=0,hpSerial=0,epoch=0
 ObservedVitals accepted; // Native owner only. Nested stat writes can share one final value.
 void beforeStats(Event& e) {
     StatsView old{};
-    if(active(e) && lmDungeon() && statsView(old)) {
+    if(onVisit(e) && statsView(old)) {
         e.before[0]=visit.load();
         e.before[1]=accepted.levelSerial;
         e.before[2]=accepted.hpSerial;
@@ -212,7 +222,7 @@ void beforeBattle(Event& e) {
 // 0x6018b0(node, hp) writes every HP change, including the ones made after
 // 0x5fb010 returns (recheck 2026-12-22). Only player and dress nodes matter.
 void beforeHpWrite(Event& e) {
-    if(!active(e) || !lmDungeon()) return;
+    if(!onVisit(e)) return;
     const auto id=read<uint32_t>(e.args[0]+8,~0u)&0xffff;
     if(id>2 && ((id>>12)&0xf)!=5) return;
     beforeStats(e);e.before[3]=HpWrite;
@@ -220,7 +230,7 @@ void beforeHpWrite(Event& e) {
 struct StatLine {unsigned visit; int level,hp,maximum; BattleView battle; bool dressLost=false;};
 void afterStats(Event& e) {
     StatsView view{},previous{};
-    if(!active(e) || e.copiedCount!=sizeof previous || !lmDungeon() ||
+    if(e.copiedCount!=sizeof previous || !onVisit(e) ||
         unsigned(e.before[0])!=visit.load() || !statsView(view)) return;
     std::memcpy(&previous,e.copied.data(),sizeof previous);
     Vitals old{},now{};
@@ -255,7 +265,7 @@ struct KillLine {unsigned visit,uid;int exp;LmText name;};
 static_assert(sizeof(KillLine)!=sizeof(FloorLine) && sizeof(KillLine)!=sizeof(PopupLine) &&
     sizeof(KillLine)!=sizeof(StatLine),"Last Mission payloads are told apart by size");
 void afterExp(Event& e) {
-    if(!active(e) || !lmDungeon()) return;
+    if(!onVisit(e)) return;
     const auto receiver=e.args[0],monster=e.args[1];
     const auto receiverId=read<uint32_t>(receiver+8,~0u),monsterId=read<uint32_t>(monster+8,~0u);
     if((receiverId&0xf000) || (monsterId&0xf000)!=0x1000) return;
@@ -292,9 +302,8 @@ int pressedFacing(uint16_t held) {
     }
 }
 void afterTerrainCheck(Event& e) {
-    if(e.caller-address(0)!=FrameCheckReturn || !active(e)) return;
-    const auto root=lmDungeon();
-    if(!root) return;
+    if(e.caller-address(0)!=FrameCheckReturn || !onVisit(e)) return;
+    const auto root=lastDungeon;
     static unsigned armedVisit=0,frames=0;
     static int armedFacing=-1,lastPressed=-1;
     static int16_t startX=0,startZ=0;
@@ -363,13 +372,12 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
 }
 unsigned lmFloorVisit() {return visit.load();}
 uintptr_t lmDungeon() {
-    const auto readRoot=read<uintptr_t>(at(Key::LmDungeon));
-    const auto root=readRoot<=UINTPTR_MAX-0x10500?readRoot:0;
-    const auto epoch=generation();
-    if(floorEpoch!=epoch || lastDungeon!=root) {
-        changeVisit();floorEpoch=epoch;lastDungeon=root;lastFloor=0;
-    }
-    return root;
+    const auto root=read<uintptr_t>(at(Key::LmDungeon));
+    return root<=UINTPTR_MAX-0x10500?root:0;
+}
+void observeLmDungeon() {
+    if(!installed || !nativeGameThread() || !nativeReaderResourcesReady()) return;
+    observeVisit(ffx2LastMission()?lmDungeon():0,generation());
 }
 bool installFfx2LastMission() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;

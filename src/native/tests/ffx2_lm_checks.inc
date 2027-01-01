@@ -223,6 +223,11 @@ void browser(uintptr_t root) {
     for(unsigned i=0;i<3;++i) {keys.at(VK_OEM_6)(false);drain();}
     speechCalls.clear();pumpLmBrowserName();drain();
     check(speechCalls.size()==1 && spoken.find(L"4 of 127")!=spoken.npos,"rapid navigation speaks the latest selected row");
+    keys.at('P')(false);drain();speechCalls.clear();
+    put(target(K::LmDungeon),uintptr_t{0});observeLmDungeon();
+    put(target(K::LmDungeon),root);observeLmDungeon();
+    pumpLmBrowserName();drain();
+    check(speechCalls.empty(),"leaving and reentering before name capture retires the old label");
 }
 void messages() {
     const auto label=ptr(0x970500);
@@ -360,7 +365,13 @@ void vitals(uintptr_t root) {
     put(ptr(0x9f2638),root);
     put(node,node);call(K::LmBattle,[&]{put(player+0x14,0);});check(spoken.empty(),"cyclic list fails closed");
     put(node,uintptr_t{0xfffffff0});call(K::LmBattle,[]{});check(spoken.empty(),"wrapped next pointer is rejected");
+    const auto beforeLeaving=lmFloorVisit();
     put(ptr(0x9f2638),uintptr_t{0});check(!lmBrowserAvailable(),"outside dungeon keys pass through");
+    check(lmFloorVisit()==beforeLeaving,"availability does not retire the dungeon visit");
+    observeLmDungeon();
+    check(lmFloorVisit()==beforeLeaving+1,"the native input update retires the visit on exit");
+    observeLmDungeon();
+    check(lmFloorVisit()==beforeLeaving+1,"another update outside the dungeon leaves the visit retired");
     check(!guards.at('P')() && !guards.at(VK_OEM_3)(),"dungeon keys pass through outside a dungeon");
     put(ptr(0x9c5570),uint8_t{0});
 }
