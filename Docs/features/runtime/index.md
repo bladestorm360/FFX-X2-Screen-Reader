@@ -286,6 +286,11 @@ Gameplay checks, in order:
    through a paged list. On a shop floor, check that the focused row names the
    matching item and price. Compare main-story dialogue and garment-grid
    chooser speech on the same build.
+5. In Abilities, expect Staccato to add the bullet count shown after its name.
+   In Config, expect each row to add its current value. Open each value list,
+   move between both options, confirm one and expect the row to speak the new
+   value. Vibration speaks "option 1" or "option 2", because its English labels
+   draw as a question mark; note which option turns rumble on.
 
 Synthetic fixtures exercise dialogue redraws, defeat wording and missing
 records, optional hook refusal, shared panel callbacks and visit retirement.

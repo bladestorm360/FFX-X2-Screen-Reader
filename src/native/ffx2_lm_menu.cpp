@@ -37,7 +37,9 @@ inline constexpr Panel Panels[]={
     // Panel 9 page 3 holds Remove alone as row 20.
     {9,0x176ec0,21}, {10,0x177de0,20}, {11,0x178d40,6}, {15,0x177f60,4},
     {16,0x176550,16}, {17,0x1782d0,2}, {18,0x1768e0,8},
-    {19,0x179770,2}, {20,0x176cd0,4}, {22,0x1791b0,8},
+    {19,0x179770,2}, {20,0x176cd0,4},
+    // Config value list. 0x576df0 reads the parent row at signed word +0x10.
+    {21,0x176df0,2}, {22,0x1791b0,8},
     // 0x5a8636 binds this only for the 0x9058 Confirm changes? Yes/No. Its
     // count byte stays 1 while both rows are selectable, so use the limit.
     {Confirm,0x1799b0,2}
@@ -169,11 +171,27 @@ inline unsigned message(uintptr_t table,unsigned row) {
     const auto id=read<unsigned>(address(0)+table+row*4);
     return (id>>12)==9?id:0;
 }
+// Config rows 0-3 keep one dword each from RVA 0xa0e718 (getter 0x5aa470).
+// Option labels pair from 0x946f10: rows 0 and 1 start at 0 (Display,
+// Hide), row 2 at 2 (Mono, Stereo). Row 3 Vibration labels 0x901e and 0x901f
+// draw as "?" in English, so that row speaks the option number.
+inline constexpr unsigned ConfigRows=4,ConfigOption=0x40000;
+inline unsigned configValue(unsigned row) {
+    const auto value=row<ConfigRows?read<unsigned>(address(0)+0xa0e718+row*4,~0u):~0u;
+    return value<=1?value:~0u;
+}
+inline unsigned configLabel(unsigned row,unsigned value) {
+    return row<3 && value<=1?message(0x946f10,(row==2?2:0)+value):0;
+}
 inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t dungeon) {
     switch(n) {
     case 3:return message(0x946a18,row);
     case 19:return message(0x946ee0,row);
     case 20:return message(0x946ef0,row);
+    case 21: {
+        const auto parent=read<std::int16_t>(panelAt(21)+0x10,-1);
+        return parent>=0 && parent<static_cast<int>(ConfigRows) && row<=1?ConfigOption|parent<<4|row:0;
+    }
     case 16: {
         // 0x576620 and 0x579f85 share the ready list, independent of
         // the panel's maximum row count.
@@ -219,8 +237,11 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
 struct MenuSnapshot {
     bool automatic=false;
     unsigned ticket=0,id=0,charsetBytes=0,nameBytes=0,helpBytes=0,page=0,pages=0,mpCost=0;
+    unsigned valueBytes=0,option=0; // option is a 1-based number for unlabeled Config values.
+    int bullets=-1;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,96> name{};
+    std::array<std::uint8_t,48> value{};
     std::array<std::uint8_t,512> help{};
     Status status{};
 };
@@ -263,6 +284,13 @@ void appendStatus(std::wstring& detail,const Status& v,const ffx2text::Charset& 
 
 bool copyRow(MenuSnapshot& s,unsigned pane,unsigned row,uintptr_t root,bool opening) {
     if(s.id==EmptyRow || s.id==0x9047) return true;
+    if(s.id&ConfigOption) {
+        const unsigned parent=(s.id>>4)&0xf,choice=s.id&0xf;
+        if(const auto label=configLabel(parent,choice))
+            s.nameBytes=captureFfx2LmText(static_cast<uint16_t>(label),0,s.name.data(),static_cast<unsigned>(s.name.size()));
+        else s.option=choice+1;
+        return (s.nameBytes>=2 || s.option) && (s.charsetBytes=captureFfx2Charset(s.charset))!=0;
+    }
     const auto id=static_cast<uint16_t>(s.id);
     if(pane==Confirm) {
         s.nameBytes=captureFfx2TableText(ffx2MenuTextTable(1),0x1092+row,ffx2menu::TextNameField,
@@ -278,6 +306,20 @@ bool copyRow(MenuSnapshot& s,unsigned pane,unsigned row,uintptr_t root,bool open
         // The Abilities list draws the MP cost from ability record +0x2a.
         std::uint16_t mp=0;
         if((id>>12)==3 && ffx2LmRecordWord(3,id,0x2a,mp)) s.mpCost=mp;
+        // 0x57b444 draws the player's bullet count (rules node UID 0 +0x184)
+        // after Staccato only.
+        if(id==0x3013) {
+            uint32_t kind=~0u;
+            const auto player=findNode(0,kind);
+            std::uint16_t bullets=0;
+            if(player && (kind>>12)==0 && copy(player+0x184,&bullets,sizeof bullets)) s.bullets=bullets;
+        }
+        if(pane==20) {
+            const auto value=configValue(row);
+            if(const auto label=configLabel(row,value))
+                s.valueBytes=captureFfx2LmText(static_cast<uint16_t>(label),0,s.value.data(),static_cast<unsigned>(s.value.size()));
+            else if(value<=1) s.option=value+1;
+        }
         if(status && row==0) playerStatus(root,s.status);
         if(status && row==2 && (id>>12)==5) dressRow(root,s.status);
     }
@@ -356,8 +398,10 @@ void afterPanel(Event& e) {
         }
         return;
     }
-    if(submittedRevision==revision.load() && focus.same(panel,e.epoch,e.arrival,row,id,root)) return;
-    const bool opening=e.arrival || focus.window!=panel || focus.epoch!=e.epoch || focus.state!=root;
+    // A changed Config value speaks its row again.
+    const std::uint64_t state=binding->number==20?root|std::uint64_t{configValue(row)&0xff}<<32:root;
+    if(submittedRevision==revision.load() && focus.same(panel,e.epoch,e.arrival,row,id,state)) return;
+    const bool opening=e.arrival || focus.window!=panel || focus.epoch!=e.epoch || focus.state!=state;
     MenuSnapshot snapshot{};
     snapshot.id=id;snapshot.ticket=++revision;
     if(pageRows && !opening && focus.row/pageRows!=row/pageRows) {
@@ -365,7 +409,7 @@ void afterPanel(Event& e) {
     }
     if(copyRow(snapshot,binding->number,row,root,opening) &&
        ffx2menu::captureFocus(speechq::Ffx2LmDomain,snapshot,e.epoch)) {
-        focus={panel,e.epoch,row,id,root};
+        focus={panel,e.epoch,row,id,state};
         submittedRevision=snapshot.ticket;
     }
 }
@@ -373,7 +417,8 @@ void afterPanel(Event& e) {
 bool prepareMenu(const speechq::Header& header,const std::wstring& bytes) {
     MenuSnapshot s;
     if(!speechq::ownedSnapshot(header,bytes,s)) return false;
-    if(s.ticket!=revision.load() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size()) return true;
+    if(s.ticket!=revision.load() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size() ||
+       s.valueBytes>s.value.size()) return true;
     ffx2text::MenuSpeech speech;
     if(s.id==EmptyRow) speech.headline=L"Empty";
     else if(s.id==0x9047) speech.headline=L"Unavailable";
@@ -382,7 +427,10 @@ bool prepareMenu(const speechq::Header& header,const std::wstring& bytes) {
         if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return true;
         auto name=ffx2text::decode(s.name.data(),s.nameBytes,charset);
         if((s.id>>12)==3) ffx2text::dropAbilityMarks(name);
-        speech.headline=ffx2text::menuLine(name);
+        speech.headline=(s.id&ConfigOption) && s.option?L"Option "+std::to_wstring(s.option):ffx2text::menuLine(name);
+        if(s.bullets>=0) speech.headline+=L", "+std::to_wstring(s.bullets)+L" bullets";
+        if(s.valueBytes) speech.headline+=L", "+ffx2text::menuLine(ffx2text::decode(s.value.data(),s.valueBytes,charset));
+        else if(s.option && !(s.id&ConfigOption)) speech.headline+=L", option "+std::to_wstring(s.option);
         if(s.mpCost) speech.headline+=L", "+std::to_wstring(s.mpCost)+L" MP";
         speech.description=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset));
         if(s.id==ConfirmPrompt && !speech.description.empty()) {

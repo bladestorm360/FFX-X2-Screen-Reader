@@ -89,7 +89,20 @@ void dungeonMenus() {
     open(3,0x179891,7);
     check(focus(3,1).empty(),"wrong selection callback is rejected");
     open(20,0x176cd0,3);put(address(0x946ef0)+8,0x9001u);
-    check(focus(20,2)==L"Pack. Inspect pack.","dungeon Config uses its own array");
+    lmMenuMemory[0x3290000]=kernelTable(96,8,{{1,{"Pack","Inspect pack."}},{0x20,{"Stereo",""}},{0x21,{"Mono",""}}});
+    put(address(0xa0e718)+8,1u);put(address(0x946f10)+2*4,0x9021u);put(address(0x946f10)+3*4,0x9020u);
+    check(focus(20,2)==L"Pack, Stereo. Inspect pack.","dungeon Config uses its own array and speaks the stored value");
+    put(address(0xa0e718)+8,0u);
+    check(focus(20,2)==L"Pack, Mono. Inspect pack.","a changed Config value speaks the row again");
+    open(20,0x176cd0,4);put(address(0x946ef0)+12,0x9001u);put(address(0xa0e718)+12,1u);
+    check(focus(20,3)==L"Pack, option 2. Inspect pack.","unlabeled Vibration value speaks its option number");
+    open(21,0x176df0,2);lmMenuMemory[panel(21)][0x10]=2;
+    check(focus(21,1)==L"Stereo","Config value list names the option");
+    check(focus(21,0)==L"Mono","Config value list follows the cursor");
+    lmMenuMemory[panel(21)][0x10]=3;
+    check(focus(21,1)==L"Option 2","unlabeled Config value list speaks the option number");
+    lmMenuMemory[panel(21)][0x10]=4;
+    check(focus(21,0).empty(),"Config value list rejects an unknown parent row");
     open(19,0x179770,2);put(address(0x946ee0),0x9001u);
     check(focus(19,0)==L"Pack. Inspect pack.","sort menu uses its own array");
     open(16,0x176550,16);
@@ -141,6 +154,18 @@ void dungeonMenus() {
     check(nested(18,0x203960,0x176b1c,0x2001).empty(),"wrong table is rejected");
     lmMenuMemory[0x3230000][32+0x44+0x2a]=6;
     check(nested(18,0x203960,0x176b1c,0x3001)==L"Spin, 6 MP. Hit twice.","ability row speaks its MP cost");
+    {
+        auto& t=lmMenuMemory[0x3230000];t=kernelTable(96,0x44,{{0x13,{"(P)Staccato","Shoot."}}});
+        std::memcpy(t.data()+32+0x13*0x44+8,t.data()+32+0x13*0x44+4,2);
+        auto& player=lmMenuMemory[0x3480000];player.assign(0x200,0);
+        const uint32_t links[]={0,0,0x0001};std::memcpy(player.data(),links,sizeof links);
+        player[0x184]=10;
+        put(at(K::LmNodeHead),0x3480000u);
+        check(nested(18,0x203960,0x176b1c,0x3013)==L"Staccato, 10 bullets. Shoot.","Staccato speaks the bullet count");
+        put(at(K::LmNodeHead),0u);
+        nested(18,0x203960,0x176b1c,0x3001); // Retire the Staccato row so it speaks again.
+        check(nested(18,0x203960,0x176b1c,0x3013)==L"Staccato. Shoot.","Staccato without a player node omits bullets");
+    }
     open(5,0x178700,20);
     check(nested(5,0x203960,0x17891c,0x9001)==L"Pack. Inspect pack.","selected action resolves message table");
     const auto exitMessages=0x3290000u;
