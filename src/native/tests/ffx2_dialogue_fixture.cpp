@@ -449,8 +449,56 @@ void lastMissionDialogueChecks() {
     frames(9);
     check(open()==Lines{L"Tutorial"},"an identical message in a new lifetime speaks in the reused window");
     check(ready().empty(),"redrawing the new Last Mission lifetime stays quiet");
+    // Live 2027-01-01: each frame reopens and re-sets the window while it is
+    // marked hidden, then prepares the page once it is shown again.
+    bool quiet=true;
+    for(unsigned frame=0;frame<30;++frame) {
+        frames(1);poke(Window,uint8_t{0});
+        clear();invoke(Ffx2Only::FieldTextOpen,0);invoke(Ffx2Only::FieldTextSet,0);
+        poke(Window,uint8_t{1});invoke(Ffx2Only::FieldTextPage,Window);drain();
+        quiet=quiet && spoken.empty();
+    }
+    check(quiet,"a message re-set every frame while hidden speaks once");
     page(pageBytes({"Use ", {0x31}," now"}));
     check(open().size()==1,"different content in the same Last Mission window is spoken");
+    {
+        // Live 2027-01-01: the battle log is group 3 in slots 1-4, newest
+        // line lowest (slot 1), and every shown line is redrawn per entry.
+        constexpr uintptr_t LogPages=0x3310000;
+        const auto logWindow=[](unsigned slot){return uintptr_t{0x3308000}+slot*0x1000;};
+        const auto line=[&](unsigned slot,const char* text) {
+            region(logWindow(slot),std::vector<uint8_t>(0x5a0));
+            poke(logWindow(slot),uint8_t{1});poke(logWindow(slot)+1,static_cast<uint8_t>(slot));
+            poke(logWindow(slot)+0x0a,uint16_t{3});poke(logWindow(slot)+0x18,368.8f-20.f*slot);
+            poke(logWindow(slot)+0xf4,static_cast<uint32_t>(LogPages+slot*0x1000));
+            poke(at(Ffx2Only::FieldTextWindows)+4*slot,static_cast<uint32_t>(logWindow(slot)));
+            region(LogPages+slot*0x1000,pageBytes({text}));
+        };
+        const auto redraw=[&](unsigned shown) {
+            frames(20);clear();
+            for(unsigned slot=1;slot<=shown;++slot) {
+                invoke(Ffx2Only::FieldTextOpen,slot);invoke(Ffx2Only::FieldTextSet,slot);
+                invoke(Ffx2Only::FieldTextPage,logWindow(slot));
+            }
+            drain();
+            for(const auto& header:headers) if(live(header)) ffx::speechq::acknowledgeDelivery(header);
+            return spoken;
+        };
+        const char* texts[]={"Attack","Miss","Heal","Guard","Steal"};
+        const wchar_t* spokenTexts[]={L"Attack",L"Miss",L"Heal",L"Guard",L"Steal"};
+        // After entry n, slot s shows entry n-s+1.
+        const auto entry=[&](unsigned n) {
+            const unsigned shown=n<4?n:4;
+            for(unsigned slot=1;slot<=shown;++slot) line(slot,texts[n-slot]);
+            return redraw(shown);
+        };
+        bool growth=true;
+        for(unsigned n=1;n<=4;++n) growth=growth && entry(n)==Lines{spokenTexts[n-1]};
+        check(growth,"each new battle log line speaks only itself");
+        check(entry(5)==Lines{L"Steal"},"a scrolled battle log speaks only the new bottom line");
+        check(redraw(4)==Lines{L"Steal"},"a repeated bottom line in a full battle log still speaks");
+        for(unsigned slot=1;slot<=4;++slot) poke(at(Ffx2Only::FieldTextWindows)+4*slot,uint32_t{0});
+    }
     focus(0);page(pageBytes({{0x10,0x30,0x03,0x10,0x31}}));
     const auto column=[&](unsigned slot,uintptr_t window,uintptr_t source,const std::vector<uint8_t>& contents) {
         region(window,std::vector<uint8_t>(0x5a0));

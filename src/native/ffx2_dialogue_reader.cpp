@@ -246,6 +246,19 @@ Selector lastMissionSelector() {
     }
     return {};
 }
+// The Last Mission battle log is group 3 in slots 1-4, newest line lowest on
+// screen, and every shown line is redrawn for each entry (probe 2027-01-01).
+// A log line with another shown log line below it is history.
+constexpr uint16_t BattleLogGroup=3;
+bool olderLogLine(unsigned slot,uintptr_t window) {
+    if(read<uint16_t>(window+WindowGroup,0xffff)!=BattleLogGroup) return false;
+    const float y=read<float>(window+WindowY,NAN);
+    for(unsigned other=0;other<SlotLimit;++other) {
+        const auto line=other==slot?0:fieldWindow(other);
+        if(line && read<uint16_t>(line+WindowGroup,0xffff)==BattleLogGroup && read<float>(line+WindowY,NAN)>y) return true;
+    }
+    return false;
+}
 bool columnOffset(const Selector& selector,unsigned slot,uintptr_t window,float& offset) {
     // The shop speaker/prompt group is 4. The Buy and Sell rows and price
     // columns are separate windows drawn within two lines of the selector.
@@ -277,9 +290,12 @@ void beginLifetime(Event& e) {
     if(slot<SlotLimit) {
         if(ffx2LastMission()) {
             if(!nativeGameThread()) return;
-            const auto visible=fieldWindow(slot);
+            // Last Mission reopens and re-sets a shown message every frame.
+            // At these calls the window is not yet marked shown (probe
+            // 2027-01-01), so compare the slot's raw window pointer.
+            const auto window=read<uintptr_t>(ffx2Address(Ffx2Only::FieldTextWindows)+slot*4);
             auto& page=lmPages[slot];
-            if(visible && page.window==visible && page.epoch==e.epoch) {
+            if(window && page.window==window && page.epoch==e.epoch) {
                 page.reset=true;
                 return;
             }
@@ -335,10 +351,10 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
         if(p.valueTokens>=3 || columnOffset(selector,slot,window,offset)) return;
         content=pageContent(p);
         auto& last=lmPages[slot];
-        if(last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content &&
-           (!last.reset || lmFrames-last.seen<LmRefreshGapFrames || selector.window)) {
-            last.seen=lmFrames;
-            last.reset=false;
+        const bool unchanged=last.window==window && last.epoch==epoch && last.bytes==p.textLength && last.content==content;
+        if(olderLogLine(slot,window) ||
+           (unchanged && (!last.reset || lmFrames-last.seen<LmRefreshGapFrames || selector.window))) {
+            last={window,epoch,p.textLength,content,lmFrames};
             return;
         }
     }
