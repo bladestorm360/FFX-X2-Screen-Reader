@@ -200,11 +200,11 @@ bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after){
     if(target==refuseHook) return false;
     hooks[target]={before,after};return true;
 }
-bool withdrawHook(uintptr_t target,Handler before,Handler after){
-    const auto it=hooks.find(target);
-    if(it==hooks.end() || it->second!=std::make_pair(before,after)) return false;
-    hooks.erase(it);return true;
+bool attachHook(const HookRequest& request,HookListener& added){
+    if(!hookAddress(request.target,request.id,request.enter,request.leave)) return false;
+    added={request.target,0};return true;
 }
+bool withdrawHook(HookListener listener){return hooks.erase(listener.target)!=0;}
 void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool exclusive){
     check(key=='T' && !shift && !exclusive,"plain T repeats dialogue");repeatKey=action;repeatAvailable=available;
 }

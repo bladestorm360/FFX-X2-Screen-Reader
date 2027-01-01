@@ -76,8 +76,12 @@ bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
     if(target==refuseHook) return false;
     ++hooks;installed[target]={before,after};return true;
 }
-bool withdrawHook(uintptr_t target,Handler,Handler){
-    if(!installed.erase(target)) return false;
+bool attachHook(const HookRequest& request,HookListener& added){
+    if(!hookAddress(request.target,request.id,request.enter,request.leave)) return false;
+    added={request.target,0};return true;
+}
+bool withdrawHook(HookListener listener){
+    if(!installed.erase(listener.target)) return false;
     --hooks;return true;
 }
 void hotkeyWhen(unsigned key,void(*press)(bool),bool(*available)()) {reviewKeys[key]={press,available};}

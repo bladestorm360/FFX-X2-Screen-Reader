@@ -194,26 +194,39 @@ not yet learned, and the help.
 The dialogue reader hooks the field message window as the game prepares a
 page, moves a choice cursor or changes a numeric entry. A new page speaks
 once; a leading speaker name gets a colon ("Yuna: ..."). A choice page then
-speaks the focused choice, and a cursor move interrupts with the new choice;
-a blank choice row says "Empty". Character, item, auto-ability and location
-names, value numbers, field time and button labels drawn through tokens are
-resolved from the loaded tables; a page with a token the reader cannot
-resolve stays silent rather than drop a word. Button icons speak the bound
+speaks the focused choice, and a cursor move interrupts with the new choice.
+Changing or losing choice focus leaves the queued opening prompt available
+while its page stays open. A blank choice row says "Empty". Character, item,
+auto-ability and location names, value numbers, field time and button labels
+drawn through tokens resolve from the loaded tables. Unresolved tokens keep
+their pages silent. Button icons speak the bound
 key or pad label. Numeric entry speaks the shown digits, then the digit under
-the cursor as it moves; the main-story place entries also name the digit
-place ("Digit 2 of 4."). A few main-story pages are reworded for speech: the
-Zoom legend, the collected-cipher record and the rating stars. T repeats the
-open dialogue page while no cursor is active. Last Mission, Gagazet and
+the cursor as it moves. The main-story place entries also name the digit
+place ("Digit 2 of 4."). A newer value or cursor position retires queued
+numeric speech. The latest utterance includes the full value until the
+speech backend accepts it. The reader rewords the Zoom legend, the
+collected-cipher record and the rating stars. T repeats the open dialogue
+page while no cursor is active. Last Mission, Gagazet and
 Celsius lift text are separate milestones.
+
+For gameplay confirmation, move rapidly on Lulu's rest choice in Besaid.
+Listen for one opening prompt and the final choice. When the Besaid cipher
+entry becomes available, move and edit quickly, then Confirm. Expect the
+full value to remain available on opening, only the latest pending digit to
+speak, and no pending digits after Confirm. Fixtures cover preparation and
+delivery tickets. Actual speech timing requires gameplay.
 
 ### Opt-in FFX-2 main-story battle speech
 
 The battle reader checks all 21 hook signatures and the relocated grid and
 message queue operands before attaching. If any attachment fails, the whole
-reader stays inactive. The native owner copies bounded command, combat, HUD,
-Scan and reward data. The preparation worker decodes the English text and
-feeds the shared speech queue and results review buffer. The input dispatcher
-owns the review keys only while the relevant battle context is active.
+reader stays inactive. Rollback withdraws only the group's new listeners. If
+MinHook cannot remove an emptied target, bootstrap queues its disable. If both
+operations fail, bootstrap refuses the batch. The native owner copies bounded
+command, combat, HUD, Scan and reward data. The preparation worker decodes the
+English text and feeds the shared speech queue and results review buffer. The
+input dispatcher owns the review keys only while the relevant battle context
+is active.
 
 - The command queue cues a newly ready ally with “Rikku ready”. Command focus
   names the owner on opening and reads the focused command. Item focus adds

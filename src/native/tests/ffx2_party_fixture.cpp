@@ -175,7 +175,11 @@ bool copy(uintptr_t source,void* out,size_t size){
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after){
     check(target==address(id&0x00ffffffu),"hook target follows relocated module base");hooks[target]={before,after};return true;
 }
-bool withdrawHook(uintptr_t target,Handler,Handler){return hooks.erase(target)!=0;}
+bool attachHook(const HookRequest& request,HookListener& added){
+    if(!hookAddress(request.target,request.id,request.enter,request.leave)) return false;
+    added={request.target,0};return true;
+}
+bool withdrawHook(HookListener listener){return hooks.erase(listener.target)!=0;}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {

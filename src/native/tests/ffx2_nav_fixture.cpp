@@ -286,12 +286,13 @@ bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){
     if(id==failedHook) return false;
     sites[id]={b,a};return true;
 }
-bool withdrawHook(uintptr_t at,Handler before,Handler after) {
-    const auto id=ffx2HookId(static_cast<unsigned>(at-ptr(0)));
-    const auto found=sites.find(id);
-    if(found==sites.end() || found->second.before!=before || found->second.after!=after) return false;
-    sites.erase(found);
-    return true;
+bool attachHook(const HookRequest& request,HookListener& added){
+    if(!hookAddress(request.target,request.id,request.enter,request.leave)) return false;
+    added={request.target,0};return true;
+}
+bool withdrawHook(HookListener listener) {
+    const auto id=ffx2HookId(static_cast<unsigned>(listener.target-ptr(0)));
+    return sites.erase(id)!=0;
 }
 void installFfx2Location(){}
 void suspendFfx2Location(){}
