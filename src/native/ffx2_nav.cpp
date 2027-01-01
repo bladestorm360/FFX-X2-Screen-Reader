@@ -1,5 +1,6 @@
 #include "ffx2_nav.hpp"
 #if FFX2_SUPPORT
+#include "events.hpp"
 #include "ffx2_location.hpp"
 #include "ffx2_celsius_lift.hpp"
 #include "x2_boot.hpp"
@@ -148,6 +149,14 @@ void movement(Event& e) {
     if(resume) submit(Query::Route,false,resume);
     captureCues(pose,e.epoch);
 }
+void disableNavigation(Event& e) {
+    if(!ffx2NavigationReady || !nativeGameThread() || e.epoch!=generation()) return;
+    // 0x32c890 starts a control transition. The before hook cannot
+    // distinguish a brief actor re-selection from lasting control loss.
+    const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
+        battleState()==BattleState::Field && ffx2MainStory();
+    suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
+}
 }
 }
 namespace ffx {
@@ -173,17 +182,14 @@ bool installFfx2Navigation() {
        !copy(address(0)+disable,bytes,sizeof bytes) || std::memcmp(bytes,disablePrefix,sizeof bytes)) return false;
     if(!celsius::readerMatches()) return false;
     frames.prepare();
-    if(!hookAddress(address(0)+movementRva,ffx2HookId(movementRva),nullptr,movement) ||
-       !hookAddress(address(0)+padRva,ffx2HookId(padRva),nullptr,[](Event& e){if(ffx2NavigationReady) sampleWalkAxis(e);}) ||
-       !hookAddress(address(0)+disable,ffx2HookId(disable),[](Event& e){
-           if(!ffx2NavigationReady || !nativeGameThread() || e.epoch!=generation()) return;
-           // 0x32c890 starts a control transition. The before hook cannot
-           // distinguish a brief actor re-selection from lasting control loss.
-           const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
-               battleState()==BattleState::Field && ffx2MainStory();
-           suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
-       },nullptr)) return false;
-    if(!celsius::attachReader()) return false;
+    const auto base=address(0);
+    const std::array<HookRequest,4> group{{
+        {base+movementRva,ffx2HookId(movementRva),nullptr,movement},
+        {base+padRva,ffx2HookId(padRva),nullptr,[](Event& e){if(ffx2NavigationReady) sampleWalkAxis(e);}},
+        {base+disable,ffx2HookId(disable),disableNavigation,nullptr},
+        celsius::readerHook(),
+    }};
+    if(!hookGroup(group)) return false;
     installFfx2Location();
     celsius::registerReader();
     speechq::registerDomain(speechq::Ffx2WalkDomain,[](const speechq::Header& h,const std::wstring& bytes){prepareWalkUpdate(h,bytes);},nullptr);

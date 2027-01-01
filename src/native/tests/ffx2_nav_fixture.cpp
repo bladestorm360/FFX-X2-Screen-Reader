@@ -286,6 +286,13 @@ bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){
     if(id==failedHook) return false;
     sites[id]={b,a};return true;
 }
+bool withdrawHook(uintptr_t at,Handler before,Handler after) {
+    const auto id=ffx2HookId(static_cast<unsigned>(at-ptr(0)));
+    const auto found=sites.find(id);
+    if(found==sites.end() || found->second.before!=before || found->second.after!=after) return false;
+    sites.erase(found);
+    return true;
+}
 void installFfx2Location(){}
 void suspendFfx2Location(){}
 void observeFfx2Location(unsigned,unsigned,bool){++arrivals;}
@@ -314,13 +321,13 @@ int main(int argc,char** argv) {
         check(!installFfx2Navigation() && sites.empty() && receivers.empty(),"any changed prologue refuses every hook");
         put(target(site),saved);
     }
-    failedHook=ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl));
-    check(!installFfx2Navigation() && !ffx2NavigationReady && keys.empty(),"partial navigation group stays disabled");
-    Event partial;partial.epoch=epoch;
-    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(partial);
-    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after(partial);
-    check(!arrivals && !x2nav::recentField(epoch),"partial navigation callbacks are inert");
-    failedHook=0;sites.clear();check(installFfx2Navigation(),"install");
+    for(const auto site:{Ffx2Only::FieldMovement,Ffx2Only::FieldPadSample,Ffx2Only::DisableFieldControl,Ffx2Only::FieldShowSprite}) {
+        failedHook=ffx2HookId(ffx2Rva(site));
+        check(!installFfx2Navigation() && !ffx2NavigationReady && keys.empty() && shifted.empty() &&
+              receivers.empty(),"refused navigation group publishes no readers or keys");
+        check(sites.empty(),"refused navigation group withdraws every queued hook");
+    }
+    failedHook=0;check(installFfx2Navigation() && sites.size()==4,"install the complete navigation group");
     if(argc==3 && !std::strcmp(argv[1],"--ruins")) {replayRuins(argv[2]);return 0;}
     if(argc==2) {replayCrossing(argv[1]);return 0;}
     gagazetLines();

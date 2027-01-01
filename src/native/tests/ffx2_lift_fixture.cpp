@@ -85,9 +85,6 @@ bool copy(uintptr_t from,void* out,std::size_t size) {
 std::wstring menuIndex(unsigned row,unsigned count) {
     return indexed?L", "+std::to_wstring(row+1)+L" of "+std::to_wstring(count):L"";
 }
-bool hookAddress(uintptr_t,unsigned,Handler before,Handler after) {
-    expect(before && !after,"observes sprite argument before native processing");sprite=before;return true;
-}
 namespace speechq {
 void registerDomain(unsigned domain,DomainHandler fn,DomainReset){receivers[domain]=fn;}
 bool captureDomain(unsigned domain,const void* data,unsigned size,const wchar_t*,unsigned,unsigned generation) {
@@ -107,7 +104,11 @@ bool emitOwned(std::wstring line,const Header&,const char*,bool,bool) {
 int main() {
     using namespace ffx;
     setup();
-    expect(celsius::readerMatches() && celsius::attachReader(),"verified sprite signature");
+    expect(celsius::readerMatches(),"verified sprite signature");
+    const auto hook=celsius::readerHook();
+    expect(hook.target==at(ffx2Rva(Ffx2Only::FieldShowSprite)) && hook.enter && !hook.leave,
+        "the navigation group observes the sprite argument before native processing");
+    sprite=hook.enter;
     celsius::registerReader();installFfx2Location();
     show(0);show(0x0b);drain();
     expect(spoken.empty(),"partially installed group stays inert");

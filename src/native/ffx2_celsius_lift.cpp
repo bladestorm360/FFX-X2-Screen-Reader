@@ -145,8 +145,8 @@ bool readerMatches() {
     uint8_t bytes[sizeof signature];
     return copy(target,bytes,sizeof bytes) && !std::memcmp(bytes,signature,sizeof bytes);
 }
-bool attachReader() {
-    return hookAddress(site(Ffx2Only::FieldShowSprite),ffx2HookId(ffx2Rva(Ffx2Only::FieldShowSprite)),show,nullptr);
+HookRequest readerHook() {
+    return {site(Ffx2Only::FieldShowSprite),ffx2HookId(ffx2Rva(Ffx2Only::FieldShowSprite)),show,nullptr};
 }
 void registerReader() {speechq::registerDomain(speechq::Ffx2LiftDomain,prepare,nullptr);}
 #endif

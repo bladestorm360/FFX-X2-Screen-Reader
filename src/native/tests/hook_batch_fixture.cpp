@@ -83,11 +83,16 @@ int main() {
     const auto shared=reinterpret_cast<uintptr_t>(ping);
     void* page=codePage();
     const auto emptied=reinterpret_cast<uintptr_t>(page);
-    check(page && ffx::hookAddress(shared,OrdinaryRva,listener<0>,nullptr) &&
-        ffx::hookAddress(shared,OrdinaryRva,listener<1>,nullptr) &&
-        ffx::hookAddress(emptied,BadRva,listener<2>,nullptr),"register a group over a shared and an own target");
-    check(ffx::withdrawHook(shared,listener<1>,nullptr) && ffx::withdrawHook(emptied,listener<2>,nullptr),"withdraw the group's listeners");
-    check(!ffx::withdrawHook(emptied,listener<2>,nullptr),"an emptied target leaves the batch");
+    check(page && ffx::hookAddress(shared,OrdinaryRva,listener<0>,nullptr),"register a listener outside the reader group");
+    const auto refused=uncommitted();
+    const std::array<ffx::HookRequest,3> group{{
+        {shared,OrdinaryRva,listener<1>,nullptr},
+        {emptied,BadRva,listener<2>,nullptr},
+        {refused,BadRva,listener<3>,nullptr},
+    }};
+    check(refused && !ffx::hookGroup(group),"a later failure refuses the whole reader group");
+    check(!ffx::withdrawHook(shared,listener<1>,nullptr) && !ffx::withdrawHook(emptied,listener<2>,nullptr),
+        "group withdrawal leaves neither listener queued");
     check(ffx::enableHooks(),"the batch enables without the withdrawn group");
     using Body=int(__cdecl*)(int);
     check(ping(1)==2 && reinterpret_cast<Body>(page)(1)==2 && entered==1u,"only the kept listener runs");

@@ -4,7 +4,8 @@
 uses the opt-in X-2 reader, shared navigation keys and owned field snapshots.
 The chapter and Floating Ruins archive checks pass offline. The Filter
 shortcut confirms its state when control withdrawal interrupts reachability.
-Celsius elevator order outside the Bridge and gameplay confirmation are pending.
+A refused navigation hook withdraws the whole group. Celsius elevator order
+outside the Bridge and gameplay confirmation are pending.
 
 [Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
 records the integrated FFX fixes and owner-approved Bevelle ride assistance

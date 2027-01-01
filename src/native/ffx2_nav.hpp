@@ -2,7 +2,7 @@
 #if FFX2_SUPPORT
 namespace ffx {
 bool installFfx2Navigation();
-// Published during bootstrap before hooks enable. A partial group stays inert.
+// Published during bootstrap after the full hook group attaches.
 inline bool ffx2NavigationReady=false;
 void pumpFfx2Navigation();
 }

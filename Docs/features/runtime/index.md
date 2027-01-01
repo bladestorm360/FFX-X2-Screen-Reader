@@ -105,6 +105,8 @@ to the same authored destination after control returns.
   Menu indexing adds the row position. The native Deck elevator goes
   directly to Bridge.
 
+Movement, pad sampling, control withdrawal and elevator sprite capture attach
+as one hook group. A failed attachment withdraws the reader's queued hooks.
 Chapter replays check the named bindings against a local archive. Synthetic
 fixtures cover copy ownership, guarded hooks, route decisions, native-axis
 handoff and speech. Live timing, control transitions, and the three-row

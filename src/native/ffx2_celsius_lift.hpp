@@ -1,5 +1,6 @@
 #pragma once
 #include <cstring>
+namespace ffx {struct HookRequest;}
 namespace ffx::celsius {
 struct Script {
     char name[9];
@@ -14,6 +15,6 @@ inline const Script* findScript(const char* name,unsigned length,unsigned worker
     return nullptr;
 }
 bool readerMatches();
-bool attachReader();
+HookRequest readerHook();
 void registerReader();
 }
