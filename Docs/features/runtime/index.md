@@ -233,8 +233,10 @@ owns the review keys only while the relevant battle context is active.
 - The results heading is “EXP, gil, and items earned.” EXP and gil keep their
   opening totals, and earned AP is read by character. With Autodetail on,
   loot joins the automatic results line. On the heading, I reads all awards.
-  Use arrows, period or comma to review one row at a time. Native level-up
-  banners and visible Next or Exit prompts have their own speech.
+  Use arrows, period or comma to review one row at a time. Leaving results
+  retires queued I and arrow reviews. The accepted automatic award summary
+  stays queued after fast Confirm. Native level-up banners and visible Next
+  or Exit prompts have their own speech.
 - A committed defeat on the game-over path says “Game over.” once.
 
 For gameplay confirmation, use English main story and start a battle with
@@ -243,9 +245,12 @@ Attack on an enemy and Potion on an injured ally. Check KO before revival
 and compare damage, healing, and status changes with the actions that caused
 them. Open the Spherechange grid, move and cancel, then reopen and commit
 a changed job. Win, review the opening totals and loot with I and arrows,
-and repeat with Autodetail off. Begin a second fight and check for stale
-lines. Use a planned loss to check “Game over.” before title focus. Scan and
-MP checks require a fight with those abilities available. Offline fixtures
+and repeat with Autodetail off. On another win, press I and immediately
+Confirm out of results. The automatic award summary should still speak.
+Explicit review still queued at exit should stay silent. Begin a second
+fight and check for stale lines. Use a planned loss to check “Game over.”
+before title focus. Scan and MP checks require a fight with those abilities
+available. Offline fixtures
 cover copied data, ordering and key ownership. Actual hook delivery and
 screen-reader timing still need gameplay confirmation.
 

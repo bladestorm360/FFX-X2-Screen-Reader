@@ -105,6 +105,13 @@ int main() {
     reward={};drain();
     require(spoken==std::vector<std::wstring>{heading,totals},"Autodetail Off speaks only heading and original totals");
     press('I',(heading+L" "+full).c_str());
+    require(speechq::fixture::lastDeliverable(),"explicit details are delivered while their results page is open");
+    closeBattleReview();
+    require(!speechq::fixture::lastDeliverable(),"explicit details prepared before Confirm retire with their page");
+    require(presentBattleRewards(opening),"review page reopened");drain();
+    keys['I'].handler(false);closeBattleReview();drain();
+    require(spoken.empty(),"Confirm drops explicit details queued before preparation");
+    require(presentBattleRewards(opening),"arrow review page reopened");drain();
     press(VK_DOWN,L"EXP earned: 123");press(VK_RIGHT,L"Gil earned: 45");
     press(VK_OEM_PERIOD,L"Garment Grid: A");press(VK_OEM_COMMA,L"Gil earned: 45");
     press(VK_UP,L"EXP earned: 123");press(VK_LEFT,heading.c_str());

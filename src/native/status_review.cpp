@@ -350,7 +350,7 @@ void installOwnedBattleReview(bool(*context)()) {
     hotkeyChordWhen(VK_RIGHT,false,next,reviewable);
     hotkeyChordWhen(VK_OEM_COMMA,false,previous,reviewable);
     hotkeyChordWhen(VK_OEM_PERIOD,false,next,reviewable);
-    hotkeyChordWhen('I',false,[](bool){readSelectionDetail();},reviewable);
+    hotkeyChordWhen('I',false,[](bool){readSelectionDetail(ownedBattlePage,nativeView.serial);},reviewable);
 }
 BattleStatusTicket beginOwnedBattleReview() {
     const auto detail=beginSelectionDetail();
