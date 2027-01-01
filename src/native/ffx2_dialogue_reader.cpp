@@ -48,12 +48,16 @@ struct Packet {
     bool focus=false,interrupt=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
-    bool number=false,digitOnly=false;
-    std::uint32_t value=0;unsigned digits=0,cursor=0;
+    bool number=false,openingValue=false;
+    std::uint32_t value=0;unsigned digits=0,cursor=0,valueVersion=0;
     ffx2text::FieldTimes times{};
     ffx2text::FieldIconNames icons{};
 };
-struct Number {uintptr_t window=0;unsigned lifetime=0,value=0,cursor=0;bool set=false;};
+struct Number {
+    uintptr_t window=0;
+    unsigned epoch=0,lifetime=0,value=0,digits=0,cursor=0,valueVersion=0;
+    bool openingValue=false,submitted=false;
+};
 struct Seen {
     uintptr_t window=0,source=0;
     unsigned epoch=0,lifetime=0,row=~0u,page=0;
@@ -66,6 +70,8 @@ std::array<unsigned,SlotLimit> pageSerial{};
 // Page version per slot. A newer capture or window lifetime retires queued
 // speech and the repeat of an older page.
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
+// A newer value or cursor position retires numeric speech independently.
+std::array<std::atomic<unsigned>,SlotLimit> numberVersions{},deliveredValues{};
 // Open page serial per slot, 0 once its window lifetime ends. Prompts carry
 // it as their ticket, so a choice move never retires the page's prompt.
 std::array<std::atomic<unsigned>,SlotLimit> openPages{};
@@ -202,7 +208,10 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* ou
 void beginLifetime(Event& e) {
     if(e.epoch!=generation()) return;
     const auto slot=static_cast<unsigned>(e.args[0]);
-    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];openPages[slot]=0;lastQueued[slot]={};lastNumber[slot]={};}
+    if(slot<SlotLimit) {
+        ++lifetimes[slot];++versions[slot];++numberVersions[slot];
+        openPages[slot]=0;lastQueued[slot]={};lastNumber[slot]={};
+    }
 }
 unsigned storyRoom() {
     return !read<std::uint8_t>(ffx2Address(Ffx2Only::BattlePhase),1)?read<std::uint16_t>(ffx2Address(Ffx2Only::FieldSave)):0;
@@ -285,15 +294,21 @@ void numberUpdated(Event& e) {
     const unsigned digits=view[NumberDigits],cursor=view[CursorRow];
     if(callback!=ffx2Address(Ffx2Only::FieldNumberInput)) return;
     auto& last=lastNumber[slot];
-    const bool same=last.set && last.window==window && last.lifetime==lifetimes[slot];
+    const bool same=last.window==window && last.epoch==e.epoch && last.lifetime==lifetimes[slot];
     // State 2 completes the entry: retire a digit still waiting for speech.
-    if(state==2) {if(same) {++versions[slot];last={};} return;}
+    if(state==2) {if(same) {++numberVersions[slot];last={};} return;}
     if(!digits || digits>ffx2text::NumberDigitLimit || cursor>=digits) return;
-    if(same && last.value==value && last.cursor==cursor) return;
-    Packet p;p.number=true;p.slot=slot;p.version=versions[slot].load();
+    const bool sameValue=same && last.value==value && last.digits==digits;
+    const bool changed=!sameValue || last.cursor!=cursor;
+    if(!changed && last.submitted) return;
+    const auto version=changed?++numberVersions[slot]:numberVersions[slot].load();
+    if(changed) last={window,e.epoch,lifetimes[slot],value,digits,cursor,
+        sameValue?last.valueVersion:version,sameValue?last.openingValue:!same,false};
+    Packet p;p.number=true;p.slot=slot;p.version=version;
     if((slot==3 || slot==2) && digits==4) p.room=storyRoom();
-    p.value=value;p.digits=digits;p.cursor=cursor;p.digitOnly=same && last.value==value;p.interrupt=same;
-    if(speechq::captureDomain(speechq::Ffx2DialogueDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
+    p.value=value;p.digits=digits;p.cursor=cursor;
+    p.valueVersion=last.valueVersion;p.openingValue=last.openingValue;
+    last.submitted=speechq::captureDomain(speechq::Ffx2DialogueDomain,p,e.epoch);
 }
 // US story pages. Work only on the captured, resolved page. Asterisks
 // and stars can be entirely silent at normal punctuation settings.
@@ -326,13 +341,13 @@ void storyPrompt(const Packet& p,std::wstring& prompt) {
         }
     }
 }
-std::wstring numberSpeech(const Packet& p) {
+std::wstring numberSpeech(const Packet& p,bool digitOnly) {
     const bool places=(p.slot==3 && (p.room==121 || p.room==190)) || (p.slot==2 && p.room==100);
-    if(!places) return p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
+    if(!places) return digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
     auto digits=ffx2text::numberText(p.value,p.digits);
     if(p.cursor>=digits.size()) return {};
     std::wstring result;
-    if(!p.digitOnly) {
+    if(!digitOnly) {
         for(auto digit:digits) {if(!result.empty()) result+=L" ";result+=digit;}
         result+=L". ";
     }
@@ -354,13 +369,18 @@ void prepareDialogue(const speechq::Header& header,const std::wstring& owned) {
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit) return;
-    // Choice speech requires the current row; the prompt only needs its page.
-    auto row=header;row.ticketSource=&versions[p.slot];row.ticket=p.version;
     if(p.number) {
-        if(p.version==versions[p.slot].load())
-            speechq::emitOwned(numberSpeech(p),row,"ffx2-dialogue-number",false,p.interrupt);
+        if(p.version!=numberVersions[p.slot].load()) return;
+        auto number=header;number.ticketSource=&numberVersions[p.slot];number.ticket=p.version;
+        // A pending full value may be superseded even after preparation. Keep
+        // it in the latest utterance until the sink has submitted that value.
+        const bool digitOnly=deliveredValues[p.slot].load(std::memory_order_acquire)==p.valueVersion;
+        number.deliveryReceipt=&deliveredValues[p.slot];number.receiptValue=p.valueVersion;
+        speechq::emitOwned(numberSpeech(p,digitOnly),number,"ffx2-dialogue-number",false,digitOnly || !p.openingValue);
         return;
     }
+    // Choice speech requires the current row; the prompt only needs its page.
+    auto row=header;row.ticketSource=&versions[p.slot];row.ticket=p.version;
     if(p.page!=openPages[p.slot].load()) return;
     if(!p.textLength || p.textLength>p.text.size()) return;
     ffx2text::Charset charset;

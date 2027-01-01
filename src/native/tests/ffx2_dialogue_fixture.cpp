@@ -166,7 +166,9 @@ void clear(){spoken.clear();interrupts.clear();headers.clear();}
 // Runs the hooks, then the worker; returns what it spoke.
 std::vector<std::wstring> run(std::initializer_list<std::pair<Ffx2Only,uintptr_t>> calls){
     clear();for(const auto& [name,argument]:calls) invoke(name,argument);
-    drain();return spoken;
+    drain();
+    for(const auto& header:headers) if(live(header)) ffx::speechq::acknowledgeDelivery(header);
+    return spoken;
 }
 std::vector<std::wstring> open(){return run({{Ffx2Only::FieldTextOpen,0},{Ffx2Only::FieldTextPage,Window}});}
 std::vector<std::wstring> ready(){return run({{Ffx2Only::FieldTextPage,Window}});}
@@ -336,6 +338,31 @@ void numberChecks(){
     check(run({{Ffx2Only::FieldNumberInput,3}})==Lines{L"0 1 3 6. Digit 1 of 4. 0."},"place entry speaks each digit and the cursor place");
     check(run({{Ffx2Only::FieldNumberInput,3}}).empty(),"place speech is queued once");
     poke(Window+0x148,std::uint8_t{1});check(run({{Ffx2Only::FieldNumberInput,3}})==Lines{L"Digit 2 of 4. 1."},"place speech names the moved digit");
+    clear();invoke(Ffx2Only::FieldTextOpen,3);
+    poke(Window+0x148,std::uint8_t{0});invoke(Ffx2Only::FieldNumberInput,3);
+    poke(Window+0x148,std::uint8_t{1});invoke(Ffx2Only::FieldNumberInput,3);
+    poke(Window+0x148,std::uint8_t{2});invoke(Ffx2Only::FieldNumberInput,3);
+    drain();
+    check(spoken==Lines{L"0 1 3 6. Digit 3 of 4. 3."},"rapid cursor updates prepare only the latest digit and keep the opening value");
+
+    clear();invoke(Ffx2Only::FieldTextOpen,3);
+    poke(Window+0x148,std::uint8_t{0});invoke(Ffx2Only::FieldNumberInput,3);drain();
+    check(headers.size()==1,"initial numeric value is queued for delivery");
+    poke(Window+0x148,std::uint8_t{1});invoke(Ffx2Only::FieldNumberInput,3);drain();
+    check(headers.size()==2,"first move supersedes the queued entry");
+    poke(Window+0x148,std::uint8_t{2});invoke(Ffx2Only::FieldNumberInput,3);drain();
+    check(headers.size()==3 && !live(headers[0]) && !live(headers[1]) && live(headers[2]) &&
+        spoken.back()==L"0 1 3 6. Digit 3 of 4. 3.","only the latest prepared digit and its unheard value reach delivery");
+
+    clear();
+    poke(Window+0x150,std::uint32_t{1136});invoke(Ffx2Only::FieldNumberInput,3);
+    poke(Window+0x150,std::uint32_t{2136});invoke(Ffx2Only::FieldNumberInput,3);
+    drain();check(spoken==Lines{L"2 1 3 6. Digit 3 of 4. 3."},"rapid edits prepare only the latest value");
+    queueAccepted=false;poke(Window+0x148,std::uint8_t{3});invoke(Ffx2Only::FieldNumberInput,3);queueAccepted=true;
+    check(headers.size()==1 && !live(headers[0]),"a rejected capture still retires an older prepared digit");
+    check(run({{Ffx2Only::FieldNumberInput,3}})==Lines{L"2 1 3 6. Digit 4 of 4. 6."},
+        "the current digit and unheard value retry after queue pressure");
+
     poke(Window+0x130,std::uint32_t{0});poke(Window+0x14a,std::uint8_t{0});useSlot(0);room(50);
 }
 void guardChecks(){
