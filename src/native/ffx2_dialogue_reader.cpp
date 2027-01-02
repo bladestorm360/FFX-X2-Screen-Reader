@@ -173,6 +173,13 @@ bool onlyLayout(const std::uint8_t* from,const std::uint8_t* to) {
     while(from<to && *from>=6 && *from<=0x2f && to-from>=2) from+=2;
     return from==to;
 }
+// True when [from, to) is a short run of glyphs between two names, as in
+// the joint speaker line "Paine & Rikku".
+bool speakerJoiner(const std::uint8_t* from,const std::uint8_t* to) {
+    if(to-from<1 || to-from>4) return false;
+    while(from<to && *from>=0x30) ++from;
+    return from==to;
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
     packet.speaker=0;
@@ -186,7 +193,8 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,std::uint8_t* ou
             }
             if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
             const auto written=resolveMacro(code,parameter,slot,destination,available);
-            if((code==0x13 || code==0x19) && written && written<ffx2copy::FailToken && onlyLayout(out,destination))
+            if((code==0x13 || code==0x19) && written && written<ffx2copy::FailToken
+                && (onlyLayout(out,destination) || (packet.speaker && speakerJoiner(out+packet.speaker,destination))))
                 packet.speaker=static_cast<unsigned>(destination-out)+written;
             return written;
         });

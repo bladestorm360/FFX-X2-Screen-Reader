@@ -241,6 +241,12 @@ void pageChecks(){
     check(open()==Lines{L"Rikku: Rest?"},"layout tokens before the speaker keep the colon");
     page(pageBytes({"I saw ",{0x13,0x30},{0x03},"there"}));
     check(open()==Lines{L"I saw Yuna there"},"a name inside a line is not a speaker");
+    glyph(71,"&");
+    page(pageBytes({{0x13,0x31}," ",{0x77}," ",{0x13,0x30},{0x03},"Go!"}));
+    check(open()==Lines{L"Rikku & Yuna: Go!"},"a joint speaker line gets one colon after both names");
+    page(pageBytes({{0x13,0x31},", I saw ",{0x13,0x30},{0x03},"there"}));
+    check(open()==Lines{L"Rikku, I saw Yuna there"},"a name after a long run is not a joint speaker");
+    resetCharset();
     ++epoch;check(repeat().empty(),"a load retires the repeat");
 }
 // Readable whole pages are copied in page-sized chunks, not byte by byte.
