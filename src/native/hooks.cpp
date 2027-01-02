@@ -338,19 +338,23 @@ bool skipTarget(unsigned id,const char* cause) {
     recordLog("hook target skipped id=%x required=%d: %s",id,requiredHook(id),cause);
     return false;
 }
-bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,bool snapshot) {
+bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,bool snapshot,HookListener* added=nullptr) {
     // Production registrations are all bootstrap calls. Native callbacks may
     // never enter registry allocation, VirtualAlloc or MinHook operations.
     if(inReader) {recordLog("native callback hook registration refused id=%x",id);return false;}
     std::lock_guard<std::mutex> lock(registryMutex);
+    if(added && (retainedPartialBatch || dispatchEnabled.load(std::memory_order_acquire))) return false;
     for (auto& h : hooks) if (h->target == target) {
         const auto count=h->count.load(std::memory_order_acquire);
+        if(!count) return skipTarget(id,"target retained after withdrawal");
         for(unsigned i=0;i<count;++i) if(h->listeners[i].enter==before && h->listeners[i].leave==after) return true;
         // A full listener table is a code error, not a bad address, so it
         // still refuses the batch and is caught on the first run.
         if(count==NativeListenerLimit) {failed=true;recordLog("hook listener limit id=%x",id);return false;}
+        if(added) *added={target,count,h->snapshotOnly.load(std::memory_order_acquire)};
         if(!snapshot) h->snapshotOnly.store(false,std::memory_order_release);
-        h->listeners[count]={before,after};h->count.store(count+1,std::memory_order_release);return true;
+        h->listeners[count]={before,after};h->count.store(count+1,std::memory_order_release);
+        return true;
     }
     MEMORY_BASIC_INFORMATION info{};
     if (!VirtualQuery(reinterpret_cast<void*>(target), &info, sizeof(info)) ||
@@ -379,9 +383,49 @@ bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,b
         // Nothing is patched yet, so no thread can be running this stub.
         VirtualFree(h->stub, 0, MEM_RELEASE); return skipTarget(id,MH_StatusToString(result));
     }
-    hooks.push_back(std::move(h)); return true;
+    hooks.push_back(std::move(h));
+    if(added) *added={target,0};
+    return true;
 }
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {return hookAddressKind(target,id,before,after,false);}
+bool attachHook(const HookRequest& request,HookListener& added) {
+    added={};
+    return hookAddressKind(request.target,request.id,request.enter,request.leave,false,&added);
+}
+bool withdrawHook(HookListener listener) {
+    // Only queued bootstrap listeners can be withdrawn: no native call can be
+    // reading the listener table until enableHooks publishes dispatch. A
+    // retained partial batch keeps stubs a game thread may still be inside.
+    if(inReader || retainedPartialBatch || dispatchEnabled.load(std::memory_order_acquire)) return false;
+    std::lock_guard<std::mutex> lock(registryMutex);
+    for(auto at=hooks.begin();at!=hooks.end();++at) {
+        auto& h=**at;
+        if(h.target!=listener.target) continue;
+        const auto count=h.count.load(std::memory_order_acquire);
+        if(!count || listener.index!=count-1) break;
+        h.listeners[listener.index]={};h.count.store(listener.index,std::memory_order_release);
+        if(listener.index) {
+            h.snapshotOnly.store(listener.wasSnapshotOnly,std::memory_order_release);
+            return true;
+        }
+        auto* target=reinterpret_cast<void*>(listener.target);
+        const auto removed=MH_RemoveHook(target);
+        if(removed==MH_OK) {
+            VirtualFree(h.stub,0,MEM_RELEASE);hooks.erase(at);
+            return true;
+        }
+        // Keep the stub resident and undo its queued enable. If MinHook
+        // cannot confirm either operation, the batch must never be applied.
+        const auto disabled=MH_QueueDisableHook(target);
+        if(disabled!=MH_OK) failed=true;
+        recordLog("hook withdrawal id=%x: remove %s; queue disable %s",h.rva,
+                  MH_StatusToString(removed),MH_StatusToString(disabled));
+        return disabled==MH_OK;
+    }
+    failed=true;
+    recordLog("hook withdrawal missing target=%p index=%u",reinterpret_cast<void*>(listener.target),listener.index);
+    return false;
+}
 bool hook(unsigned rva, Handler before, Handler after) { return hookAddress(address(rva), rva, before, after); }
 bool hookSnapshot(unsigned rva,Handler before,Handler after) {return hookAddressKind(address(rva),rva,before,after,true);}
 bool enableHooks() {
@@ -402,6 +446,7 @@ bool enableHooks() {
 bool applyAddedHooks() {
     // Isolated quiescent fixture registration; production COM uses its bounded
     // owner-side vtable adapter and never calls MinHook at runtime.
+    if(failed) return false;
     const auto status = MH_ApplyQueued();
     if (status != MH_OK) recordLog("native added-hook batch failed: %s", MH_StatusToString(status));
     return status == MH_OK;

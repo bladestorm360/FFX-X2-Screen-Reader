@@ -77,6 +77,12 @@ void overlayChecks() {
     show(false);drain();check(spoken.empty(),"no second close line");
     show(true);focus(home);drain();check(spoken==L"Resume","reopen on the same row");
     show(false);drain();
+    global(Ffx2Only::LastMissionFlag,1);
+    show(true);focus(home+8);drain();check(spoken==L"System settings","Last Mission Escape menu reads its rows");
+    show(false);drain();check(spoken==L"System menu closed","Last Mission Escape menu close");
+    global(Ffx2Only::LastMissionFlag,0);global(Ffx2Only::StoryMode,1);
+    show(true);focus(home);drain();check(spoken.empty(),"non-story, non-Last Mission Escape stays silent");
+    show(false);drain();global(Ffx2Only::StoryMode,0);
 }
 }
 namespace ffx {

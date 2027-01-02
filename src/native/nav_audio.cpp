@@ -29,7 +29,8 @@ std::atomic<bool> fieldAudioAllowed{true};
 std::atomic<unsigned> fieldAudioRevision{0};
 std::atomic<unsigned> previewCancel{0},lightningCancel{0},overdriveCancel{0},arrivalCancel{0};
 std::atomic<unsigned> gagazetCancel{0};
-unsigned timingSerial(Setting gate) {return gate==Setting::GagazetCues?gagazetCancel.load():overdriveCancel.load();}
+bool missionTiming(Setting gate) {return gate==Setting::GagazetCues || gate==Setting::MissionCues;}
+unsigned timingSerial(Setting gate) {return missionTiming(gate)?gagazetCancel.load():overdriveCancel.load();}
 std::atomic<unsigned> stateSerial{0},cueSerial{0},hazardSerial{0};
 struct Sound { NavAudioState state; unsigned epoch=0,arrival=0,preview=0,cueEpoch=0,lightning=0,lightningEpoch=0;
     unsigned stateSerial=0,cueSerial=0,hazardSerial=0,stateEpoch=0;
@@ -82,7 +83,7 @@ void callback(void*,SDL_AudioStream* output,int additional,int) {
         case CommandKind::Hazard: if(command.serial!=hazardSerial.load()) break;sound.hazardSerial=command.serial;sound.hazard=command.enabled; sound.hazardPan=command.pan; sound.hazardGain=command.gain; sound.hazardEpoch=command.generation; sound.epoch=command.generation; break;
         case CommandKind::Lightning: if(command.serial==lightningCancel.load()) { sound.lightningSerial=command.serial;sound.lightningEpoch=command.generation; ++sound.lightning; sound.warning=true; } break;
         case CommandKind::Overdrive: if(command.serial==timingSerial(command.timingGate) &&
-            (command.timingGate!=Setting::GagazetCues || GetTickCount64()-command.stamp<=100)) {
+            (!missionTiming(command.timingGate) || GetTickCount64()-command.stamp<=100)) {
             sound.overdriveSerial=command.serial;sound.overdriveEpoch=command.generation; sound.overdriveFrequency=command.frequency;sound.timingGate=command.timingGate; ++sound.overdrive; sound.overdriveOn=true;
         } break;
         }
@@ -331,7 +332,7 @@ void navAudioOverdriveBeep(float frequency,unsigned epoch) {
     navAudioTimingBeep(frequency,epoch,Setting::OverdriveCues);
 }
 void navAudioTimingBeep(float frequency,unsigned epoch,Setting gate) {
-    if((gate!=Setting::OverdriveCues && gate!=Setting::GagazetCues) || epoch!=generation() || !setting(gate) || !std::isfinite(frequency) || frequency<100 || frequency>4000) return;
+    if((gate!=Setting::OverdriveCues && !missionTiming(gate)) || epoch!=generation() || !setting(gate) || !std::isfinite(frequency) || frequency<100 || frequency>4000) return;
     Command command{}; command.kind=CommandKind::Overdrive; command.generation=epoch; command.serial=timingSerial(gate); command.frequency=frequency;command.timingGate=gate;command.stamp=GetTickCount64();commands.tryPush(command);
 }
 void navAudioCancelGagazetBeep() {gagazetCancel.fetch_add(1);}
