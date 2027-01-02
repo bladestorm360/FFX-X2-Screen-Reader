@@ -8,6 +8,7 @@
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
+#include "../ffx2_nav.hpp"
 #if FFX2_SUPPORT
 #include "../profile.hpp"
 #endif
@@ -72,13 +73,18 @@ bool fixtureMovie=false;
 bool nativeMoviePlaying() {return fixtureMovie;}
 #if FFX2_SUPPORT
 bool ffx2Ready=false;
+uint8_t ffx2Mission=0;
 bool ffx2ModMenuAvailable() {return ffx2Ready && !fixtureLoading && !fixtureMovie;}
+bool ffx2RepeatAvailable() {return !fixtureLoading && !fixtureMovie;}
 #endif
 int __cdecl fixtureSceneMode() {return 0;}
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
 uintptr_t address(unsigned rva) {
 #if FFX2_SUPPORT
-    if(nativeProfile==NativeProfile::Ffx2) {std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);}
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(!rva && ffx2NavigationReady) return 0x400000;
+        std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);
+    }
 #endif
     if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&fixtureRoom);
     if(rva==0xf26ae8) return reinterpret_cast<uintptr_t>(&fixtureField);
@@ -90,6 +96,16 @@ uintptr_t address(unsigned rva) {
     return 0;
 }
 bool copy(uintptr_t source,void* target,size_t bytes) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(source==0x400000+ffx2Rva(Ffx2Only::LastMissionFlag) && bytes==1) {
+            std::memcpy(target,&ffx2Mission,1);return true;
+        }
+        if(source==0x400000+ffx2Rva(Ffx2Only::StoryMode) && bytes==4) {
+            std::memset(target,0,4);return true;
+        }
+    }
+#endif
     if(source==reinterpret_cast<uintptr_t>(&fixtureField) && bytes==sizeof(fixtureField)) {
         std::memcpy(target,&fixtureField,bytes);return true;
     }
@@ -746,9 +762,13 @@ int main() {
 #if FFX2_SUPPORT
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installModMenu();
-    check(keys.size()==2 && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 settings and repeat registered");
+    check(keys.size()==3 && keys.count(VK_F7) && keys.count(VK_F8) && keys.count(VK_F11),"only X-2 Autodetail, settings and repeat registered");
+    check(contexts[VK_F11]!=contexts[VK_F8],"X-2 F11 has its own repeat availability");
     pressForTest(VK_F8);
     check(!captured && !modMenuActive(),"unready X-2 startup leaves F8 with the game");
+    {const auto before=repeats;pressForTest(VK_F11);check(repeats==before+1,"X-2 F11 repeats outside F8's settings contexts");}
+    fixtureLoading=true;{const auto before=repeats;pressForTest(VK_F11);check(repeats==before,"X-2 loading leaves F11 with the game");}
+    fixtureLoading=false;
     ffx2Ready=true;
     {const auto before=repeats;pressForTest(VK_F11);check(repeats==before+1,"X-2 F11 repeats speech");}
     setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);
@@ -771,7 +791,19 @@ int main() {
     fixtureMovie=false;
     pressForTest(VK_F8);const auto beforeReset=said.size();resetModMenu();drainSpeechDomainsForTest();
     check(!captured && !modMenuActive() && said.size()==beforeReset,"load silently retires modal focus");
-    puts("PASS: FFX-2 F8 menu, descriptions, speech changes, focus return and reset.");
+    ffx2NavigationReady=true;
+    pressForTest(VK_F8);
+    selectRow(L"Navigation, submenu");menuKeyForTest(VK_RETURN);
+    selectRow(L"Auto walk:");
+    menuKeyForTest(VK_RIGHT);check(setting(Setting::AutoWalk),"FFX-2 shared Navigation settings control Auto walk");
+    menuKeyForTest(VK_LEFT);menuKeyForTest(VK_ESCAPE);
+    selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Miscellaneous. Menu indexing: ")==0,"FFX-2 can enable elevator row indexes");
+    menuKeyForTest(VK_F8);
+    ffx2Mission=1;pressForTest(VK_F8);
+    check(said.back()==L"Accessibility mod menu. Speech: On, 1 of 3","Last Mission keeps only its speech settings");
+    menuKeyForTest(VK_F8);
+    puts("PASS: FFX-2 F8 menu, descriptions, speech changes, navigation settings, focus return and reset.");
 #endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
     drainSettingsForTest();

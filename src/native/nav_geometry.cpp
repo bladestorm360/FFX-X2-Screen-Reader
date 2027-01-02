@@ -95,7 +95,7 @@ public:
         // levels for the native 32767-triangle transport). Storage is O(floor).
         if(!rows.empty()) {nodes.reserve(rows.size());build(0,static_cast<unsigned>(rows.size()));}
     }
-    template<class Clip> bool covered(Point a,Point b,const Clip& clip,std::vector<Work>& work) const {
+    template<class Clip> bool covered(Point a,Point b,const Clip& clip,std::vector<Work>& work,double* coverage=nullptr) const {
         work.clear();
         constexpr unsigned Interval=std::numeric_limits<unsigned>::max();
         const auto later=[](const Work& x,const Work& y) {return x.begin>y.begin;};
@@ -110,6 +110,7 @@ public:
         } else if(!nodes.empty()) pushNode(0);
         for(const auto& row:unbounded) consume(row);
         double reached=0;
+        if(coverage) *coverage=0;
         while(!work.empty()) {
             nav::checkComputation();
             // Node entry is a conservative lower bound on every interval it
@@ -118,7 +119,8 @@ public:
             if(work.front().begin>reached+.000001) return false;
             std::pop_heap(work.begin(),work.end(),later);const auto item=work.back();work.pop_back();
             if(item.node==Interval) {
-                reached=std::max(reached,item.end);if(reached>=1-.000001) return true;
+                reached=std::max(reached,item.end);if(coverage) *coverage=reached;
+                if(reached>=1-.000001) return true;
             } else {
                 const auto& node=nodes[item.node];
                 if(node.left) {pushNode(node.left);pushNode(node.right);}
@@ -130,7 +132,7 @@ public:
         return false;
     }
 };
-bool lineOfSight(const Mesh& mesh,const VisibilityIndex& index,Point a,Point b,std::vector<VisibilityIndex::Work>& work) {
+bool lineOfSight(const Mesh& mesh,const VisibilityIndex& index,Point a,Point b,std::vector<VisibilityIndex::Work>& work,double* coverage=nullptr) {
     if(!routeSegmentAllowed(mesh,a,b)) return false;
     // Cover the complete segment with clipped triangle intervals. Sampling
     // every five units can skip a narrow wall or gap between two sample points.
@@ -156,7 +158,7 @@ bool lineOfSight(const Mesh& mesh,const VisibilityIndex& index,Point a,Point b,s
             clip(8-startHeight,8-endHeight); clip(8+startHeight,8+endHeight);
         }
         return low<=high && high>=0 && low<=1;
-    },work);
+    },work,coverage);
 }
 }
 double distanceXZ(Point a, Point b) { return std::hypot(a.x - b.x, a.z - b.z); }
@@ -453,6 +455,15 @@ static std::vector<Point> smoothPath(const Mesh& mesh,const std::vector<Point>& 
     }
     return out;
 }
+#if FFX2_SUPPORT
+bool routeLineClear(const Mesh& mesh,Point from,Point to,double& coverage) {
+    coverage=0;
+    if(!mesh.events.ready || !routeSegmentAllowed(mesh,from,to)) return false;
+    if(mesh.openPlane) {coverage=1;return true;}
+    const VisibilityIndex index(mesh);std::vector<VisibilityIndex::Work> work;
+    return lineOfSight(mesh,index,from,to,work,&coverage);
+}
+#endif
 std::vector<Point> smooth(const Mesh& mesh,const std::vector<Point>& points) {return smoothPath(mesh,points,nullptr);}
 std::vector<Point> routePoints(const Mesh& mesh,Point start,Point end) {
     return routePoints(mesh,start,end,findTriangle(mesh,end));

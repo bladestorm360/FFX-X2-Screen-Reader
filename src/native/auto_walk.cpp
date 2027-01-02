@@ -4,6 +4,8 @@
 // same-poll manual priority, 250 ms stale mask, 600 ms interrupted field gap,
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
+#include "walk_octant.hpp"
+#include "walk_progress.hpp"
 #include "bevelle_rail.hpp"
 #include "map_transition.hpp"
 #include "nav_audio.hpp"
@@ -45,10 +47,10 @@ Point panelSeen;
 // The panel leg this walk started on; a later leg must keep the same target.
 int panelWorker=-1;unsigned panelLocal=0,panelId=0;
 constexpr unsigned PanelDrainFrames=10;
-uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
-int octant=-1;
+uint64_t previous=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
+WalkOctant steering;
 bool unstickRight=false,approachPressed=false;
-double best=-1;
+DistanceProgress progress;
 Point last,lastMoveFrom,approachFrom,approachPrevious,progressGoal;
 bool progressGoalKnown=false,rerouted=false;
 unsigned progressIndex=0;
@@ -180,7 +182,7 @@ bool homeInteraction(const NavLeg& leg,Point player,uint64_t now,unsigned observ
     double pan=0,front=0;
     if(canHome(leg,player) && now-home.began<InteractionHomeDeadlineMs && now-home.progressed<InteractionHomeMs &&
         distance>.001 && relativeBearing({leg.goal.x-player.x,0,leg.goal.z-player.z},pan,front)) {
-        const auto octantIndex=(static_cast<int>(std::round(std::atan2(pan,front)*4/3.14159265358979323846))+8)&7;
+        const auto octantIndex=walkOctant(std::atan2(pan,front)*180/3.14159265358979323846);
         progressGoal=leg.goal;last=player;arrivalReleased=false;
         mask=precisionInput(octMasks[octantIndex],leg,player);stamp=now;maskObservationRevision=observationRevision;
         return true;
@@ -361,8 +363,8 @@ void startAutoWalk(const NavLeg& leg) {
     maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
     panelDrain=PanelDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
     panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;
-    const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
+    epoch=generation(); maskEpoch=epoch; previous=0; steering={}; progress.best=-1;collisionPendingSince=0;approachPressed=true;
+    const auto now=nowMs(); progress.gained=movingSince=now; unstickUntil=0;
     lastMoveFrom=last=approachFrom=approachPrevious=playerPosition();cancel=false;
     precision={};precision.seen=last;progressGoalKnown=rerouted=false;waitingTicket=0;
     navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);engaged=true;
@@ -433,7 +435,7 @@ void updateAutoWalk() {
     if(waitingTicket) {
         mask=0;
         if(leg.arrivalTicket==waitingTicket || leg.pendingObservation || leg.pendingCollision) return;
-        waitingTicket=0;octant=-1;unstickUntil=0;movingSince=now;progressGoalKnown=false;
+        waitingTicket=0;steering={};unstickUntil=0;movingSince=now;progressGoalKnown=false;
     }
     if(leg.pendingObservation) {mask=0;arrivalReleased=false;return;}
     // Withhold only synthetic input while the worker rebuilds a changed gate.
@@ -445,7 +447,7 @@ void updateAutoWalk() {
         else if(now-collisionPendingSince>600) stop("collision route update unavailable",L"route blocked",true);
         return;
     }
-    if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
+    if(collisionPendingSince) {collisionPendingSince=0;steering={};unstickUntil=0;movingSince=progress.gained=now;progress.best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
     if(!leg.arrived && leg.epoch!=epoch) { stop("map changed",L"map changed"); return; }
@@ -490,8 +492,8 @@ void updateAutoWalk() {
     if(leg.target.swimDepth) {
         if(!swimmingGoalActive(leg.target) || player.y>250) { stop("swimming transition",L"swimming transition"); return; }
         const double depth=std::max(0.0,251-player.y)+distanceXZ(player,leg.final);
-        if(best<0 || depth<best-1) { best=depth; improved=now; }
-        else if(now-improved>=15000) { stop("no diving progress",L"no diving progress"); return; }
+        progress.observe(depth,1,true,now);
+        if(progress.expired(now,15000)) { stop("no diving progress",L"no diving progress"); return; }
         last=player;
         if(distanceXZ(player,leg.goal)<=.1) {mask=16;stamp=now;maskObservationRevision=observationRevision;return;}
 
@@ -501,15 +503,15 @@ void updateAutoWalk() {
         // A connected detour may lead away from the destination for a
         // whole leg. Only progress toward the current waypoint counts.
         if(!progressGoalKnown || progressIndex!=leg.waypoint) {
-            progressIndex=leg.waypoint;progressGoalKnown=true;best=-1;
+            progressIndex=leg.waypoint;progressGoalKnown=true;progress.best=-1;
         }
         progressGoal=leg.goal;
         const double distance=distanceXZ(player,leg.goal);
         const bool blocked=now-movingSince>1800 && now>=unstickUntil;
-        if(best<0 || distance<best-1) { best=distance; improved=now; }
+        progress.observe(distance,1,true,now);
         // Rebuild against the owned destination itself, including a named
         // recess sharing a worker with a push. Never replay a command by name.
-        if((blocked || now-improved>=15000) && !rerouted && leg.arrivalTicket && !leg.panelRevision &&
+        if((blocked || progress.expired(now,15000)) && !rerouted && leg.arrivalTicket && !leg.panelRevision &&
             !leg.target.butterfly && !leg.target.pushControl && leg.target.zone.valid && leg.target.zone.talk && !leg.target.zone.crossing) {
             rerouted=true;waitingTicket=leg.arrivalTicket;requestedAt=now;mask=0;
             navReplanTicket.store(waitingTicket,std::memory_order_release);
@@ -518,10 +520,10 @@ void updateAutoWalk() {
                 waitingTicket,player.x,player.y,player.z,leg.goal.x,leg.goal.y,leg.goal.z);
             return;
         }
-        else if(now-improved>=15000) {
+        else if(progress.expired(now,15000)) {
 #ifdef FFX_DEV_UTILITIES
             recordLog("auto walk stalled player=%.2f,%.2f,%.2f goal=%.2f,%.2f,%.2f final=%.2f,%.2f,%.2f best=%.2f",
-                player.x,player.y,player.z,leg.goal.x,leg.goal.y,leg.goal.z,leg.final.x,leg.final.y,leg.final.z,best);
+                player.x,player.y,player.z,leg.goal.x,leg.goal.y,leg.goal.z,leg.final.x,leg.final.y,leg.final.z,progress.best);
 #endif
             stop("no progress",L"no progress");return;
         }
@@ -554,13 +556,7 @@ void updateAutoWalk() {
     double pan=0,front=0;
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
-    int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
-    if(!finalStand && !leg.panelRevision && octant>=0 && desired!=octant) {
-        auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
-        const int gap=std::abs(desired-octant);
-        if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
-    }
-    if(desired!=octant) { octant=desired; octantSince=now; }
+    int desired=steering.choose(degrees,now,!finalStand && !leg.panelRevision);
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
     // Live Djose: a full-speed run coasts 6-10 units after release, past a
     // socket face or switch box. Near a precise talk target, step the way a

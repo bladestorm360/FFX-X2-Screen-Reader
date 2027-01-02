@@ -182,6 +182,7 @@ DWORD WINAPI speechThread(void*) {
         const auto submitted=GetTickCount64();
         if(!speechq::current(h)) continue;
         const bool success=backend.output(item.text,interrupt,mode==1);
+        if(success) speechq::acknowledgeDelivery(h);
         recordLog("output seq=%u gen=%u owner=%lu accepted=%d mode=%d queue-ms=%llu prism-ms=%llu",
             h.sequence,h.generation,h.owner,success,mode,submitted-h.queuedAt,GetTickCount64()-submitted);
     }
