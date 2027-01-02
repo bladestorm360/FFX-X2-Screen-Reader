@@ -90,6 +90,9 @@ void setup(){
     region(DressphereTable,kernelTable(0x22,0x14,{{0x5001,"Gunner|Fires guns."},{0x5002,"Gun Mage|Blue magic."},{0x5003,"Alchemist"}}));
     region(GridTable,kernelTable(0x3f,0x14,{{0,"First Steps|Starter grid."},{1,"Vanguard|Front line."}}));
     region(MenuTable,kernelTable(0x93,0x14,{{0x106d,"Nothing"},{0x1071,"Remove|Takes it off."},{0x1088,"Sort|Sorts the list."},{0x1089,"Remove All"},{0x108a,"Auto"},
+        {0x106e,"Choose a dressphere for #1."},{0x106f,"Choose a Garment Grid for #1."},
+        {0x108f,"The Garment Grid that #0 is using has been modified. Please choose a new dressphere."},
+        {0x1090,"One or more currently equipped Garment Grids have been modified. Please choose new dresspheres for #0 and #1."},
         {0x108b,"#0 uses this grid. Change it?"},{0x108c,"#0 and #1 use this grid. Change it?"},
         {0x108e,"Dresspheres will be removed. Continue?"},{0x1092,"Yes"},{0x1093,"No"}}));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereTable));
@@ -142,6 +145,8 @@ void setup(){
     region(at(Ffx2Only::PartySlots),std::vector<std::uint8_t>(3*4,0));
     for(unsigned slot=0;slot<3;++slot)poke(at(Ffx2Only::PartySlots)+4*slot,static_cast<std::uint32_t>(PartyRecords+slot));
     region(at(Ffx2Only::GridUserFlags),std::vector<std::uint8_t>(3*4,0));
+    region(at(Ffx2Only::GridModifiedFlags),std::vector<std::uint8_t>(3*4,0));
+    for(const auto name:{Ffx2Only::GridModifiedPanel,Ffx2Only::ChooseDressPanel,Ffx2Only::ChooseGridPanel})panel(at(name),0,1);
     panel(at(Ffx2Only::EquipPanel),0,7,0,at(Ffx2Only::EquipSelect));
     panel(at(Ffx2Only::EquipGridPanel),0,2,0,at(Ffx2Only::EquipGridSelect));
     panel(at(Ffx2Only::EquipDressPanel),1,32,2,at(Ffx2Only::EquipDressSelect));
@@ -334,6 +339,33 @@ void ask(Ffx2Only panel,Ffx2Only draw,Ffx2Only confirm){
     poke(address+0x3c,std::uint32_t{0});cursor(address,0);
 }
 void close(Ffx2Only panel){poke(at(panel)+5,std::uint8_t{0});update(panel);poke(at(panel)+5,std::uint8_t{1});}
+// Notices have only OK: they speak their text once when they open.
+void noticeChecks(){
+    const auto flags=at(Ffx2Only::GridModifiedFlags);
+    ask(Ffx2Only::GridModifiedPanel,Ffx2Only::GridModifiedDraw,Ffx2Only::GridModifiedConfirm);
+    check(update(Ffx2Only::GridModifiedPanel).empty(),"a modified notice with no flagged slot stays silent");
+    poke(flags+4,std::uint32_t{1});
+    check(update(Ffx2Only::GridModifiedPanel)==L"The Garment Grid that Rikku is using has been modified. Please choose a new dressphere.",
+        "the modified notice names the flagged slot");
+    check(update(Ffx2Only::GridModifiedPanel,[&]{cursor(at(Ffx2Only::GridModifiedPanel),1);}).empty(),"a notice speaks only once");
+    close(Ffx2Only::GridModifiedPanel);
+    poke(flags,std::uint32_t{1});put(at(Ffx2Only::PartySlotCount),std::int32_t{1});
+    check(update(Ffx2Only::GridModifiedPanel)==L"The Garment Grid that Yuna is using has been modified. Please choose a new dressphere.",
+        "the modified notice skips a slot past the party, as its draw does");
+    put(at(Ffx2Only::PartySlotCount),std::int32_t{3});close(Ffx2Only::GridModifiedPanel);
+    check(update(Ffx2Only::GridModifiedPanel)==L"One or more currently equipped Garment Grids have been modified. Please choose new dresspheres for Yuna and Rikku.",
+        "the modified notice names each flagged slot");
+    poke(flags,std::uint32_t{0});poke(flags+4,std::uint32_t{0});
+    ask(Ffx2Only::ChooseDressPanel,Ffx2Only::ChooseDressDraw,Ffx2Only::ChooseDressConfirm);
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{2});
+    check(update(Ffx2Only::ChooseDressPanel)==L"Choose a dressphere for Paine.","the dressphere title names the menu character");
+    check(update(Ffx2Only::ChooseDressPanel).empty(),"an unchanged title stays silent");
+    put(at(Ffx2Only::MenuCharacter),std::uint32_t{0});
+    ask(Ffx2Only::ChooseGridPanel,Ffx2Only::ChooseGridDraw,Ffx2Only::ChooseGridConfirm);
+    check(update(Ffx2Only::ChooseGridPanel)==L"Choose a Garment Grid for Yuna.","the Garment Grid title names the menu character");
+    poke(at(Ffx2Only::ChooseGridPanel)+0x34,std::uint32_t{0});close(Ffx2Only::ChooseGridPanel);
+    check(update(Ffx2Only::ChooseGridPanel).empty(),"other callbacks on a notice panel stay silent");
+}
 void questionChecks(){
     const auto question=at(Ffx2Only::GridQuestionPanel),flags=at(Ffx2Only::GridUserFlags);
     ask(Ffx2Only::GridQuestionPanel,Ffx2Only::GridQuestionDraw,Ffx2Only::GridQuestionConfirm);
@@ -362,6 +394,7 @@ void questionChecks(){
     ask(Ffx2Only::GridLayoutQuestionPanel,Ffx2Only::GridLayoutQuestionDraw,Ffx2Only::GridLayoutQuestionConfirm);
     check(update(Ffx2Only::GridLayoutQuestionPanel)==L"Dresspheres will be removed. Continue? Yes","the layout question speaks its fixed prompt");
     check(update(Ffx2Only::GridLayoutQuestionPanel,[&]{cursor(at(Ffx2Only::GridLayoutQuestionPanel),1);})==L"No","the layout question follows the cursor");
+    noticeChecks();
     // Restore Equip's callbacks on the shared panels.
     for(const auto& [name,select]:{std::pair{Ffx2Only::EquipDressPanel,Ffx2Only::EquipDressSelect},{Ffx2Only::EquipAccessoryPanel,Ffx2Only::EquipAccessorySelect}}){
         poke(at(name)+0x30,std::uint32_t{0});poke(at(name)+0x34,std::uint32_t{0});

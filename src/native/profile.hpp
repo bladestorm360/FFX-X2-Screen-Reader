@@ -100,6 +100,13 @@ enum class Ffx2Only : unsigned {
     GridQuestionPanel, GridQuestionDraw, GridQuestionConfirm,       // rearrange question (0x1f348e)
     GridLayoutQuestionPanel, GridLayoutQuestionDraw, GridLayoutQuestionConfirm, // layout warning, text 0x108e
     GridUserFlags,    // dword per party slot using the selected grid (0x1f3420)
+    // Notices with an OK confirmation, same callback layout: grid modified
+    // (0x1f2f90; text 0x108e plus the number of flagged slots) and the
+    // dressphere and Garment Grid choice titles (0x75bd24; text 0x106e, 0x106f).
+    GridModifiedPanel, GridModifiedDraw, GridModifiedConfirm,
+    GridModifiedFlags, // dword per party slot whose grid was modified (0x1f2490)
+    ChooseDressPanel, ChooseDressDraw, ChooseDressConfirm,
+    ChooseGridPanel, ChooseGridDraw, ChooseGridConfirm,
     PartySlotCount, PartySlots, // party getter 0x362ca0: count, record pointers (character byte +0)
     NameTableIndex,   // dword selecting the character name table (0x20c470)
     NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
@@ -222,6 +229,16 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GridLayoutQuestionDraw, 0x1f2150},
     {Ffx2Only::GridLayoutQuestionConfirm, 0x1f3830},
     {Ffx2Only::GridUserFlags, 0x9f5fb4},
+    {Ffx2Only::GridModifiedPanel, 0x16c9d00},
+    {Ffx2Only::GridModifiedDraw, 0x1f23a0},
+    {Ffx2Only::GridModifiedConfirm, 0x1f3880},
+    {Ffx2Only::GridModifiedFlags, 0x9f5fe4},
+    {Ffx2Only::ChooseDressPanel, 0x16c9dc0},
+    {Ffx2Only::ChooseDressDraw, 0x75b000},
+    {Ffx2Only::ChooseDressConfirm, 0x75e2c0},
+    {Ffx2Only::ChooseGridPanel, 0x16c9e20},
+    {Ffx2Only::ChooseGridDraw, 0x75b200},
+    {Ffx2Only::ChooseGridConfirm, 0x75e2f0},
     {Ffx2Only::PartySlotCount, 0x12bdb48},
     {Ffx2Only::PartySlots, 0x12bdb10},
     {Ffx2Only::NameTableIndex, 0x12bf6d4},

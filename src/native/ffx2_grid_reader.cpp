@@ -38,7 +38,8 @@ struct GridSnapshot {
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{},grid{};
     std::array<std::uint8_t,HelpCapacity> help{};
-    // Question: prompt in help, choice in name, party names in users.
+    // Prompt: text in help, choice in name (none for a notice), party names
+    // in users.
     std::array<std::uint32_t,QuestionUsers> userBytes{};
     std::array<std::array<std::uint8_t,UserNameCapacity>,QuestionUsers> users{};
     // Equip and the Abilities chooser: the status panel beside the list.
@@ -53,8 +54,19 @@ Panels panels;
 // One chooser visit: the update path runs every frame.
 ffx2menu::ListVisit chooserVisit; // Native owner only.
 // Question visits: visible, epoch and spoken cursor. Native owner only.
+// Garment Grid prompts: two Yes/No questions, then notices with only OK.
+enum class Prompt : unsigned {Rearrange,Layout,Modified,ChooseDress,ChooseGrid};
+struct PromptSite {Ffx2Only panel,draw,confirm;};
+constexpr PromptSite PromptSites[]={
+    {Ffx2Only::GridQuestionPanel,Ffx2Only::GridQuestionDraw,Ffx2Only::GridQuestionConfirm},
+    {Ffx2Only::GridLayoutQuestionPanel,Ffx2Only::GridLayoutQuestionDraw,Ffx2Only::GridLayoutQuestionConfirm},
+    {Ffx2Only::GridModifiedPanel,Ffx2Only::GridModifiedDraw,Ffx2Only::GridModifiedConfirm},
+    {Ffx2Only::ChooseDressPanel,Ffx2Only::ChooseDressDraw,Ffx2Only::ChooseDressConfirm},
+    {Ffx2Only::ChooseGridPanel,Ffx2Only::ChooseGridDraw,Ffx2Only::ChooseGridConfirm},
+};
+constexpr unsigned PromptCount=static_cast<unsigned>(std::size(PromptSites));
 struct QuestionVisit {bool visible=false;unsigned epoch=0;int cursor=-1;};
-QuestionVisit questions[2];
+QuestionVisit questions[PromptCount];
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 uintptr_t table(Ffx2Only name) {return read<std::uint32_t>(ffx2Address(name),0);}
@@ -95,15 +107,15 @@ void prepareGrid(const speechq::Header& header,const std::wstring& owned) {
     };
     if(s.kind==static_cast<std::uint32_t>(Kind::Question)) {
         auto line=text(s.name.data(),s.nameBytes);
-        if(line.empty()) return;
         if(s.helpBytes) {
             ffx2text::Values values;
             for(unsigned i=0;i<QuestionUsers;++i)
                 if(s.userBytes[i]<=UserNameCapacity) values[i]=ffx2text::decode(s.users[i].data(),s.userBytes[i],charset);
             const auto prompt=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,&values));
             if(prompt.empty()) return;
-            line=prompt+L" "+line;
+            line=line.empty()?prompt:prompt+L" "+line;
         }
+        if(line.empty()) return;
         ffx2menu::emitFocus({line,{}},true,header,"ffx2-grid");
         return;
     }
@@ -292,62 +304,82 @@ bool readChooser(uintptr_t panel,ChooserRow& out) {
     }
     return false;
 }
-bool questionPanel(uintptr_t panel,unsigned& layout) {
-    for(layout=0;layout<2;++layout)
-        if(panel==ffx2Address(layout?Ffx2Only::GridLayoutQuestionPanel:Ffx2Only::GridQuestionPanel)) return true;
+bool questionPanel(uintptr_t panel,unsigned& site) {
+    for(site=0;site<PromptCount;++site)
+        if(panel==ffx2Address(PromptSites[site].panel)) return true;
     return false;
 }
-// 0x1f2f63 installs the draw and confirmation callbacks; Equip reuses the
-// same panel slots with other callbacks.
-bool questionActive(uintptr_t panel,unsigned layout,std::uint8_t (&bytes)[ffx2menu::PanelBytes]) {
+// 0x1f2f63 and 0x75bd24 install the draw and confirmation callbacks; Equip
+// reuses the question panel slots with other callbacks.
+bool questionActive(uintptr_t panel,unsigned site,std::uint8_t (&bytes)[ffx2menu::PanelBytes]) {
     return copy(panel,bytes,sizeof bytes) && ffx2menu::activePanel(bytes[4],bytes[5],bytes[6]) &&
-        read<std::uint32_t>(panel+0x30,0)==ffx2Address(layout?Ffx2Only::GridLayoutQuestionDraw:Ffx2Only::GridQuestionDraw) &&
-        read<std::uint32_t>(panel+0x34,0)==ffx2Address(layout?Ffx2Only::GridLayoutQuestionConfirm:Ffx2Only::GridQuestionConfirm);
+        read<std::uint32_t>(panel+0x30,0)==ffx2Address(PromptSites[site].draw) &&
+        read<std::uint32_t>(panel+0x34,0)==ffx2Address(PromptSites[site].confirm);
 }
-// The rearrange draw 0x1f1eb0 binds the names of the party slots flagged in
-// GridUserFlags, in slot order, and shows text 0x108a plus their number.
-unsigned questionPrompt(GridSnapshot& s) {
+// Bind the names of the party slots flagged in a dword per slot, in slot
+// order, and return their number. The rearrange draw 0x1f1eb0 shows nothing
+// for a flag past the party; the modified draw 0x1f2490 skips it.
+unsigned flaggedUsers(GridSnapshot& s,Ffx2Only flags,bool skipMissing) {
     unsigned users=0;
     const auto count=read<std::int32_t>(ffx2Address(Ffx2Only::PartySlotCount),0);
     for(unsigned slot=0;slot<QuestionUsers;++slot) {
-        if(!read<std::uint32_t>(ffx2Address(Ffx2Only::GridUserFlags)+4*slot,0)) continue;
-        if(static_cast<int>(slot)>=count) return 0;
+        if(!read<std::uint32_t>(ffx2Address(flags)+4*slot,0)) continue;
+        if(static_cast<int>(slot)>=count) {if(skipMissing) continue;return 0;}
         const uintptr_t record=read<std::uint32_t>(ffx2Address(Ffx2Only::PartySlots)+4*slot,0);
         if(!record) return 0;
         s.userBytes[users]=captureFfx2CharacterName(read<std::uint8_t>(record,0xff),s.users[users].data(),UserNameCapacity);
         if(s.userBytes[users]<2) return 0;
         ++users;
     }
-    return users?0x108au+users:0;
+    return users;
+}
+// The menu text record a prompt shows, with its names bound, or 0.
+unsigned promptRecord(unsigned site,GridSnapshot& s) {
+    switch(static_cast<Prompt>(site)) {
+    case Prompt::Rearrange: {const auto users=flaggedUsers(s,Ffx2Only::GridUserFlags,false);return users?0x108au+users:0;}
+    case Prompt::Layout: return 0x108e;
+    case Prompt::Modified: {const auto users=flaggedUsers(s,Ffx2Only::GridModifiedFlags,true);return users?0x108eu+users:0;}
+    case Prompt::ChooseDress:
+    case Prompt::ChooseGrid:
+        // 0x75b000 and 0x75b200 bind the menu character's name to value slot 1.
+        s.userBytes[1]=captureFfx2CharacterName(read<std::uint32_t>(ffx2Address(Ffx2Only::MenuCharacter),~0u),
+            s.users[1].data(),UserNameCapacity);
+        return s.userBytes[1]<2?0:static_cast<Prompt>(site)==Prompt::ChooseDress?0x106eu:0x106fu;
+    }
+    return 0;
 }
 // A question speaks when it opens (prompt and choice) and when the cursor
-// moves (choice). Yes and No are menu text 0x1092 and 0x1093.
-void questionAfter(Event& e,unsigned layout,const std::uint8_t (&bytes)[ffx2menu::PanelBytes]) {
-    auto& visit=questions[layout];
+// moves (choice). Yes and No are menu text 0x1092 and 0x1093. A notice speaks
+// its text once when it opens.
+void questionAfter(Event& e,unsigned site,const std::uint8_t (&bytes)[ffx2menu::PanelBytes]) {
+    auto& visit=questions[site];
     if(visit.epoch!=e.epoch) visit={};
     visit.epoch=e.epoch;
-    const int cursor=ffx2menu::panelShort(bytes,8);
+    const bool question=site<=static_cast<unsigned>(Prompt::Layout);
+    const int cursor=question?ffx2menu::panelShort(bytes,8):0;
     if(cursor<0 || cursor>1 || (visit.visible && cursor==visit.cursor)) return;
     GridSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Question);
     const auto menu=ffx2MenuTextTable(MenuTextSpace);
     if(!visit.visible) {
-        const auto record=layout?0x108eu:questionPrompt(s);
+        const auto record=promptRecord(site,s);
         if(!record) return;
         s.helpBytes=captureFfx2TableText(menu,record,ffx2menu::TextNameField,s.help.data(),static_cast<unsigned>(s.help.size()));
         if(s.helpBytes<2) return;
     }
-    s.nameBytes=captureFfx2TableText(menu,0x1092u+cursor,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
-    if(s.nameBytes<2) return;
+    if(question) {
+        s.nameBytes=captureFfx2TableText(menu,0x1092u+cursor,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+        if(s.nameBytes<2) return;
+    }
     if(submit(s,e.epoch)) {visit.visible=true;visit.cursor=cursor;}
 }
 
 void chooserAfter(Event& e) {
     const auto panel=e.args[0];
-    unsigned layout=0;
-    if(questionPanel(panel,layout)) {
+    unsigned site=0;
+    if(questionPanel(panel,site)) {
         std::uint8_t bytes[ffx2menu::PanelBytes]{};
-        if(ffx2MainStory() && questionActive(panel,layout,bytes)) {questionAfter(e,layout,bytes);chooserVisit={};return;}
-        questions[layout]={};
+        if(ffx2MainStory() && questionActive(panel,site,bytes)) {questionAfter(e,site,bytes);chooserVisit={};return;}
+        questions[site]={};
     }
     ChooserRow row;
     if(!readChooser(panel,row)) {if(chooserVisit.window==panel) chooserVisit={};return;}
@@ -394,7 +426,8 @@ bool installFfx2Grid() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     panels={ffx2Address(Ffx2Only::GridListPanel),ffx2Address(Ffx2Only::DressphereMenuPanel),
         ffx2Address(Ffx2Only::GridNodePanel)};
-    chooserVisit={};questions[0]={};questions[1]={};
+    chooserVisit={};
+    for(auto& visit:questions) visit={};
     return ffx2menu::installInputHooks(Hooks,speechq::Ffx2GridDomain,prepareGrid,
         "FFX-2 garment grid hooks refused: prologue mismatch at rva=%x");
 }
