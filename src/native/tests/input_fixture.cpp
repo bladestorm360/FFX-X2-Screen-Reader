@@ -14,6 +14,7 @@
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 namespace ffx {
 void directInputStateForTest(Event&,bool);
 void directInputDataForTest(Event&,bool);
@@ -135,7 +136,44 @@ static void fire(unsigned id,Event e) {
     if(handler.enter)handler.enter(e); if(handler.leave)handler.leave(e);
 }
 static void drain() { fire(0x471d10,{}); }
-int main() {
+#if FFX2_SUPPORT
+static bool battleVisible=false,resultsVisible=false;
+static bool battleContext() {return battleVisible;}
+static bool resultsContext() {return resultsVisible;}
+static int battleInputChecks() {
+    nativeProfile=NativeProfile::Ffx2;
+    installInput();
+    hotkeyChordWhen('T',false,key,battleContext);
+    hotkeyChordWhen('T',true,key,battleContext);
+    hotkeyChordWhen(VK_UP,false,key,resultsContext);
+    check(!consumeKey('T',false) && !consumeKey('T',true),"field keeps battle keys");
+    battleVisible=true;
+    check(!consumeKey('T',false,true) && !consumeKey('T',true,false,true),"modified review keys stay native");
+    check(consumeKey('T',false) && consumeKey('T',true),"battle owns both T chords");
+    check(!pressed,"review waits for native input return");
+    fire(0x225930,{});
+    check(pressed==2 && shifted==1,"both battle chords dispatch once");
+    check(consumeKey('T',true),"battle chord accepted before close");
+    battleVisible=false;fire(0x225930,{});
+    check(pressed==2,"queued battle review drops when its owner closes");
+    check(!consumeKey(VK_UP,false),"field keeps Up when results are closed");
+    resultsVisible=true;
+    check(consumeKey(VK_UP,false),"results own unmodified Up");
+    fire(0x225930,{});
+    check(pressed==3 && shifted==1,"results key dispatches via the same native input owner");
+    check(consumeKey(VK_UP,false),"second results move queued");
+    ++epoch;resultsVisible=false;fire(0x225930,{});
+    check(pressed==3 && !consumeKey(VK_UP,false),"load retires the old results move");
+    std::puts("FFX-2 battle input fixture: 12 checks, 0 failures.");
+    return 0;
+}
+#endif
+int main(int argc,char** argv) {
+#if FFX2_SUPPORT
+    if(argc==2 && !std::strcmp(argv[1],"--ffx2-battle")) return battleInputChecks();
+#else
+    (void)argc;(void)argv;
+#endif
     // Set only this test thread's message-key table. Physical async input and
     // the user's desktop are unchanged while GetKeyState becomes deterministic.
     BYTE fixtureModifiers[256]{};

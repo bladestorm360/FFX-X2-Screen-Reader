@@ -53,8 +53,29 @@ With English game text, the title reader speaks New Game, Load Game, and New
 Game Plus when cleared save data makes it available. Last Mission has title
 speech. In the main story, the mod speaks top menu focus, and F11 repeats the
 row with the game's help line. The main-story HD Remaster system menu has
-focus, open and close speech. Submenus, gameplay and Last Mission tower
-readers are separate development milestones.
+focus, open and close speech. The main-story Config submenu speaks "Label:
+Value. Help" on entry and row moves, and "Value. Help" when a setting changes.
+In main-story shops, the Buy and Sell lists speak the item, price, owned
+count and help line, the quantity window speaks the amount and total, and the
+shop's capacity and insufficient-gil messages are spoken. The main-story Items
+menu speaks the focused item with its count, an accessory's stock, a field
+ability's MP cost or a key item, then the help line; an empty accessory list
+says "No accessories." The shared command bar (Items Use/Sort/Key Items and
+the shop Buy/Sell/Done and Sell category bars) speaks the focused command and
+its help. The Abilities menu speaks the focused dressphere slot or ability
+with "Learning", "Master" or its AP, and the learning message. Garment Grids,
+Dresspheres, the grid nodes, Equip and its pickers, and the Garment Grid
+questions speak the focused row, node or choice; Equip adds the status
+panel's stats and abilities. The character selector speaks the character with
+dressphere, level, HP and MP, and the Creature ability list speaks each slot.
+In main-story battles, the reader speaks party readiness, command and target
+focus, executed actions, damage and healing, known status changes, Spherechange,
+and game over. T, H and O review the current command, HP and MP, and ATB.
+Shift+H and Shift+O review the displayed party rows. Shift+T reports when no
+turn order is displayed. Results speak the opening EXP, gil and earned AP.
+Review awards with I, the arrows, comma or period. F7 toggles Autodetail for
+command help and automatic loot speech. Mission Select, other gameplay and
+Last Mission tower readers are separate milestones.
 
 ## Test
 

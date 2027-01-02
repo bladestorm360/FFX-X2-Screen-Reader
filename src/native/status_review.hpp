@@ -23,6 +23,14 @@ void closeGridStatus(int page);
 void showAeonStatus(unsigned character,int page);
 void closeHelpReview();
 void closeBattleReview();
+#if FFX2_SUPPORT
+// Native owner opens the page; the preparation owner adopts the decoded rows.
+struct BattleStatusTicket {unsigned serial=0;SelectionDetailToken detail{};};
+void installOwnedBattleReview(bool(*available)());
+BattleStatusTicket beginOwnedBattleReview();
+void presentOwnedBattleReview(const BattleStatusTicket&,const speechq::Header&,
+                              std::vector<std::wstring> rows,unsigned mandatory,bool automatic);
+#endif
 bool battleResultsReviewActive();
 void refreshBattleResultReview();
 void installGridStatus();
