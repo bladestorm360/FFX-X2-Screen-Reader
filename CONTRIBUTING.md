@@ -53,8 +53,58 @@ With English game text, the title reader speaks New Game, Load Game, and New
 Game Plus when cleared save data makes it available. Last Mission has title
 speech. In the main story, the mod speaks top menu focus, and F11 repeats the
 row with the game's help line. The main-story HD Remaster system menu has
-focus, open and close speech. Submenus, gameplay and Last Mission tower
+focus, open and close speech. The main-story Config submenu speaks "Label:
+Value. Help" on entry and row moves, and "Value. Help" when a setting changes.
+In main-story shops, the Buy and Sell lists speak the item, price, owned
+count and help line, the quantity window speaks the amount and total, and the
+shop's capacity and insufficient-gil messages are spoken. The main-story Items
+menu speaks the focused item with its count, an accessory's stock, a field
+ability's MP cost or a key item, then the help line; an empty accessory list
+says "No accessories." The shared command bar (Items Use/Sort/Key Items and
+the shop Buy/Sell/Done and Sell category bars) speaks the focused command and
+its help. The Abilities menu speaks the focused dressphere slot or ability
+with "Learning", "Master" or its AP, and the learning message. Garment Grids,
+Dresspheres, the grid nodes, Equip and its pickers, and the Garment Grid
+questions speak the focused row, node or choice; Equip adds the status
+panel's stats and abilities. The character selector speaks the character with
+dressphere, level, HP and MP, and the Creature ability list speaks each slot.
+In main-story battles, the reader speaks party readiness, command and target
+focus, executed actions, damage and healing, known status changes, Spherechange,
+and game over. T, H and O review the current command, HP and MP, and ATB.
+Shift+H and Shift+O review the displayed party rows. Shift+T reports when no
+turn order is displayed. Results speak the opening EXP, gil and earned AP.
+Review awards with I, the arrows, comma or period. F7 toggles Autodetail for
+command help and automatic loot speech.
+Field dialogue speaks each new page once, with a colon after a leading
+speaker, then the focused choice; T repeats the open page. Numeric entry
+speaks the value and each moved digit.
+Mission Select, other submenus, other gameplay and Last Mission tower
 readers are separate development milestones.
+
+### FFX-2 main-story field navigation
+
+On an ordinary controllable field, Grave reads the number of destinations
+and the first row. Left and Right Bracket select a destination. Hold Shift
+with either bracket to change category. P repeats the selected name,
+distance, and bearing. U toggles Hide unreachable destinations. G reads gil.
+M repeats the area name, which also speaks on arrival. Shift+M reads X, Y,
+Z and field heading. These are the US keyboard key names.
+
+Backslash reads the route to the selected destination. Start with Auto walk
+off in F8, Navigation. Enable it there to walk supported routes with
+Backslash. Press Backslash again or give native movement input to stop.
+Jump, climb and other manual approaches keep their spoken action. F6 toggles
+the beacon. F8, Navigation audio controls wall tones, arrival and previews.
+F8, Miscellaneous has Menu indexing.
+
+The Celsius elevator speaks the focused floor or Cancel. Menu indexing adds
+the row position. Check each floor from the corresponding native menu.
+The Deck elevator is a direct trip to Bridge. Chapter field bindings and
+Floating Ruins route checks can be replayed offline with
+`src\native\tests\run_tests.bat --ffx2-navigation` and the focused scripts
+under `src\native\tests`. The archive replays take a local
+`FFX2_Data.vbf` path and read it without modifying the install. The Floating
+Ruins replay also takes the path to the compiled `ffx2_nav.exe` fixture.
 
 ## Test
 

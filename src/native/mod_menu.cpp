@@ -4,6 +4,8 @@
 // capture synchronized. See Docs/features/runtime/index.md#input-and-settings.
 #include "hotkey_names.hpp"
 #include "mod_menu.hpp"
+#include "ffx2_nav.hpp"
+#include "navigation_keys.hpp"
 #include "zanarkand_patterns.hpp"
 #include "wakka.hpp"
 #include "puzzle_solver.hpp"
@@ -61,7 +63,7 @@ constexpr unsigned audioItems[]={option(Setting::Beacon),option(Setting::BeaconV
     option(Setting::RaceCues),option(Setting::ButterflyCues),option(Setting::LightningWarning),option(Setting::JechtCues),BeaconPreview,WallPreview,Back};
 constexpr unsigned navigationItems[]={option(Setting::AutoWalk),option(Setting::AutoWalkPath),option(Setting::HideUnreachable),option(Setting::PartialSteps),option(Setting::HiddenAirshipDestinations),option(Setting::ClockDirections),option(Setting::CameraCuts),HiddenAirshipMenu,Back};
 constexpr unsigned miscItems[]={option(Setting::AutoDetail),option(Setting::AutoExtraInfo),option(Setting::VoicedDialogue),option(Setting::CombatDetail),
-    option(Setting::MenuIndex),option(Setting::SphereNodeNumbers),option(Setting::UnavailableCue),option(Setting::OverdriveAssist),option(Setting::OverdriveCues),option(Setting::LightningAutoDodge),option(Setting::JechtAssist),option(Setting::PolishText),option(Setting::ChocoboAssist),option(Setting::RemiemAssist),option(Setting::ButterflyAssist),option(Setting::BlitzAssist),SpeechBackendMenu,BindingsMenu,TrialMenu,GagazetMenu,SinMenu,Back};
+    option(Setting::MenuIndex),option(Setting::MissionCues),option(Setting::SphereNodeNumbers),option(Setting::UnavailableCue),option(Setting::OverdriveAssist),option(Setting::OverdriveCues),option(Setting::LightningAutoDodge),option(Setting::JechtAssist),option(Setting::PolishText),option(Setting::ChocoboAssist),option(Setting::RemiemAssist),option(Setting::ButterflyAssist),option(Setting::BlitzAssist),SpeechBackendMenu,BindingsMenu,TrialMenu,GagazetMenu,SinMenu,Back};
 constexpr unsigned gagazetItems[]={option(Setting::GagazetAssist),option(Setting::GagazetCues),GagazetGuide,GagazetSelected,GagazetStatus,Back};
 constexpr unsigned sinItems[]={SinMenu,SinGuide,SinStatus,Back};
 constexpr unsigned speechItems[]={option(Setting::SpeakPunctuationNames),Back};
@@ -90,10 +92,24 @@ void captureSpeechStatus() {
 }
 bool visible(unsigned item) {
 #if FFX2_SUPPORT
-    if(nativeProfile==NativeProfile::Ffx2)
-        return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
-            item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(item==option(Setting::Speech) || item==SpeechOptionsMenu ||
+           item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close) return true;
+        if(!ffx2NavigationReady || !ffx2MainStory()) return false;
+        switch(item) {
+        case NavigationMenu:case AudioMenu:case MiscMenu:case BeaconPreview:case WallPreview:
+        case option(Setting::MenuIndex):case option(Setting::MissionCues):
+        case option(Setting::AutoWalk):case option(Setting::AutoWalkPath):
+        case option(Setting::HideUnreachable):case option(Setting::PartialSteps):
+        case option(Setting::ClockDirections):case option(Setting::CameraCuts):
+        case option(Setting::Beacon):case option(Setting::BeaconVolume):
+        case option(Setting::Walls):case option(Setting::WallRange):case option(Setting::Arrival):
+            return true;
+        default:return false;
+        }
+    }
 #endif
+    if(item==option(Setting::MissionCues)) return false;
     if(item==TrialMenu) return context.supported;
     if(item==HiddenAirshipMenu) return hiddenAirshipMenuAvailable();
     if(item==GagazetMenu) return context.gagazet;
@@ -481,16 +497,19 @@ void readPuzzleKey(bool shift) {
     if(readEnteredName()) return;
     if(guideKeyAvailableOrWaiting()) guideKey(shift?L"expected":L"step"); else repeatSpeech(shift);
 }
-void beaconKey(bool) {
-    adjustSetting(Setting::Beacon,1);
-    TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Audio beacon: "),planSettingValue(p,setting(Setting::Beacon),0));commitTextPlan(p);
-    refreshSelectedBeacon();
-    updateNavAudio(playerPosition(),false);
-}
 void detailKey(bool) {
     adjustSetting(Setting::AutoDetail,1);
     TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Autodetail: "),planSettingValue(p,setting(Setting::AutoDetail),0));commitTextPlan(p);
 }
+}
+void toggleNavigationBeacon(bool) {
+    adjustSetting(Setting::Beacon,1);
+    TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Audio beacon: "),planSettingValue(p,setting(Setting::Beacon),0));commitTextPlan(p);
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {if(!setting(Setting::Beacon)) pauseNavAudio();return;}
+#endif
+    refreshSelectedBeacon();
+    updateNavAudio(playerPosition(),false);
 }
 void openModMenu(const ModMenuState& snapshot) {
 #if FFX2_SUPPORT
@@ -560,7 +579,7 @@ void modMenuKey(unsigned vk,bool shift) {
         if(repeatHelp) p.headline=planSuffix(p,p.headline,planLiteral(p,text.repeat),L" ");
         commitTextPlan(p);
         } break;
-    case VK_F6: beaconKey(false); break;
+    case VK_F6: toggleNavigationBeacon(false); break;
     case VK_F7: detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:
         back(); break;
@@ -593,14 +612,16 @@ void installModMenu() {
             openModMenu(snapshot);
         },ffx2ModMenuAvailable);
         // Menu readers speak the headline only when Autodetail is off; F11
-        // repeats the complete line with its help text.
-        hotkeyWhen(VK_F11,repeatSpeech,ffx2ModMenuAvailable);
+        // repeats the complete line with its help text. Battle and dialogue
+        // also repeat, so F11 does not share F8's settings contexts.
+        hotkey(VK_F7,detailKey);
+        hotkeyWhen(VK_F11,repeatSpeech,ffx2RepeatAvailable);
         return;
     }
 #endif
     installUtilityText();
     hotkeyWhen(VK_F8,menuKey,ffxModMenuAvailable); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
-    hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
+    hotkey(nav::key::Beacon,toggleNavigationBeacon); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
     hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);
     hotkeyChordWhen(VK_OEM_2,true,contextHelpKey,helpShortcutAvailable,true);

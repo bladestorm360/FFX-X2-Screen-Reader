@@ -1,5 +1,28 @@
 # FFX current memory — December17
 
+[FFX-2 mission speech and Last Mission](Docs/features/runtime/index.md#opt-in-ffx-2-mission-speech)
+are staged locally on pr/ffx2-extras. Mission Select, Floating Ruins and
+supported mission HUDs use owned snapshots and existing speech and input owners.
+Last Mission adds dungeon panels, floor and combat feedback, and island and
+dungeon navigation. The Last Mission review fixes preserve core hooks when a
+popup or wall hook is refused, let repeated dialogue speak after a fresh
+message reset, and put defeat wording on EXP awards. Native input and floor
+events own visit retirement. Type-7 traps stay excluded. Gameplay and Last
+Mission Save/Load speech remain open.
+
+[FFX-2 main-story field navigation](Docs/features/runtime/index.md#opt-in-ffx-2-field-navigation)
+uses the opt-in X-2 reader, shared navigation keys and owned field snapshots.
+The chapter and Floating Ruins archive checks pass offline. The Filter
+shortcut confirms its state when control withdrawal interrupts reachability.
+A refused navigation hook withdraws the whole group. Celsius elevator order
+outside the Bridge and gameplay confirmation are pending.
+
+The FFX-2 review fixes keep opening prompts across choice focus changes
+and retire superseded numeric speech before delivery. Closing results retires
+explicit I review and leaves the automatic summary queued. Failed hook groups
+keep earlier registrations and refuse batch enable if neither removal nor
+queued disable succeeds. See the [reader behavior and gameplay checks](Docs/features/runtime/index.md#opt-in-ffx-2-main-story-battle-speech).
+
 [Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
 records the integrated FFX fixes and owner-approved Bevelle ride assistance
 from #66. FFX settings open from the title, interactive field and supported
