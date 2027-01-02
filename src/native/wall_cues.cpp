@@ -105,6 +105,11 @@ void captureWallCues() {
     Point forward,right;nav::NativeGeometryContext context;
     if(!cameraBasis(forward,right) ||
         !nav::captureNativeGeometry(context,geometryRevision.load(std::memory_order_acquire),false)) {cancelWallCues();return;}
+    captureWallCues(context,forward,right);
+}
+void captureWallCues(const nav::NativeGeometryContext& context,Point forward,Point right) {
+    if(!nativeGameThread() || !ownerReady.load(std::memory_order_acquire)) return;
+    if(context.geometry.count>MaxRows || context.geometry.vertexCount>MaxRows) {cancelWallCues();return;}
     const auto serial=latest.fetch_add(1,std::memory_order_acq_rel)+1;
     const auto slot=claim();
     if(slot==Slots) {
@@ -122,7 +127,12 @@ void captureWallCues() {
 }
 void installWallCues() {
     if(installed.exchange(true,std::memory_order_acq_rel)) return;
-    snapshots.prepare();hookSnapshot(0x43ea00,changed,nullptr);
+    hookSnapshot(0x43ea00,changed,nullptr);
+    startWallCueWorker();
+}
+void startWallCueWorker() {
+    if(snapshots.ready()) return;
+    snapshots.prepare();
 #ifndef FFX_READER_TEST
     HMODULE pin=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&worker),&pin)) return;

@@ -15,6 +15,10 @@
 #include "reachability.hpp"
 #include "reachability_shared.hpp"
 #include "nav_format.hpp"
+#include "nav_categories.hpp"
+#include "nav_filter.hpp"
+#include "nav_gil.hpp"
+#include "navigation_keys.hpp"
 #include "nav_audio.hpp"
 #include "bevelle_rail.hpp"
 #include "auto_walk.hpp"
@@ -101,7 +105,6 @@ std::wstring destinationDirection(Point from,Point to,unsigned language,bool wit
     Point forward,right;const bool valid=cameraBasis(forward,right);
     return destinationClockText(delta,forward,valid,language,withDistance);
 }
-const wchar_t* categories[]={L"All",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"Shop",L"NPC",L"Object"};
 struct EntityKey {
     bool valid=false,workerKind=false;int index=-1;unsigned id=0,pushControl=0;
     bool operator==(const EntityKey& b) const {return valid==b.valid && (!valid || (workerKind==b.workerKind && index==b.index && id==b.id && pushControl==b.pushControl));}
@@ -135,7 +138,7 @@ std::atomic<unsigned> canceledWalkInput{~0u};
 Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
     const auto& s=owned();
-    if(s.category && e.category!=categories[s.category]) return false;
+    if(s.category && e.category!=nav::categoryName(s.category)) return false;
     if((!e.unreachable && !e.progressionBlocked) || !setting(Setting::HideUnreachable)) return true;
     return !nav::hiddenAsUnreachable(e,true,!e.progressionBlocked && ownedGuideStepTarget(s.observation,e));
 }
@@ -304,13 +307,13 @@ void execute(const Pending& event) {
         s.selection={};s.selected=0;clearNavRoute();nav::orderEntities(s.entities,{},key,false);
         if(nav::reachabilityRefreshAllowed(s.observation.allowed,s.observation.control,s.observation.message)) requestOwnedReachability(s.observation,s.entities,true);
         const auto rows=filtered();
-        emit(event,std::to_wstring(rows.size())+L" "+categories[s.category]+(s.category?L"s":L""),"navigation-scan");
+        emit(event,nav::scanHeading(s.category,static_cast<unsigned>(rows.size())),"navigation-scan");
         if(!rows.empty()) {announce(event,false);lockSelected();beacon(event);}break;
     }
     case nav::Query::Next:case nav::Query::Previous: {
         const int delta=event.query.query==nav::Query::Next?1:-1;clearNavRoute();
-        if(event.query.shift) {s.category=(s.category+delta+_countof(categories))%_countof(categories);s.selected=0;const auto rows=filtered();emit(event,L"category: "+std::wstring(categories[s.category])+L", "+std::to_wstring(rows.size()),"navigation-category");if(!rows.empty()) announce(event,false);}
-        else {const auto rows=filtered();if(rows.empty()) break;s.step=delta;s.selected=(s.selected+delta+rows.size())%rows.size();announce(event);}
+        if(event.query.shift) {s.category=nav::nextCategory(s.category,delta);s.selected=0;const auto rows=filtered();emit(event,nav::categoryHeading(s.category,static_cast<unsigned>(rows.size())),"navigation-category");if(!rows.empty()) announce(event,false);}
+        else {const auto rows=filtered();if(rows.empty()) break;s.step=delta;s.selected=nav::nextRow(s.selected,static_cast<unsigned>(rows.size()),delta);announce(event);}
         lockSelected();beacon(event);break;
     }
     case nav::Query::Distance:announce(event,true,false);break;
@@ -327,7 +330,7 @@ void execute(const Pending& event) {
         s.selected=row;lockSelected();pathfind(event);break;
     }
     case nav::Query::Filter:
-        adjustSetting(Setting::HideUnreachable,1);requestOwnedReachability(s.observation,s.entities);
+        nav::toggleFilter();requestOwnedReachability(s.observation,s.entities);
         // The row index counts visible rows only; find the selected destination again so "N of M"
         // and the locked selection follow it rather than whatever row now has its old number.
         if(s.selection.valid) {
@@ -335,7 +338,7 @@ void execute(const Pending& event) {
             if(row<0) row=nav::rowAfterLoss(s.entities,s.selection,key,visible,s.step);
             s.selected=row<0?0u:static_cast<unsigned>(row);
         }else if(s.selected>=filtered().size()) s.selected=0;
-        emit(event,L"Hide unreachable destinations: "+settingValue(Setting::HideUnreachable)+(setting(Setting::HideUnreachable)?(ownedReachabilityChecking()?L". Checking reachability":L". Reachability unavailable; destinations remain listed"):L". "+std::to_wstring(filtered().size())+L" destinations"),"navigation-filter");
+        emit(event,nav::filterAnnouncement(filtered().size(),ownedReachabilityChecking(),false),"navigation-filter");
         if(!filtered().empty()) {announce(event,false);lockSelected();}break;
     case nav::Query::Beacon:beacon(event);break;
     case nav::Query::AssistRoute:pathfind(event,true);break;
@@ -502,7 +505,7 @@ void pathKey(bool shift) {
         output(nav::routeStartRefusal(true,false,false,false,false,false),true,"navigation-action-refused");
     else enqueue(nav::Query::Path,shift,true);
 }
-void gilKey(bool) {using Getter=unsigned(__cdecl*)();const auto value=reinterpret_cast<Getter>(address(0x384f40))();TextPlan plan;prepareTextPlan(plan,"current-gil");plan.headline=planConcat(plan,planInteger(plan,value),planLiteral(plan,L" Gil"));commitTextPlan(plan);}
+void gilKey(bool) {using Getter=unsigned(__cdecl*)();announceGil(reinterpret_cast<Getter>(address(0x384f40))());}
 void capture(Event&) {
     // The same free-search flag used by M owns movement on every entry route.
     // Field loops cannot use its cursor as a walking actor. Other mod sounds
@@ -596,7 +599,7 @@ void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();installBevelleRail();nav::startNavigationIntents();
     nav::startNavigationObservations(receiveQuery,receiveScene,resetOwned);speechq::registerDomainMaintenance(12,maintenance);onReachabilityPrepared(speechq::notifyPreparation);
-    hotkey('U',[](bool shift) {enqueue(nav::Query::Filter,shift);});hotkey('G',gilKey);hotkey('M',[](bool) {announceCurrentMap();});
+    hotkey(nav::key::Filter,[](bool shift) {enqueue(nav::Query::Filter,shift);});hotkey(nav::key::Gil,gilKey);hotkey(nav::key::Position,[](bool) {announceCurrentMap();});
     hook(map_transition::EnableControl,nullptr,actorEvent);hook(0x225930,nullptr,capture);
     for(unsigned rva:{0x425010u,0x42b500u,0x426770u}) hook(rva,nullptr,actorEvent);
     hook(0x382730,nullptr,[](Event&) {setFieldAudioAllowed(!inBattle() && !airshipNavigationUiActive());resetBattle();if(interested.load()) nav::requestNavigationScene();});
@@ -606,8 +609,8 @@ void installNavigation() {
         hook(slide_rva::Enter,[](Event& e){slide.enter(e);},nullptr);
     recordLog("navigation wall contact: native-slide=%d",slideHook);
     hook(0x43ea00,nullptr,collisionChanged);hook(0x464180,panelScriptBefore,panelScriptAfter);
-    hotkey(VK_OEM_3,[](bool shift) {enqueue(nav::Query::Scan,shift,true);});hotkey(VK_OEM_6,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Next,shift,true);});hotkey(VK_OEM_4,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Previous,shift,true);});
-    hotkey('P',[](bool shift) {if(!inBattle()) enqueue(nav::Query::Distance,shift);});hotkey(VK_OEM_5,[](bool shift) {if(sphereGridOpen()) spherePathKey(shift);else pathKey(shift);});
+    hotkey(nav::key::Scan,[](bool shift) {enqueue(nav::Query::Scan,shift,true);});hotkey(nav::key::Next,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Next,shift,true);});hotkey(nav::key::Previous,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Previous,shift,true);});
+    hotkey(nav::key::Distance,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Distance,shift);});hotkey(nav::key::Route,[](bool shift) {if(sphereGridOpen()) spherePathKey(shift);else pathKey(shift);});
 }
 #ifdef FFX_READER_TEST
 bool navigationSelectedForTest(Entity& target) {if(nativeGameThread() || !owned().ready) return false;const auto rows=filtered();if(owned().selected>=rows.size()) return false;target=*rows[owned().selected];return true;}

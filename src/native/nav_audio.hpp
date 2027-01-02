@@ -36,6 +36,17 @@ inline void reportNavArrival(const NavLeg& leg,bool okay) noexcept {
 // Only that ticket's worker may consume the request.
 inline std::atomic<unsigned> navReplanTicket{0};
 bool navLeg(NavLeg&);
+#if FFX2_SUPPORT
+struct FieldCueSample {
+    Point player,forward;
+    unsigned epoch=0,context=0;
+    int floor=-1;
+    bool camera=false;
+};
+bool fieldApproachReached(const Entity&);
+void beginFieldCues(const FieldCueSample&,const speechq::Header&,const Entity&,Mesh&&,const std::vector<Point>&,bool assisted);
+void followFieldCues(const FieldCueSample&,const speechq::Header&,Point position,Point center,bool assisted,bool confirmed);
+#endif
 void publishNavAudio(const NavAudioState&);
 void pauseNavAudio();
 // Native owner grants ordinary field/minigame continuous audio only in its

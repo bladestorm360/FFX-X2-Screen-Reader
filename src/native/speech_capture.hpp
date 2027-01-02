@@ -16,7 +16,13 @@ struct Header {
     // Optional process-lifetime mod atomic; never a native object or stack pointer.
     const std::atomic<unsigned>* ticketSource=nullptr;
     unsigned ticket=0;
+    // Optional receipt written by the sink after the backend accepts speech.
+    std::atomic<unsigned>* deliveryReceipt=nullptr;
+    unsigned receiptValue=0;
 };
+inline void acknowledgeDelivery(const Header& header) noexcept {
+    if(header.deliveryReceipt) header.deliveryReceipt->store(header.receiptValue,std::memory_order_release);
+}
 struct Utterance { std::wstring text; Header header; };
 // Native producer: one bounded pass over owned storage; no heap, mutex or wait.
 bool capture(Header header,const wchar_t* text,size_t length);

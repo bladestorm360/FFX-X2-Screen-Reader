@@ -18,6 +18,11 @@ inline std::map<unsigned,std::pair<DomainProtection,DomainMaintenance>> protecti
 inline std::deque<Pending> pending;
 inline unsigned cancellation=0,refusedDomain=0;
 inline bool modal=false;
+// The production sink drops an item whose ticket changed before delivery.
+inline Header lastEmitted{};
+inline bool lastDeliverable() {
+    return !lastEmitted.ticketSource || lastEmitted.ticketSource->load()==lastEmitted.ticket;
+}
 }
 void registerDomainProtection(unsigned id,DomainProtection fn,DomainMaintenance reset) {fixture::protection[id]={fn,reset};}
 bool domainsProtectSpeech(const Header& header) {
@@ -41,6 +46,7 @@ bool captureDomain(unsigned id,const void* data,unsigned bytes,const wchar_t* te
     return true;
 }
 bool emitOwned(std::wstring text,const Header& header,const char* producer,bool voiced,bool interrupt) {
+    fixture::lastEmitted=header;
     if(header.generation!=generation() || header.cancellation!=fixture::cancellation) return false;
     const bool protectedBattle=producer && ((header.context&QueueProtected) || domainsProtectSpeech(header)) &&
         (!std::strcmp(producer,"battle-formation") || !std::strcmp(producer,"battle-message"));
