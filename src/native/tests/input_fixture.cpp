@@ -14,6 +14,7 @@
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 namespace ffx {
 void directInputStateForTest(Event&,bool);
 void directInputDataForTest(Event&,bool);
@@ -135,7 +136,76 @@ static void fire(unsigned id,Event e) {
     if(handler.enter)handler.enter(e); if(handler.leave)handler.leave(e);
 }
 static void drain() { fire(0x471d10,{}); }
-int main() {
+#if FFX2_SUPPORT
+static bool battleVisible=false,resultsVisible=false;
+static bool battleContext() {return battleVisible;}
+static bool resultsContext() {return resultsVisible;}
+static bool dialogueVisible=false;
+static unsigned dialoguePresses=0;
+static bool dialogueContext() {return dialogueVisible;}
+static void dialogueKey(bool) {++dialoguePresses;}
+static int battleInputChecks() {
+    nativeProfile=NativeProfile::Ffx2;
+    installInput();
+    // As installed: battle plain T is a fallback binding under dialogue's chord.
+    hotkeyWhen('T',key,battleContext);
+    hotkeyChordWhen('T',true,key,battleContext);
+    hotkeyChordWhen('T',false,dialogueKey,dialogueContext);
+    hotkeyChordWhen(VK_UP,false,key,resultsContext);
+    check(!consumeKey('T',false) && !consumeKey('T',true),"field keeps battle keys");
+    battleVisible=true;
+    check(!consumeKey('T',false,true) && !consumeKey('T',true,false,true),"modified review keys stay native");
+    check(consumeKey('T',false) && consumeKey('T',true),"battle owns both T chords");
+    check(!pressed,"review waits for native input return");
+    fire(0x225930,{});
+    check(pressed==2 && shifted==1,"both battle chords dispatch once");
+    check(consumeKey('T',true),"battle chord accepted before close");
+    battleVisible=false;fire(0x225930,{});
+    check(pressed==2,"queued battle review drops when its owner closes");
+    battleVisible=true;check(consumeKey('T',false),"battle owns plain T without a dialogue page");
+    battleVisible=false;fire(0x225930,{});
+    check(pressed==2,"queued plain T review drops when battle closes");
+    check(!consumeKey(VK_UP,false),"field keeps Up when results are closed");
+    resultsVisible=true;
+    check(consumeKey(VK_UP,false),"results own unmodified Up");
+    fire(0x225930,{});
+    check(pressed==3 && shifted==1,"results key dispatches via the same native input owner");
+    check(consumeKey(VK_UP,false),"second results move queued");
+    ++epoch;resultsVisible=false;fire(0x225930,{});
+    check(pressed==3 && !consumeKey(VK_UP,false),"load retires the old results move");
+    battleVisible=true;dialogueVisible=true;
+    check(consumeKey('T',false),"an open dialogue page owns plain T in battle");
+    fire(0x225930,{});
+    check(dialoguePresses==1 && pressed==3,"plain T repeats the dialogue page, not the turn review");
+    dialogueVisible=false;
+    check(consumeKey('T',false),"battle takes plain T back when the page closes");
+    fire(0x225930,{});
+    check(dialoguePresses==1 && pressed==4 && shifted==1,"plain T in battle speaks the turn review");
+    battleVisible=false;dialogueVisible=true;
+    check(consumeKey('T',false),"field dialogue owns plain T");
+    fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"plain T repeats the field page");
+    dialogueVisible=false;
+    check(!consumeKey('T',false),"plain T reaches the game with no page and no battle");
+    // A queued T keeps the owner it was captured for, in both directions.
+    battleVisible=true;
+    check(consumeKey('T',false),"battle captures plain T");
+    battleVisible=false;dialogueVisible=true;fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"a battle T queued before a page opens never repeats the page");
+    check(consumeKey('T',false),"dialogue captures plain T");
+    dialogueVisible=false;battleVisible=true;fire(0x225930,{});
+    check(dialoguePresses==2 && pressed==4,"a dialogue T queued before battle takes T never reads the turn");
+    battleVisible=false;
+    std::puts("FFX-2 battle input fixture: 25 checks, 0 failures.");
+    return 0;
+}
+#endif
+int main(int argc,char** argv) {
+#if FFX2_SUPPORT
+    if(argc==2 && !std::strcmp(argv[1],"--ffx2-battle")) return battleInputChecks();
+#else
+    (void)argc;(void)argv;
+#endif
     // Set only this test thread's message-key table. Physical async input and
     // the user's desktop are unchanged while GetKeyState becomes deterministic.
     BYTE fixtureModifiers[256]{};

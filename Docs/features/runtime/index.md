@@ -92,6 +92,126 @@ F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
 
+The main-story Config reader hooks the Config input phase after checking its
+prologue. It reads only with the main-story nine-row table active and the
+input phase ready. On entry and on a row move it speaks "Label: Value. Help";
+on a setting change it speaks "Value. Help". The help is the selected
+value's help line, as the game shows it. The native owner copies the encoded
+label, value and help from the loaded menu text table, plus the charset; the
+worker decodes them. Other story modes and Last Mission stay silent here.
+
+The main-story shop reader hooks the Buy and Sell list inputs, the two
+quantity inputs and the shared message constructor after checking all five
+prologues; one mismatch installs none of them. A list speaks only while its
+parent bar has handed it focus and the list is in its input phase. A row
+speaks "Item. Price: N gil. Owned: N", with "Equipped: N" for accessories and
+the item help as the description. Buy prices apply the game's price
+multiplier; Sell prices are a quarter of the base price, and Sell leaves out
+the owned count where the game hides it. The quantity window speaks
+"Quantity N. Total: N gil". Only the shop's own call to the message
+constructor is read, which carries the capacity and insufficient-gil text.
+The Buy/Sell/Done bar and the Sell category bar belong to the shared command
+bar reader and are not spoken by this reader.
+
+The main-story Items reader hooks the Items window input and the shared
+command bar input after checking both prologues; one mismatch installs
+neither. The Items window speaks only in its input phase while the command bar
+has handed it focus. A use-list row speaks "Item, N" with the held count; an
+accessory row speaks its stock, a field ability row its MP cost ("Libra, 2 MP")
+when the game draws one, and a key item its name. A greyed row adds
+"unavailable" and has no help line, as in the game; other rows add the item
+help as the description. The row speaks again when its count changes in
+place, as after Use. An accessory list with no populated rows speaks "No
+accessories." once. The command bar reader speaks the focused label and help
+of the Items bar, the shop bar and the Sell category bar; a parent bar stays
+silent while its child bar or list owns focus. Item icons are not spoken: the
+upstream text decoder does not name them.
+
+The Abilities reader hooks the dressphere-slot list and the ability list. A
+learn row speaks the ability with "Learning" while it is the one being learned
+and "Master" or "current/max AP"; an unused slot says "Empty slot". The learn
+confirmation message phase speaks the native message with the ability name.
+
+The Garment Grid reader hooks the grid dressphere list, the Dresspheres menu
+and the shared panel update. Dressphere rows speak the name and help through
+the character's dressphere remap; the action rows speak their label. The grid
+node panel speaks the grid name when it changes, then the node's dressphere or
+"Empty", and "Cannot place a dressphere." on a node whose layout forbids one.
+The Garment Grid chooser and the Abilities dressphere chooser speak the name
+and help. Equip names the slot ("Garment Grid: Vanguard"), its grid,
+dressphere and accessory pickers speak like the choosers, and the accessory
+picker's last row speaks Remove. Equip and the Abilities chooser add the status
+panel beside the list: the eight stats and the shown abilities. The two Yes/No
+questions speak the native prompt, with the party members who use the grid,
+followed by the focused choice; a cursor move speaks the choice only.
+
+The party reader hooks the character selector and the Creature status input.
+A character speaks with dressphere, level, HP and MP; the level comes from
+class EXP and the growth record as the game computes it. The party column
+speaks its slot; the roster action speaks its label. Abilities marks creatures
+"unavailable" and Creature marks the heroines; a creature speaks its stats and
+abilities once the Creature panel shows it. The Creature ability list speaks
+"Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
+not yet learned, and the help.
+
+The dialogue reader hooks the field message window as the game prepares a
+page, moves a choice cursor or changes a numeric entry. A new page speaks
+once; a leading speaker name gets a colon ("Yuna: ..."). A choice page then
+speaks the focused choice, and a cursor move interrupts with the new choice;
+a blank choice row says "Empty". Character, item, auto-ability and location
+names, value numbers, field time and button labels drawn through tokens are
+resolved from the loaded tables; a page with a token the reader cannot
+resolve stays silent rather than drop a word. Button icons speak the bound
+key or pad label. Numeric entry speaks the shown digits, then the digit under
+the cursor as it moves; the main-story place entries also name the digit
+place ("Digit 2 of 4."). A few main-story pages are reworded for speech: the
+Zoom legend, the collected-cipher record and the rating stars. T repeats the
+open dialogue page while no cursor is active. Last Mission, Gagazet and
+Celsius lift text are separate milestones.
+
+### Opt-in FFX-2 main-story battle speech
+
+The battle reader checks all 21 hook signatures and the relocated grid and
+message queue operands before attaching. If any attachment fails, the whole
+reader stays inactive. The native owner copies bounded command, combat, HUD,
+Scan and reward data. The preparation worker decodes the English text and
+feeds the shared speech queue and results review buffer. The input dispatcher
+owns the review keys only while the relevant battle context is active.
+
+- The command queue cues a newly ready ally with “Rikku ready”. Command focus
+  names the owner on opening and reads the focused command. Item focus adds
+  the available count. Skills can add MP cost. F7 Autodetail controls help
+  speech and F11 repeats the complete focus line.
+- Target focus names each target and adds displayed HP for allies, for example
+  “Rikku: HP 95/300”. An enemy’s resource totals are read from the visible Scan
+  panel. Scan also reads displayed affinities, status and immunities.
+- Executed actions name the confirmed target, for example “Rikku: Attack on
+  Goon”. The reader speaks HP/MP damage and healing, misses, KO, revival and
+  known status gains and removals. A committed job change says “Yuna:
+  Spherechange to Gunner”. The battle grid reads its heading, current
+  dressphere and node, including locked or empty nodes.
+- T says “Command: Rikku” or “No active command.” H reads the command owner’s
+  HP and MP and O reads the owner’s ATB percentage. Shift+H and Shift+O follow
+  the displayed HUD order. Shift+T says “No turn order displayed”.
+- The results heading is “EXP, gil, and items earned.” EXP and gil keep their
+  opening totals, and earned AP is read by character. With Autodetail on,
+  loot joins the automatic results line. On the heading, I reads all awards.
+  Use arrows, period or comma to review one row at a time. Native level-up
+  banners and visible Next or Exit prompts have their own speech.
+- A committed defeat on the game-over path says “Game over.” once.
+
+For gameplay confirmation, use English main story and start a battle with
+Goons or a random encounter. Check readiness against command focus. Confirm
+Attack on an enemy and Potion on an injured ally. Check KO before revival
+and compare damage, healing, and status changes with the actions that caused
+them. Open the Spherechange grid, move and cancel, then reopen and commit
+a changed job. Win, review the opening totals and loot with I and arrows,
+and repeat with Autodetail off. Begin a second fight and check for stale
+lines. Use a planned loss to check “Game over.” before title focus. Scan and
+MP checks require a fight with those abilities available. Offline fixtures
+cover copied data, ordering and key ownership. Actual hook delivery and
+screen-reader timing still need gameplay confirmation.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

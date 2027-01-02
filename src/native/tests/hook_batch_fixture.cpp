@@ -75,6 +75,25 @@ int main() {
     check(registered && !ffx::hookAddress(reinterpret_cast<uintptr_t>(ping),OrdinaryRva,listener<8>,nullptr),"a listener past the limit is reported");
     check(!ffx::enableHooks(),"a listener past the limit refuses the batch");
 
+    // A reader group that fails part way withdraws its queued listeners: a
+    // shared target keeps its other listeners and an emptied target leaves
+    // the batch. Enabled listeners cannot be withdrawn.
+    check(MH_Initialize()==MH_OK,"initialize group batch");
+    entered=0;
+    const auto shared=reinterpret_cast<uintptr_t>(ping);
+    void* page=codePage();
+    const auto emptied=reinterpret_cast<uintptr_t>(page);
+    check(page && ffx::hookAddress(shared,OrdinaryRva,listener<0>,nullptr) &&
+        ffx::hookAddress(shared,OrdinaryRva,listener<1>,nullptr) &&
+        ffx::hookAddress(emptied,BadRva,listener<2>,nullptr),"register a group over a shared and an own target");
+    check(ffx::withdrawHook(shared,listener<1>,nullptr) && ffx::withdrawHook(emptied,listener<2>,nullptr),"withdraw the group's listeners");
+    check(!ffx::withdrawHook(emptied,listener<2>,nullptr),"an emptied target leaves the batch");
+    check(ffx::enableHooks(),"the batch enables without the withdrawn group");
+    using Body=int(__cdecl*)(int);
+    check(ping(1)==2 && reinterpret_cast<Body>(page)(1)==2 && entered==1u,"only the kept listener runs");
+    check(!ffx::withdrawHook(shared,listener<0>,nullptr),"an enabled listener is never withdrawn");
+    ffx::discardHooks();
+
     // MH_ApplyQueued fails part way when a queued target is released after it
     // was registered: MinHook patches ping first, then cannot unprotect the
     // released page. The live part of the batch must be disabled again, and
@@ -93,5 +112,6 @@ int main() {
     check(MH_Initialize()==MH_ERROR_ALREADY_INITIALIZED,"MinHook stays initialized after a failed apply");
     ffx::discardHooks();
     check(MH_Initialize()==MH_ERROR_ALREADY_INITIALIZED,"startup cleanup leaves a partially active batch's storage resident");
-    std::puts("PASS: a bad hook target is skipped; a missing resource scope hook or a listener past the limit still refuses the batch; a failed batch apply disables the live part and keeps MinHook initialized.");
+    check(!ffx::withdrawHook(reinterpret_cast<uintptr_t>(ping),listener<0>,nullptr),"a retained partial batch never frees a stub");
+    std::puts("PASS: a bad hook target is skipped; a failed reader group withdraws its queued listeners; a missing resource scope hook or a listener past the limit still refuses the batch; a failed batch apply disables the live part, keeps MinHook initialized and withdraws nothing.");
 }

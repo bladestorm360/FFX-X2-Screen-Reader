@@ -16,12 +16,16 @@ unsigned epoch=1,resets=0,directResets=0,menuResets=0,started=0,announcements=0,
 unsigned story=0;
 uint8_t mission=0;
 bool readable=true,enabled=true,resources=true,titleInput=false,menuInput=false;
+bool battleInstalls=false,focused=true,modMenuOpen=false;
+unsigned observations=0;
 uint8_t battlePhase=0,fieldControl=0;
 uint16_t fieldHold=0;
 uintptr_t fieldActor=0;
 Handler request=nullptr,load=nullptr;
 void (*reset)()=nullptr;
+unsigned checks=0;
 void check(bool ok,const char* why) {
+    ++checks;
     if(!ok) {std::fprintf(stderr,"FAIL: %s\n",why);std::exit(1);}
 }
 }
@@ -75,6 +79,17 @@ bool ffx2NativeMenuAcceptsInput() {return menuInput;}
 unsigned readerInstalls=0;
 bool installFfx2TopMenu() {++readerInstalls;return false;}
 bool installFfx2Title() {++readerInstalls;return false;}
+bool installFfx2Config() {++readerInstalls;return false;}
+bool installFfx2Shop() {++readerInstalls;return false;}
+bool installFfx2Items() {++readerInstalls;return false;}
+bool installFfx2Abilities() {++readerInstalls;return false;}
+bool installFfx2Grid() {++readerInstalls;return false;}
+bool installFfx2Party() {++readerInstalls;return false;}
+bool gameFocused() {return focused;}
+bool modMenuActive() {return modMenuOpen;}
+bool installFfx2Battle() {++readerInstalls;return battleInstalls;}
+void ffx2battle::observeBattleOutcome(unsigned) {check(battleInstalls,"unavailable battle reader never observes results");++observations;}
+bool installFfx2Dialogue() {++readerInstalls;return false;}
 }
 int main() {
     using namespace ffx;
@@ -102,7 +117,7 @@ int main() {
     check(initialized && !announcements && !modToggleOnOwner && !reads,"failed batch stays silent");
     enabled=true;startFfx2(initialized);
     check(started==2 && announcements==1 && request && load && reset && !reads,"boot once after hook success");
-    check(readerInstalls==4,"menu and title readers are offered before each hook batch");
+    check(readerInstalls==20,"menu, title, Config, shop, items, abilities, garment grid, party, battle and dialogue readers are offered before each hook batch");
     check(modToggleOnOwner.load()!=nullptr,"toggle uses input owner");
     Event e;
     serviceModToggle();
@@ -129,5 +144,14 @@ int main() {
     fieldActor=0x700000;check(ffx2ModMenuAvailable(),"controllable story field allows F8");
     fieldHold=1;check(!ffx2ModMenuAvailable(),"scripted hold disables F8");
     fieldHold=0;battlePhase=1;check(!ffx2ModMenuAvailable(),"battle remains outside the opt-in menu contexts");
-    std::puts("PASS: FFX-2 executable, address allowlist, mode, startup, load invalidation and owner toggles.");
+    reads=0;check(ffx2RepeatAvailable() && !reads,"F11 repeats battle help without reading menu contexts");
+    battlePhase=0;fieldHold=1;check(ffx2RepeatAvailable(),"F11 repeats field dialogue during a scripted hold");
+    resources=false;check(!ffx2RepeatAvailable(),"loading leaves F11 with the game");
+    resources=true;fieldHold=0;
+    battleInstalls=true;startFfx2(initialized);
+    serviceModToggle();check(observations==1,"focused input observes a battle defeat");
+    focused=false;serviceModToggle();check(observations==1,"background input never submits Game Over");
+    focused=true;modMenuOpen=true;serviceModToggle();check(observations==1,"open mod menu holds Game Over");
+    modMenuOpen=false;serviceModToggle();check(observations==2,"returning focus resumes the defeat observation");
+    std::printf("FFX-2 boot fixture: %u checks, 0 failures.\n",checks);
 }
