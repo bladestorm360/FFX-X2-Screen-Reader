@@ -5,6 +5,8 @@
 
 namespace ffx::nav {
 
+constexpr std::uint32_t Group13BlockedFlag=1u<<2;
+
 struct CollisionSnapshot {
     std::array<std::uint32_t, 16> remaps{};
     std::uint32_t actorFlags = 0;
@@ -26,7 +28,7 @@ inline bool blockedForGroup(std::uint32_t raw, const CollisionSnapshot& snapshot
         switch (group) {
         case 1: return true;
         case 2: return !snapshot.actorIsControlled;
-        case 13: return ((snapshot.actorFlags >> 2) & 1u) != 0;
+        case 13: return (snapshot.actorFlags & Group13BlockedFlag) != 0;
         case 14: return snapshot.actorIsControlled;
         default:
             if (group < 48 || group > 63) return false;

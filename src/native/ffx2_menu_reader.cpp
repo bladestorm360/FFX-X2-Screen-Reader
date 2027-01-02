@@ -13,9 +13,8 @@
 #include "log_capture.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
-#include "ffx2_encoded_copy.hpp"
+#include "ffx2_table_text.hpp"
 #include "ffx2_focus_image.hpp"
-#include <algorithm>
 #include <atomic>
 #include <cstring>
 
@@ -36,28 +35,6 @@ struct FieldMenuVisit {
 std::atomic<unsigned> menuRevision{0};
 unsigned mainMenuInputEpoch=0; // Native owner, refreshed by the original menu update.
 
-// Native owner only. Copy the loaded English charset file exactly; loader
-// padding beyond the 310-byte file is never read.
-unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes) {
-    const auto source=read<uintptr_t>(ffx2Address(Ffx2Only::Charset),0);
-    return source && copy(source,bytes.data(),bytes.size())?static_cast<unsigned>(bytes.size()):0;
-}
-// Native owner only. Copy a terminated encoded string without reading past its
-// terminator. Control parameters may contain NUL; refuse an incomplete string.
-unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
-    if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
-    return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,
-        [source](unsigned offset,std::uint8_t& value) {return copy(source+offset,&value,1);},
-        [](std::uint8_t,std::uint8_t,std::uint8_t*,unsigned) {return ffx2copy::KeepToken;});
-}
-// Preparation worker only. False unless the copy is the complete English
-// table: 310 bytes, 192 glyphs and no NUL.
-bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out) {
-    out={};
-    return size==ffx2menu::EnglishCharsetBytes && std::find(bytes.begin(),bytes.end(),0)==bytes.end() &&
-        ffx2text::parseCharset(bytes.data(),size,out) && out.glyphs.size()==ffx2menu::EnglishCharsetGlyphs;
-}
-
 // EscMenuHelpTextRefresh queues 0xa5270 with the selected help record.
 // Both native home tables start with the same five (help, page, row) triples.
 // No key prediction or borrowed movie/record pointer crosses the callback.
@@ -68,7 +45,7 @@ bool ready=false,visible=false;
 unsigned epoch=0,last=Unknown;
 
 void observe(Event& e) {
-    if(!ready || !nativeGameThread() || e.epoch!=generation() || !ffx2MainStory()) return;
+    if(!ready || !nativeGameThread() || e.epoch!=generation() || (!ffx2MainStory() && !ffx2LastMission())) return;
     const auto movie=read<uintptr_t>(ffx2Address(Ffx2Only::EscMovie));
     const bool setter=e.rva==ffx2HookId(ffx2Rva(Ffx2Only::EscVisibility));
     if(!movie || movie>UINTPTR_MAX-0x70 || (setter && e.ecx!=movie)) return;
@@ -196,6 +173,7 @@ bool ffx2NativeMenuAcceptsInput() {
     const auto epoch=generation();
     return epoch==mainMenuInputEpoch || (overlay::visible && epoch==overlay::epoch);
 }
+bool ffx2SystemMenuOpen() {return overlay::visible && overlay::epoch==generation();}
 bool installFfx2TopMenu() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     const auto rva=ffx2Rva(Ffx2Only::TopMenuUpdate);

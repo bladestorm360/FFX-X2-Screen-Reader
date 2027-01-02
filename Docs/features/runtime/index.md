@@ -75,6 +75,68 @@ main-story field. The input owner retires the settings menu when that context
 ends. Field access requires a completed initial load, enabled field control,
 a controlled actor, no control hold, and the ordinary field battle phase.
 
+### Opt-in FFX-2 field navigation
+
+The main-story movement, pad sampling, control withdrawal and Celsius sprite
+hooks preflight as a group under the pinned executable profile. Native
+callbacks keep ownership of the live actor, worker, floor and input axes.
+Navigation requests copy the current targets, pose and any needed collision
+data into one of four owned slots. Navigation, moving-target updates, area
+names and elevator focus use speech domains 24–27. Preparation decodes names
+and computes routes using the same geometry, destination categories and cue
+engine as FFX. Auto walk consumes a bounded plan on the native pad sample.
+It preserves physical inputs and revalidates the field, target and route
+before changing the two movement axes. A confirmed battle can resume a walk
+to the same authored destination after control returns.
+
+- Grave scans. Brackets browse. Shift+Bracket changes category. P repeats
+  the selected destination and its distance and bearing. U toggles Hide
+  unreachable destinations. A field change can interrupt the reachability
+  check. The setting state still speaks without a destination count.
+- M repeats the current area name, which also speaks on entry. Shift+M
+  reads position and field heading. G reads the current gil balance.
+- Backslash reads a path or starts Auto walk when enabled in F8, Navigation.
+  Press Backslash again or move manually to stop. Route speech gives the
+  input for manual jumps and climbs.
+- F6 toggles the beacon. F8, Navigation audio includes wall tones, arrival
+  sound and previews. Camera cuts, partial steps and clock directions are
+  available in F8, Navigation.
+- The Celsius elevator reads the focused floor or Cancel. F8, Miscellaneous,
+  Menu indexing adds the row position. The native Deck elevator goes
+  directly to Bridge.
+
+Movement, pad sampling, control withdrawal and elevator sprite capture attach
+as one hook group. A failed attachment withdraws the reader's queued hooks.
+Chapter replays check the named bindings against a local archive. Synthetic
+fixtures cover copy ownership, guarded hooks, route decisions, native-axis
+handoff and speech. Live timing, control transitions, and the three-row
+destination order outside Bridge still need a game check.
+
+Active Talk residents use names bound to the script, worker and actor model.
+FFX-2 field navigation accepts up to 512 actor records. Its route search
+checks triangle bounds before projecting near-target approaches. Kilika
+checkpoint dialogue copies actor positions with the opening page and speaks
+the nearby guard count before the four-choice prompt.
+
+#### Field navigation gameplay checks
+
+1. Load a Chapter 1 Zanarkand Cloister save in room 153. Approach each lift
+   crossing. Auto walk says "Arrived." at the trigger. Expect one "Lift
+   crossing ended." when control returns across the room. Rescan for bearings
+   from the new floor. A hold without travel stays quiet.
+2. Load before the Kilika password checkpoints. In Woods 70 and Pilgrimage
+   Road 71, expect "N guards." before the four-choice prompt and the normal
+   focused choice after it. The room 71 autosave reaches the 3-guard and
+   6-guard checkpoints and the checkpoint with consecutive 3-guard and
+   5-guard prompts. Changing choice leaves the count quiet.
+3. Load the Calm Lands Central autosave in room 100. Scan for the available
+   named residents, including an Argent representative if active. Select a
+   nearby resident and press Backslash. Expect directions or Auto walk to
+   start promptly. Repeat from a fresh load and with a warm scan.
+4. At the Chapter 1 Bikanel camp, browse the camp workers. Verify distinct
+   names such as "Camp worker 5" and "Camp worker 7" when those workers have
+   active Talk. Check the same name on P.
+
 ### Opt-in FFX-2 title and menu speech
 
 The title reader follows the native dispatcher to the verified mode-specific
@@ -91,6 +153,207 @@ The worker decodes the English help text and uses the selected row’s label.
 F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
+
+The main-story Config reader hooks the Config input phase after checking its
+prologue. It reads only with the main-story nine-row table active and the
+input phase ready. On entry and on a row move it speaks "Label: Value. Help";
+on a setting change it speaks "Value. Help". The help is the selected
+value's help line, as the game shows it. The native owner copies the encoded
+label, value and help from the loaded menu text table, plus the charset; the
+worker decodes them. Other story modes and Last Mission stay silent here.
+
+The main-story shop reader hooks the Buy and Sell list inputs, the two
+quantity inputs and the shared message constructor after checking all five
+prologues; one mismatch installs none of them. A list speaks only while its
+parent bar has handed it focus and the list is in its input phase. A row
+speaks "Item. Price: N gil. Owned: N", with "Equipped: N" for accessories and
+the item help as the description. Buy prices apply the game's price
+multiplier; Sell prices are a quarter of the base price, and Sell leaves out
+the owned count where the game hides it. The quantity window speaks
+"Quantity N. Total: N gil". Only the shop's own call to the message
+constructor is read, which carries the capacity and insufficient-gil text.
+The Buy/Sell/Done bar and the Sell category bar belong to the shared command
+bar reader and are not spoken by this reader.
+
+The main-story Items reader hooks the Items window input and the shared
+command bar input after checking both prologues; one mismatch installs
+neither. The Items window speaks only in its input phase while the command bar
+has handed it focus. A use-list row speaks "Item, N" with the held count; an
+accessory row speaks its stock, a field ability row its MP cost ("Libra, 2 MP")
+when the game draws one, and a key item its name. A greyed row adds
+"unavailable" and has no help line, as in the game; other rows add the item
+help as the description. The row speaks again when its count changes in
+place, as after Use. An accessory list with no populated rows speaks "No
+accessories." once. The command bar reader speaks the focused label and help
+of the Items bar, the shop bar and the Sell category bar; a parent bar stays
+silent while its child bar or list owns focus. Item icons are not spoken: the
+upstream text decoder does not name them.
+
+The Abilities reader hooks the dressphere-slot list and the ability list. A
+learn row speaks the ability with "Learning" while it is the one being learned
+and "Master" or "current/max AP"; an unused slot says "Empty slot". The learn
+confirmation message phase speaks the native message with the ability name.
+
+The Garment Grid reader hooks the grid dressphere list, the Dresspheres menu
+and the shared panel update. Dressphere rows speak the name and help through
+the character's dressphere remap; the action rows speak their label. The grid
+node panel speaks the grid name when it changes, then the node's dressphere or
+"Empty", and "Cannot place a dressphere." on a node whose layout forbids one.
+The Garment Grid chooser and the Abilities dressphere chooser speak the name
+and help. Equip names the slot ("Garment Grid: Vanguard"), its grid,
+dressphere and accessory pickers speak like the choosers, and the accessory
+picker's last row speaks Remove. Equip and the Abilities chooser add the status
+panel beside the list: the eight stats and the shown abilities. The two Yes/No
+questions speak the native prompt, with the party members who use the grid,
+followed by the focused choice; a cursor move speaks the choice only.
+
+The party reader hooks the character selector and the Creature status input.
+A character speaks with dressphere, level, HP and MP; the level comes from
+class EXP and the growth record as the game computes it. The party column
+speaks its slot; the roster action speaks its label. Abilities marks creatures
+"unavailable" and Creature marks the heroines; a creature speaks its stats and
+abilities once the Creature panel shows it. The Creature ability list speaks
+"Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
+not yet learned, and the help.
+
+The dialogue reader hooks the field message window as the game prepares a
+page, moves a choice cursor or changes a numeric entry. A new page speaks
+once; a leading speaker name gets a colon ("Yuna: ..."). A choice page then
+speaks the focused choice, and a cursor move interrupts with the new choice.
+Changing or losing choice focus leaves the queued opening prompt available
+while its page stays open. A blank choice row says "Empty". Character, item,
+auto-ability and location names, value numbers, field time and button labels
+drawn through tokens resolve from the loaded tables. Unresolved tokens keep
+their pages silent. Button icons speak the bound
+key or pad label. Numeric entry speaks the shown digits, then the digit under
+the cursor as it moves. The main-story place entries also name the digit
+place ("Digit 2 of 4."). A newer value or cursor position retires queued
+numeric speech. The latest utterance includes the full value until the
+speech backend accepts it. The reader rewords the Zoom legend, the
+collected-cipher record and the rating stars. T repeats the open dialogue
+page while no cursor is active. A visible mission HUD takes precedence on T.
+Last Mission uses the same dialogue owner for tutorials and shop choices.
+
+For gameplay confirmation, move rapidly on Lulu's rest choice in Besaid.
+Listen for one opening prompt and the final choice. When the Besaid cipher
+entry becomes available, move and edit quickly, then Confirm. Expect the
+full value to remain available on opening, only the latest pending digit to
+speak, and no pending digits after Confirm. Fixtures cover preparation and
+delivery tickets. Actual speech timing requires gameplay.
+
+### Opt-in FFX-2 mission speech
+
+On the Celsius Bridge, talk to Buddy. Mission Select reads the chapter,
+completion, location, visible hotspots, difficulty and focused row or action.
+Dialogue owns the prompts. Speech confirms departure after the game commits
+the destination and entrance. Move quickly across the list, open a mission
+popup and cancel back to the list. Listen for current focus and difficulty.
+Early saves can have a single destination. Free selection requires the Floating
+Ruins mission and Buddy's tutorial. Test travel only on an approved travel run.
+
+In the Floating Ruins, listen for Mission time, the countdown and Mission
+complete. T reads the live timer during the race, after entry to the Passage
+and at expiry. Urgency tones mark 30, 10 and 5 seconds left. The Jump tone
+follows the revealed prompt and its actual action binding. The Mission cues
+setting in F8 Miscellaneous controls the tones. Use the existing route for
+jumps, switches and ledges. In Chapter 2, Duty Calls reads the chosen direction,
+round and satisfaction. T reviews the visible totals. Check that the final
+total survives the HUD closing at round 15. Other supported story and optional
+HUDs use the same input observer.
+
+Installed-data replays check script and text tokens. Synthetic fixtures
+exercise capture and preparation under queue refusal and rapid focus changes.
+Audible timing requires gameplay.
+
+### Opt-in FFX-2 Last Mission
+
+The Last Mission flag qualifies the dungeon independently of main-story mode.
+All required dungeon hook signatures are checked before the group attaches.
+Popup speech and the wall cue each qualify independently. The verified island
+uses the field navigator. In the dungeon, M reads position
+and facing. Shift+M reads adjacent squares. Grave and brackets browse revealed
+markers and frontiers. P reads distance. Backslash describes a route over
+discovered floor. Type-7 traps stay excluded until their reveal state is
+confirmed. The preparation worker requests a marker name on the next native
+update. The native owner rechecks the marker before copying its name. The floor
+write and native input update retire pending speech and labels on a floor or
+dungeon change. Checking key availability leaves the current visit alone.
+
+Gameplay checks, in order:
+
+1. From a tower save near a repeatable interaction, trigger the same message
+   twice. Let the first message clear before repeating the action. Expect one
+   announcement per interaction. Leave a message visible and listen for
+   duplicate announcements from redraws.
+2. Defeat an enemy and listen for damage followed by one defeat announcement.
+   The defeat includes EXP when the award is positive. Check HP changes, a
+   wall press and an action popup.
+3. Browse a revealed destination, then start a name or distance review and
+   immediately leave or ride to another floor. Once the new floor takes over,
+   expect no speech from the old visit. Rescan on the new floor.
+4. Open the tutorial choice, then browse Items, Dresses, Abilities, Status,
+   Sort and Config. Move between rows and use F11 for full row help. Open and
+   cancel an item action. Check both dress confirmation rows and move quickly
+   through a paged list. On a shop floor, check that the focused row names the
+   matching item and price. Compare main-story dialogue and garment-grid
+   chooser speech on the same build.
+
+Synthetic fixtures exercise dialogue redraws, defeat wording and missing
+records, optional hook refusal, shared panel callbacks and visit retirement.
+Native event timing and audible delivery still need gameplay confirmation.
+Last Mission Save/Load row speech, secret floor labels and a separate floor-clear
+announcement remain open.
+
+### Opt-in FFX-2 main-story battle speech
+
+The battle reader checks all 21 hook signatures and the relocated grid and
+message queue operands before attaching. If any attachment fails, the whole
+reader stays inactive. Rollback withdraws only the group's new listeners. If
+MinHook cannot remove an emptied target, bootstrap queues its disable. If both
+operations fail, bootstrap refuses the batch. The native owner copies bounded
+command, combat, HUD, Scan and reward data. The preparation worker decodes the
+English text and feeds the shared speech queue and results review buffer. The
+input dispatcher owns the review keys only while the relevant battle context
+is active.
+
+- The command queue cues a newly ready ally with “Rikku ready”. Command focus
+  names the owner on opening and reads the focused command. Item focus adds
+  the available count. Skills can add MP cost. F7 Autodetail controls help
+  speech and F11 repeats the complete focus line.
+- Target focus names each target and adds displayed HP for allies, for example
+  “Rikku: HP 95/300”. An enemy’s resource totals are read from the visible Scan
+  panel. Scan also reads displayed affinities, status and immunities.
+- Executed actions name the confirmed target, for example “Rikku: Attack on
+  Goon”. The reader speaks HP/MP damage and healing, misses, KO, revival and
+  known status gains and removals. A committed job change says “Yuna:
+  Spherechange to Gunner”. The battle grid reads its heading, current
+  dressphere and node, including locked or empty nodes.
+- T says “Command: Rikku” or “No active command.” H reads the command owner’s
+  HP and MP and O reads the owner’s ATB percentage. Shift+H and Shift+O follow
+  the displayed HUD order. Shift+T says “No turn order displayed”.
+- The results heading is “EXP, gil, and items earned.” EXP and gil keep their
+  opening totals, and earned AP is read by character. With Autodetail on,
+  loot joins the automatic results line. On the heading, I reads all awards.
+  Use arrows, period or comma to review one row at a time. Leaving results
+  retires queued I and arrow reviews. The accepted automatic award summary
+  stays queued after fast Confirm. Native level-up banners and visible Next
+  or Exit prompts have their own speech.
+- A committed defeat on the game-over path says “Game over.” once.
+
+For gameplay confirmation, use English main story and start a battle with
+Goons or a random encounter. Check readiness against command focus. Confirm
+Attack on an enemy and Potion on an injured ally. Check KO before revival
+and compare damage, healing, and status changes with the actions that caused
+them. Open the Spherechange grid, move and cancel, then reopen and commit
+a changed job. Win, review the opening totals and loot with I and arrows,
+and repeat with Autodetail off. On another win, press I and immediately
+Confirm out of results. The automatic award summary should still speak.
+Explicit review still queued at exit should stay silent. Begin a second
+fight and check for stale lines. Use a planned loss to check “Game over.”
+before title focus. Scan and MP checks require a fight with those abilities
+available. Offline fixtures
+cover copied data, ordering and key ownership. Actual hook delivery and
+screen-reader timing still need gameplay confirmation.
 
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,

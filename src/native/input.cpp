@@ -29,7 +29,7 @@
 
 namespace ffx {
 namespace {
-struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; bool repeat=false; };
+struct Key { unsigned vk; bool shift,control; unsigned epoch,revision; bool menu,activity,escape; void(*scoped)(bool)=nullptr; bool(*guard)()=nullptr; bool repeat=false; bool plain=false; };
 struct Binding {void(*handler)(bool)=nullptr;bool(*available)()=nullptr;bool exclusive=false;};
 // Installed on bootstrap before enabling input hooks; read-only afterward.
 std::array<Binding,256> bindings;
@@ -38,6 +38,12 @@ const Binding* chord(unsigned vk,bool shift) {
     if(vk>=chords.size()) return nullptr;
     const auto& binding=chords[vk][shift?1:0];
     return binding.handler && binding.available && binding.available()? &binding:nullptr;
+}
+// The plain binding for `vk`, when it has no availability check or passes it.
+const Binding* bound(unsigned vk) {
+    if(vk>=bindings.size()) return nullptr;
+    const auto& binding=bindings[vk];
+    return binding.handler && (!binding.available || binding.available())? &binding:nullptr;
 }
 async::TryCaptureQueue<Key,64> queue;
 std::atomic<unsigned> inputRevision{1};
@@ -125,8 +131,10 @@ void drainKeys() {
         else if(!modMenuActive() && !utilityConsoleActive()) {
             if(event.activity) dispatchMinigameKey(event.vk,event.shift);
             else if(event.scoped) {
-                const auto binding=chord(event.vk,event.shift);
-                if(binding && binding->handler==event.scoped) binding->handler(event.shift);
+                // Revalidate the binding pinned at capture; never re-resolve
+                // to another owner that became available meanwhile.
+                const auto binding=event.plain?bound(event.vk):chord(event.vk,event.shift);
+                if(binding && binding->handler==event.scoped) binding->handler(event.plain?false:event.shift);
             } else dispatchHotkey(event.vk,event.shift,event.control);
         }
     }
@@ -163,7 +171,10 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(!modEnabled.load()) return;
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2) {
-        if(vk<bindings.size() && bindings[vk].handler) bindings[vk].handler(shift);
+        if(!control) {
+            if(const auto binding=chord(vk,shift)) {binding->handler(shift);return;}
+            if(const auto binding=shift?nullptr:bound(vk)) binding->handler(false);
+        }
         return;
     }
 #endif
@@ -172,9 +183,7 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(dispatchBattleSensorKey(vk,control)) return;
     if(dispatchMinigameKey(vk,shift)) return;
     if(const auto binding=chord(vk,shift)) { binding->handler(shift); return; }
-    if(vk>=bindings.size()) return;
-    const auto& binding=bindings[vk];
-    if(binding.handler && (!binding.available || binding.available())) binding.handler(shift);
+    if(const auto binding=bound(vk)) binding->handler(shift);
 }
 bool queueControllerHotkey(unsigned vk,bool shift,bool control,bool(*guard)()) {
     // Route controller commands through the keyboard native-return phase; refuse busy or stale context.
@@ -204,8 +213,13 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
         if(!capturesKey(vk,shift,control,systemModifier)) return false;
         interruptSpeechForInput();
         // Keep ownership through release even when the bounded queue is full.
-        (void)queue.tryPush({vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
-            modMenuActive(),false,false});
+        const bool menu=modMenuActive();
+        const auto scoped=menu?nullptr:chord(vk,shift);
+        const auto plain=menu || scoped || shift?nullptr:bound(vk);
+        Key event{vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
+            menu,false,false,scoped?scoped->handler:plain?plain->handler:nullptr};
+        event.plain=plain!=nullptr;
+        (void)queue.tryPush(event);
         return true;
     }
 #endif
@@ -243,17 +257,15 @@ bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(modMenuActive()) return true;
 #if FFX2_SUPPORT
     if(nativeProfile==NativeProfile::Ffx2)
-        return !shift && !control && !systemModifier && vk<bindings.size() && bindings[vk].handler;
+        return !control && !systemModifier &&
+            (chord(vk,shift) || (!shift && bound(vk)));
 #endif
     if(vk=='L') return plainRepeatAvailable(shift,control,systemModifier);
     if(blitzCapturesKey(vk,control)) return true;
     if(fieldControlsCapturesKey(vk,control)) return true;
     if(battleSensorCapturesKey(vk,control)) return true;
     if(minigameCapturesKey(vk)) return true;
-    if(chord(vk,shift)) return true;
-    if(vk>=bindings.size()) return false;
-    const auto& binding=bindings[vk];
-    return binding.handler && (!binding.available || binding.available());
+    return chord(vk,shift) || bound(vk);
 }
 void installInput() {
     const auto user = GetModuleHandleW(L"user32.dll");

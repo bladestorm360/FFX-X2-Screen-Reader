@@ -334,6 +334,66 @@ void extendInteractionApproach(const Mesh& mesh,const Entity& target,std::vector
     if(approach.size()==2 && distanceXZ(start,approach.back())<=11.13+.00001 &&
         inInteractionZone(zone,approach.back())) points.push_back(approach.back());
 }
+#if FFX2_SUPPORT
+// Walkable triangles joined through floor portals share a component id;
+// blocked triangles are -1. `count` receives the number of components.
+std::vector<int> floorComponents(const Mesh& mesh,int& count) {
+    std::vector<int> components(mesh.triangles.size(),-1),pending;
+    count=0;
+    const auto walkable=[](const Triangle& t) {return t.valid && (t.collision==0 || t.collision==2);};
+    for(unsigned i=0;i<mesh.triangles.size();++i) {
+        nav::checkComputation();if(components[i]>=0 || !walkable(mesh.triangles[i])) continue;
+        components[i]=count;pending={static_cast<int>(i)};
+        while(!pending.empty()) {
+            nav::checkComputation();const auto at=pending.back();pending.pop_back();
+            for(int next:mesh.triangles[at].neighbours) {
+                if(next<0 || static_cast<size_t>(next)>=components.size() || components[next]>=0 || !walkable(mesh.triangles[next])) continue;
+                Point portal;if(!floorPortal(mesh.triangles[at],mesh.triangles[next],portal)) continue;
+                components[next]=count;pending.push_back(next);
+            }
+        }
+        ++count;
+    }
+    return components;
+}
+
+// For a zone with no route: its floor relative to the player's ("higher"
+// or "lower", empty when level) and an exit standing on that floor, if any.
+// Field Y grows downward. Used to explain the failure, never to walk.
+SeparateFloor separateFloor(const Mesh& mesh,Point player,const InteractionZone& zone,const std::vector<Entity>& entities) {
+    constexpr double Level=20;
+    SeparateFloor out;int count=0;const auto components=floorComponents(mesh,count);
+    const auto own=findTriangle(mesh,player);if(own<0 || components[own]<0) return out;
+    const auto anchors=interactionAnchors(zone,player);int goal=-1;double height=0;
+    for(unsigned i=0;i<mesh.triangles.size() && goal<0;++i) {
+        nav::checkComputation();const auto& t=mesh.triangles[i];
+        if(!t.valid || components[i]<0 || components[i]==components[own]) continue;
+        for(const auto anchor:anchors) {
+            auto p=onFloor(t,anchor);if(mesh.fixedHeight) p.y=player.y;
+            if(insideShape(zone,p,true,mesh.fixedHeight)) {goal=components[i];height=p.y;break;}
+        }
+    }
+    if(goal<0) return out;
+    out.found=true;
+    if(height<player.y-Level) out.level=L"higher";else if(height>player.y+Level) out.level=L"lower";
+    for(const auto& e:entities) {
+        if(e.category!=L"Exit") continue;
+        const auto at=findTriangle(mesh,e.position);
+        if(at>=0 && components[at]==goal) {out.exit=e.name;break;}
+    }
+    return out;
+}
+
+#endif
+
+// A projected endpoint cannot leave its triangle's X/Z bounds.
+static bool withinEndpointReach(const Triangle& t,Point center,double reachSquared) {
+    const auto [x0,x1]=std::minmax({t.points[0].x,t.points[1].x,t.points[2].x});
+    const auto [z0,z1]=std::minmax({t.points[0].z,t.points[1].z,t.points[2].z});
+    const double dx=std::max({x0-center.x,0.0,center.x-x1}),dz=std::max({z0-center.z,0.0,center.z-z1});
+    return dx*dx+dz*dz<=reachSquared;
+}
+
 std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
     if(!zone.valid || !mesh.events.ready) return {};
     if(mesh.crossWater) return crossWaterRoute(mesh,player,zone,horizontalApproach);
@@ -365,14 +425,19 @@ std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const Interact
     // Skip endpoint tests on distant triangles, but still traverse their neighbours.
     // Two extra units cover the 1.01-unit line tolerance and boundary rounding.
     const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
-    const double radius=extent+std::max(0.0,zone.range)+2;
+    const double radius=mesh.ffx2Field?extent+std::max({zone.range,1.01,zone.contactRadius+2})+.01:
+        extent+std::max(0.0,zone.range)+2;
     struct Goal { double cost; Point position; int triangle; };
     std::vector<Goal> goals;
     while(!pending.empty()) {
         nav::checkComputation();
         const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
         const auto& triangle=mesh.triangles[at];
-        if(zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius) for(const auto anchor:anchors) {
+        // Crowded X-2 floors use cheap bounds even for contact targets. Keep
+        // all graph edges: a valid route can detour through distant triangles.
+        const bool testAnchors=mesh.ffx2Field?withinEndpointReach(triangle,zone.center,radius*radius):
+            zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius;
+        if(testAnchors) for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
             const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));

@@ -22,7 +22,9 @@ struct FloorPanels {
 };
 struct Mesh { std::vector<Triangle> triangles; bool openPlane=false,fixedHeight=false; double planeY=0;
     int playerTriangle=-1; Point player; bool swimmingFloor=false; std::vector<std::array<double,3>> floorY;
-    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels; };
+    const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels;
+    bool ffx2Field=false;
+};
 bool swimmingPlane();
 struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range=0,height=-1,viewAngle=3.141592653589793;
     unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };
@@ -37,7 +39,9 @@ struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, wo
     // A staged field passage keeps the selected name and stable identity.
     // The route uses the prerequisite's native geometry and action instead.
     const wchar_t* onwardInstruction=nullptr;
-    bool progressionBlocked=false; }; // A verified native gate for the optional destination filter.
+    bool progressionBlocked=false;
+    std::wstring climbKey; // Captured action label for raised field controls.
+}; // A verified native gate for the optional destination filter.
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
 struct NativeInteractionRows {
@@ -82,6 +86,8 @@ bool crossedExitBoundary(const InteractionShape&,Point from,Point to);
 // recognises the stand by this size.
 constexpr double MacalaniaStandNarrow=.6,MacalaniaStandWide=1.0;
 InteractionZone guideTileZone(const Entity& tile);
+struct SeparateFloor {bool found=false;std::wstring level,exit;};
+SeparateFloor separateFloor(const Mesh&,Point,const InteractionZone&,const std::vector<Entity>&);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);
 double panelLegCorridor(const FloorPanels&,unsigned exempt,Point,Point);
@@ -108,6 +114,9 @@ bool nearWalkable(const Mesh& mesh, Point point, double distanceSquared = 9);
 bool floorPortal(const Triangle&,const Triangle&,Point& midpoint);
 // Shared graph/smoothing/consumer guard for actual native event direction.
 bool routeSegmentAllowed(const Mesh&,Point from,Point to);
+#if FFX2_SUPPORT
+bool routeLineClear(const Mesh&,Point from,Point to,double& coverage);
+#endif
 bool routeEdgeAllowed(const Mesh&,int from,int to,Point portal,const Point* origin=nullptr);
 std::vector<int> path(const Mesh& mesh, int start, int end,bool requirePortal=false,const Point* origin=nullptr);
 std::vector<Point> smooth(const Mesh& mesh, const std::vector<Point>& points);

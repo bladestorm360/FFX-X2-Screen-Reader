@@ -9,6 +9,7 @@ void retireModMenuOutsideContext();
 bool puzzleGuidanceAvailable(); // Same actual field-guide predicate as F9/F10; Native owner only.
 bool repeatShortcutAvailable(); // Native owner only.
 void installModMenu();
+void toggleNavigationBeacon(bool);
 void modMenuReply(const std::wstring&);
 void modMenuKey(unsigned vk,bool shift=false);
 void resetModMenu();
