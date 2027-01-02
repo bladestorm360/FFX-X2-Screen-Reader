@@ -20,7 +20,7 @@ using ffx::Ffx2Only;
 uintptr_t Base=0x400000;
 constexpr uintptr_t ItemTable=0x500000,AccessoryTable=0x540000,AbilityTable=0x580000,KeyItemTable=0x5c0000;
 constexpr uintptr_t Window=0x700000,KeyWindow=0x701000,Bar=0x710000,SubBar=0x711000,Charset=0x730000;
-constexpr uintptr_t BarText=0x740000;
+constexpr uintptr_t BarText=0x740000,Target=0x720000,Roster=0x750000;
 int checks=0,failures=0;
 bool nativeOwner=true,queueAccepted=true;
 unsigned epoch=7,nativeOutputs=0;
@@ -106,6 +106,22 @@ void setup(){
     }
     barEntry(Bar,0,"Use","Use an item.");barEntry(Bar,1,"Sort","");barEntry(Bar,2,"Key Items","View key items.");
     barEntry(SubBar,0,"Items","");barEntry(SubBar,1,"Accessories","");
+    region(at(Ffx2Only::ItemTargetInput),{0x55,0x8b,0xec,0x51,0x53,0x56,0xe8});
+    put(at(Ffx2Only::ItemTargetWindow),static_cast<std::uint32_t>(Target));
+    region(Target,std::vector<std::uint8_t>(0x9c,0));poke(Target+0x28,std::uint32_t{5});
+    put(at(Ffx2Only::ItemTargetCount),std::int32_t{2});put(at(Ffx2Only::CharacterRosterCount),std::int32_t{2});
+    put(at(Ffx2Only::ItemTargetAll),std::uint8_t{0});put(at(Ffx2Only::ItemTargetMask),std::uint32_t{1});
+    put(at(Ffx2Only::ItemTargetAllToggle),std::uint16_t{0});
+    region(Roster,{0,2});
+    region(at(Ffx2Only::CharacterRoster),std::vector<std::uint8_t>(8,0));
+    poke(at(Ffx2Only::CharacterRoster),static_cast<std::uint32_t>(Roster));poke(at(Ffx2Only::CharacterRoster)+4,static_cast<std::uint32_t>(Roster+1));
+    region(at(Ffx2Only::PlayerStatus),std::vector<std::uint8_t>(23*0x80,0));
+    const std::int32_t yuna[]={120,10,450,30},paine[]={0,20,500,25};
+    for(unsigned i=0;i<4;++i){poke(at(Ffx2Only::PlayerStatus)+0x1c+4*i,yuna[i]);poke(at(Ffx2Only::PlayerStatus)+2*0x80+0x1c+4*i,paine[i]);}
+    put(at(Ffx2Only::NameTableIndex),std::int32_t{0});
+    std::vector<std::uint8_t> names(3*40,0);
+    for(const auto& [index,name]:std::map<unsigned,std::string>{{0,"Yuna"},{2,"Paine"}}){const auto text=encode(name);std::copy(text.begin(),text.end(),names.begin()+40*index);}
+    region(at(Ffx2Only::CharacterNames),names);
 }
 // The worker runs with no game memory mapped.
 void drain(){
@@ -209,6 +225,26 @@ void barChecks(){
     check(bar(Bar,[]{poke(Bar+0x4c,std::int16_t{2});})==L"Key Items. View key items.","the last command speaks");
     check(bar(0x720000).empty(),"another bar object stays silent");
 }
+std::wstring target(const std::function<void()>& change={}){return runHook(Ffx2Only::ItemTargetInput,Target,change);}
+void targetChecks(){
+    check(target()==L"Yuna, HP 120/450, MP 10/30","the target window speaks the focused member with HP and MP");
+    check(target().empty(),"an unchanged target stays silent");
+    check(target([]{poke(Target+0x4c,std::int16_t{1});})==L"Paine, HP 0/500, MP 20/25, unavailable",
+        "a member outside the item's mask is unavailable");
+    check(target([]{poke(at(Ffx2Only::PlayerStatus)+2*0x80+0x1c,std::int32_t{250});})==L"Paine, HP 250/500, MP 20/25, unavailable",
+        "a changed HP speaks the target again");
+    check(target([]{put(at(Ffx2Only::ItemTargetAllToggle),std::uint16_t{1});})==L"All party members","the L/R toggle targets everyone");
+    put(at(Ffx2Only::ItemTargetAllToggle),std::uint16_t{0});put(at(Ffx2Only::ItemTargetAll),std::uint8_t{1});put(at(Ffx2Only::ItemTargetMask),std::uint32_t{0});
+    check(target([]{})==L"All party members, unavailable","an all-target item with no usable member is unavailable");
+    put(at(Ffx2Only::ItemTargetAll),std::uint8_t{0});put(at(Ffx2Only::ItemTargetMask),std::uint32_t{1});
+    check(target([]{poke(Target+0x28,std::uint32_t{6});}).empty(),"the target window is silent outside its input phase");
+    check(target([]{poke(Target+0x28,std::uint32_t{5});poke(Target+0x4c,std::int16_t{0});})==L"Yuna, HP 120/450, MP 10/30",
+        "returning to input speaks the focused member");
+    check(target([]{poke(Target+0x4c,std::int16_t{2});}).empty(),"a cursor past the party stays silent");
+    poke(Target+0x4c,std::int16_t{0});put(at(Ffx2Only::ItemTargetWindow),std::uint32_t{0});
+    check(runHook(Ffx2Only::ItemTargetInput,Target,{},true).empty(),"a window that is not the live target window stays silent");
+    put(at(Ffx2Only::ItemTargetWindow),static_cast<std::uint32_t>(Target));
+}
 void guardChecks(){
     auto savedCharset=memory[Charset];memory[Charset][100]=0xff;
     check(items([]{poke(Window+0x4c,std::int16_t{1});}).empty(),"malformed charset suppresses decoded speech");region(Charset,savedCharset);
@@ -225,11 +261,11 @@ void tests(){
     nativeProfile=NativeProfile::Reference;hooks.clear();
     check(!installFfx2Items()&&hooks.empty()&&!receiver,"FFX profile installs no items reader or worker");
     nativeProfile=NativeProfile::Ffx2;setup();setSetting(Setting::AutoDetail,1);
-    check(installFfx2Items()&&hooks.size()==2&&receiver,"verified profile and both prologues install hooks and worker");
-    listChecks();modeChecks();barChecks();guardChecks();
+    check(installFfx2Items()&&hooks.size()==3&&receiver,"verified profile and every prologue install hooks and worker");
+    listChecks();modeChecks();barChecks();targetChecks();guardChecks();
     Base=0x500000;setup();memory[at(Ffx2Only::BarInput)][3]=0;
     check(!installFfx2Items()&&hooks.empty()&&!receiver,"one mismatched prologue installs nothing");
-    Base=0x600000;setup();check(installFfx2Items()&&hooks.size()==2,"relocated module prologues install against the relocated base");
+    Base=0x600000;setup();check(installFfx2Items()&&hooks.size()==3,"relocated module prologues install against the relocated base");
     check(items()==L"Potion, 3. Restores 200 HP.","relocated tables speak");
 }
 }

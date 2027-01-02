@@ -63,6 +63,9 @@ enum class Ffx2Only : unsigned {
     AccessoryCount,  // dword populated accessory rows (0x37d5aa)
     FieldAbilityRows, KeyItemRows, // 256 four-byte rows: word id, byte unused, byte MP cost or owned flag
     KernelAbilityText, KernelKeyItemText, // pointers to the loaded ability (0x21dfc0) and key item tables
+    // Item target window (creator 0x37fea0): input, window pointer, slot count
+    // (0x362d30), all-targets byte, usable-character mask, L/R all toggle.
+    ItemTargetInput, ItemTargetWindow, ItemTargetCount, ItemTargetAll, ItemTargetMask, ItemTargetAllToggle,
     // Abilities menu.
     DressphereListInput,  // learn pane input phase (0x378d17)
     DressphereListWindow, // pointer to the learn pane window (stored 0x376a07)
@@ -182,6 +185,12 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KeyItemRows, 0xdb9e00},
     {Ffx2Only::KernelAbilityText, 0x9f8164},
     {Ffx2Only::KernelKeyItemText, 0xa12044},
+    {Ffx2Only::ItemTargetInput, 0x37e870},
+    {Ffx2Only::ItemTargetWindow, 0x12bf51c},
+    {Ffx2Only::ItemTargetCount, 0x12bdb0c},
+    {Ffx2Only::ItemTargetAll, 0x12bf522},
+    {Ffx2Only::ItemTargetMask, 0x12bf524},
+    {Ffx2Only::ItemTargetAllToggle, 0x12bf528},
     {Ffx2Only::DressphereListInput, 0x377190},
     {Ffx2Only::DressphereListWindow, 0x12bf268},
     {Ffx2Only::DressphereRows, 0xdba210},

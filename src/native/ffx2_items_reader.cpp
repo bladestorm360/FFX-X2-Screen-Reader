@@ -3,7 +3,8 @@
 // command bar input (Items Use/Sort/Key Items, shop Buy/Sell/Done and the Sell
 // sub-bar). It speaks the focused row with its count or MP cost, an
 // unavailable mark and the help line, and "No accessories." for an empty
-// accessory list. The native owner copies encoded text and numbers into an
+// accessory list. The item target window speaks each party member with HP and
+// MP, or everyone when the item targets the whole party. The native owner copies encoded text and numbers into an
 // owned snapshot; the preparation worker decodes and builds the line.
 // Addresses and evidence: profile.hpp (ffx2OnlyAddresses).
 #if FFX2_SUPPORT
@@ -26,12 +27,14 @@ namespace {
 // takes input in phase 5 and draws at most eight entries.
 constexpr unsigned ItemsInputPhase=4,ItemRowLimit=0x180,AlternateRowLimit=256;
 constexpr unsigned BarInputPhase=5,BarEntryLimit=8,BarEntryBytes=12;
+constexpr unsigned TargetInputPhase=5,PlayerRecordBytes=0x80,LastPlayer=0x16;
 constexpr std::size_t WindowBytes=ffx2menu::ListWindowBytes,NameCapacity=96,HelpCapacity=256;
 
-enum class Kind : std::uint32_t {Row,NoAccessories,Command};
+enum class Kind : std::uint32_t {Row,NoAccessories,Command,Target};
 struct ItemsSnapshot {
     bool automatic=false;
-    std::uint32_t kind=0,quantity=0,hasQuantity=0,mpCost=0,unavailable=0;
+    std::uint32_t kind=0,quantity=0,hasQuantity=0,mpCost=0,unavailable=0,all=0;
+    std::int32_t hp=0,mp=0,maxHp=0,maxMp=0;
     std::uint32_t nameBytes=0,helpBytes=0,charsetBytes=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
@@ -96,7 +99,21 @@ uintptr_t textTable(unsigned id) {
     }
 }
 
-// Preparation worker only.
+// Preparation worker only. The game draws a pair only within its maximum.
+void appendPair(std::wstring& line,const wchar_t* label,std::int32_t value,std::int32_t maximum) {
+    if(maximum>0 && value>=0 && value<=maximum)
+        line+=L", "+std::wstring(label)+L" "+std::to_wstring(value)+L"/"+std::to_wstring(maximum);
+}
+std::wstring targetLine(const ItemsSnapshot& s,const ffx2text::Charset& charset) {
+    std::wstring line=L"All party members";
+    if(!s.all) {
+        line=ffx2text::menuLine(ffx2text::decode(s.name.data(),s.nameBytes,charset));
+        if(line.empty()) return line;
+        appendPair(line,L"HP",s.hp,s.maxHp);appendPair(line,L"MP",s.mp,s.maxMp);
+    }
+    if(s.unavailable) line+=L", unavailable";
+    return line;
+}
 void prepareItems(const speechq::Header& header,const std::wstring& owned) {
     ItemsSnapshot s;
     if(!speechq::ownedSnapshot(header,owned,s)) return;
@@ -107,6 +124,11 @@ void prepareItems(const speechq::Header& header,const std::wstring& owned) {
     if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.charsetBytes>s.charset.size()) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    if(s.kind==static_cast<std::uint32_t>(Kind::Target)) {
+        const auto line=targetLine(s,charset);
+        if(!line.empty()) ffx2menu::emitFocus({line,{}},s.automatic,header,"ffx2-items");
+        return;
+    }
     auto line=ffx2text::menuLine(ffx2text::decode(s.name.data(),s.nameBytes,charset));
     if(line.empty()) return;
     if(s.hasQuantity) {
@@ -213,14 +235,63 @@ void barAfter(Event& e) {
     if(submit(snap,e.epoch)) *visit={bar,e.epoch,s.cursor,0,s.count};
 }
 
+// Item target window (0x37fea0, opened only by the Items controller). Phase 5
+// takes input (0x37e8f8). Cursor word +0x4c indexes the roster 0x362c70 reads.
+// The all byte or the L/R toggle word targets everyone; otherwise confirm needs
+// the character's bit in the mask. HP, MP, maximum HP and MP are at +0x1c.
+struct Target {unsigned slot=0,character=0;bool all=false,available=false;std::int32_t vitals[4]{};};
+bool readTarget(uintptr_t window,Target& t) {
+    t={};
+    if(!window || window>UINTPTR_MAX-WindowBytes || !ffx2MainStory() ||
+       read32(ffx2Address(Ffx2Only::ItemTargetWindow))!=window || read32(window+0x28,~0u)!=TargetInputPhase) return false;
+    const auto mask=read32(ffx2Address(Ffx2Only::ItemTargetMask));
+    t.all=read<std::uint8_t>(ffx2Address(Ffx2Only::ItemTargetAll),0)==1 ||
+        read<std::uint16_t>(ffx2Address(Ffx2Only::ItemTargetAllToggle),0)==1;
+    if(t.all) {t.available=mask!=0;return true;}
+    const auto cursor=read<std::int16_t>(window+0x4c,-1);
+    if(cursor<0 || cursor>=read<std::int32_t>(ffx2Address(Ffx2Only::ItemTargetCount),0) ||
+       cursor>=read<std::int32_t>(ffx2Address(Ffx2Only::CharacterRosterCount),0)) return false;
+    const uintptr_t record=read32(ffx2Address(Ffx2Only::CharacterRoster)+4*cursor);
+    t.slot=static_cast<unsigned>(cursor);t.character=record?read<std::uint8_t>(record,0xff):0xff;
+    if(t.character>LastPlayer) return false;
+    t.available=((mask>>t.character)&1)!=0;
+    return copy(ffx2Address(Ffx2Only::PlayerStatus)+t.character*PlayerRecordBytes+0x1c,t.vitals,sizeof t.vitals);
+}
+void targetBefore(Event& e) {
+    Target t;
+    e.before[0]=readTarget(e.args[0],t);
+}
+void targetAfter(Event& e) {
+    static ffx2menu::ListVisit visit; // Native owner only.
+    const auto window=e.args[0];
+    Target t;
+    if(!readTarget(window,t)) {if(visit.window==window) visit={};return;}
+    // Using an item keeps the window open: new HP or MP speaks the target again.
+    const auto row=t.all?~0u:t.slot;
+    const auto state=(std::uint64_t{t.all}<<63)|(std::uint64_t{t.available}<<62)|
+        (std::uint64_t{static_cast<std::uint16_t>(t.vitals[0])}<<16)|static_cast<std::uint16_t>(t.vitals[1]);
+    if(e.before[0] && visit.same(window,e.epoch,e.arrival,row,t.character,state)) return;
+    ItemsSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Target);
+    s.all=t.all;s.unavailable=!t.available;
+    s.hp=t.vitals[0];s.mp=t.vitals[1];s.maxHp=t.vitals[2];s.maxMp=t.vitals[3];
+    if(!t.all) {
+        s.nameBytes=captureFfx2CharacterName(t.character,s.name.data(),static_cast<unsigned>(s.name.size()));
+        if(s.nameBytes<2) return;
+    }
+    if(submit(s,e.epoch)) visit={window,e.epoch,row,t.character,state};
+}
+
 // Each prologue ends in the call to the input getter 0x37b250.
 // push ebp; mov ebp,esp; sub esp,8; push ebx; push esi; push edi; call rel32.
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
 // push ebp; mov ebp,esp; push esi; push edi; call rel32.
 constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
+// push ebp; mov ebp,esp; push ecx; push ebx; push esi; call rel32.
+constexpr std::uint8_t TargetPrologue[]={0x55,0x8b,0xec,0x51,0x53,0x56,0xe8};
 const ffx2menu::InputHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,itemsBefore,itemsAfter},
     {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
+    {Ffx2Only::ItemTargetInput,TargetPrologue,sizeof TargetPrologue,targetBefore,targetAfter},
 };
 }
 
