@@ -36,6 +36,97 @@ enum class Ffx2Only : unsigned {
     StoryMode,     // dword read by 0x392ee0; zero in the main story
     LastMissionFlag, // byte set once at startup: 1 for Last Mission, else 0
     FieldController, ControlledActor, BattlePhase,
+    ConfigInput,     // Config input phase, installed at [obj+0xc] by 0x388a30
+    ConfigCursor,    // dword Config row cursor 0..8 (stores 0x388d40, 0x388d97)
+    ConfigTable,     // pointer to the active record pointer table (set at 0x3889fd)
+    ConfigCount,     // byte row count, nine in the main story (0x388a07)
+    ConfigMainTable, // main-story table of nine setting record pointers
+    MenuTextSpaces,  // 12-byte text spaces: byte busy +0, table +8 (0x21d7c0)
+    // Shop module, slot 9 (dispatcher 0x365280, flag 0x20000).
+    ShopBuyInput, ShopSellInput, // list wrappers; first mov loads the parent bar
+    ShopBuyAmountInput, ShopSellAmountInput, // quantity owners: phase 3, word +0x4c, price +0x64
+    MessageWindow,   // shared message constructor; arg 0 is the encoded text
+    ShopLimitReturn, // its one shop caller: capacity and insufficient-gil text 0x10dc/0x10dd
+    ShopBuyList, ShopSellList, ShopBuyAmount, ShopSellAmount, // active window pointers
+    ShopStockTable,  // pointer to the ranged stock table; ids at record +2 (0x383cc0)
+    ShopStockKey,    // dword stock record id for this shop
+    CommandBar,      // primary command bar window (Buy/Sell/Done), published by 0x38a6a0
+    SubBar,          // Sell items/accessories sub-bar window, published by 0x38b390
+    KernelItemText, KernelAccessoryText, // pointers to the loaded item and accessory tables
+    ItemRows, AccessoryRows,     // 256 four-byte rows: word id, byte stock shown, byte drawn
+    ItemCounts, AccessoryCounts, // two bytes per low-byte id: owned, equipped (accessories)
+    GilMultiplier,   // dword buy price percent (0x383be0)
+    // Items menu.
+    ItemsInput,      // Items window input phase, installed at [win+0xc] by 0x37de37
+    BarInput,        // shared command bar input (Items Use/Sort/Key Items, shop bars), ctor 0x38b430
+    ItemsWindow, KeyItemWindow, // pointers to the active Items and Key Items windows
+    AccessoryCount,  // dword populated accessory rows (0x37d5aa)
+    FieldAbilityRows, KeyItemRows, // 256 four-byte rows: word id, byte unused, byte MP cost or owned flag
+    KernelAbilityText, KernelKeyItemText, // pointers to the loaded ability (0x21dfc0) and key item tables
+    // Item target window (creator 0x37fea0): input, window pointer, slot count
+    // (0x362d30), all-targets byte, usable-character mask, L/R all toggle.
+    ItemTargetInput, ItemTargetWindow, ItemTargetCount, ItemTargetAll, ItemTargetMask, ItemTargetAllToggle,
+    // Abilities menu.
+    DressphereListInput,  // learn pane input phase (0x378d17)
+    DressphereListWindow, // pointer to the learn pane window (stored 0x376a07)
+    DressphereRows,       // 16-byte rows in 17-row character blocks, first row of block 0
+    AbilityCharacter,     // signed byte character index for the learn pane
+    CharacterBlocks,      // byte block number per character, stride 2
+    AbilityListInput,     // ability pane input phase (0x378c84)
+    AbilityListWindow,    // pointer to the ability pane window (stored 0x376b34)
+    AbilityRows,          // 16-byte rows: byte shown +0, dword id +4
+    KernelDressphereText, KernelAutoAbilityText, // pointers to the loaded dressphere (0x21de90) and auto-ability tables
+    // Garment Grids and Dresspheres menus: panels built by 0x1e5470.
+    GridListSelect,   // Garment Grids dressphere list selection callback (panel +0x3c, 0x1f2e6e)
+    GridListPanel,    // that list's panel: signed cursor +8, kind +0xe, count +0x1e
+    GarmentGridChooserPanel, GarmentGridChooserCallback, GarmentGridChooserIds, // grid chooser (0x1f2b50), byte ids (0x1eb2d0)
+    AbilityDressphereChooserCallback, // Abilities dressphere chooser on GridListPanel (0x75a8a0)
+    DressphereMenuSelect, // Dresspheres menu selection callback (panel +0x3c, 0x75e5c6)
+    DressphereMenuPanel,  // that menu's parent panel
+    PanelIds,         // sorted byte dressphere ids both panels index (getter 0x1ea7a0)
+    PanelIdCount,     // dword number of ids in that list
+    DressphereTextRemap, // words per dressphere id and character class (0x21de90)
+    MenuCharacter,    // dword character the menu shows (default of 0x1e5920)
+    PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
+    GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
+    GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
+    GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
+    // Equip (module 7, 0x37625e): four panels named by panel + selection callback.
+    EquipPanel, EquipSelect,          // slots: 7 rows, headings 0/2/4 (0x75b87c, 0x75b92a)
+    EquipGridPanel, EquipGridSelect,  // grid picker, ids as the Garment Grid chooser (0x75af05)
+    EquipDressPanel, EquipDressSelect,// dressphere picker over the current grid's nodes (0x75c4bf)
+    EquipAccessoryPanel, EquipAccessorySelect, // accessory picker, Remove last (0x1e52ed)
+    EquipGrid, EquipDress, EquipAccessories, // equipped grid, dressphere and two accessories (0x75b92a)
+    EquipAccessoryIds, CurrentGrid,   // sorted accessory byte ids (0x75c5b7) and current grid (0x75c4bf)
+    // Garment Grid questions: Yes/No panels with draw callback +0x30 and
+    // confirmation callback +0x34 (0x1f2f63); signed cursor +8, 0 Yes, 1 No.
+    GridQuestionPanel, GridQuestionDraw, GridQuestionConfirm,       // rearrange question (0x1f348e)
+    GridLayoutQuestionPanel, GridLayoutQuestionDraw, GridLayoutQuestionConfirm, // layout warning, text 0x108e
+    GridUserFlags,    // dword per party slot using the selected grid (0x1f3420)
+    // Notices with an OK confirmation, same callback layout: grid modified
+    // (0x1f2f90; text 0x108e plus the number of flagged slots) and the
+    // dressphere and Garment Grid choice titles (0x75bd24; text 0x106e, 0x106f).
+    GridModifiedPanel, GridModifiedDraw, GridModifiedConfirm,
+    GridModifiedFlags, // dword per party slot whose grid was modified (0x1f2490)
+    ChooseDressPanel, ChooseDressDraw, ChooseDressConfirm,
+    ChooseGridPanel, ChooseGridDraw, ChooseGridConfirm,
+    PartySlotCount, PartySlots, // party getter 0x362ca0: count, record pointers (character byte +0)
+    NameTableIndex,   // dword selecting the character name table (0x20c470)
+    NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
+    CharacterNames,   // default character name records, 40 bytes each
+    // Character selector (ctor 0x388190): mode +0x84 0 Party Members,
+    // 1 Equip, 2 Abilities, 3 Creature; roster rows at +0x60, party at +0x64.
+    CharacterSelectInput, CharacterSelectWindow, CharacterRosterCount, CharacterRoster,
+    PartyCursorCount, // party-side movement range (0x362d10)
+    PlayerStatus,     // 23 player records of 0x80 bytes (0x20cc10)
+    PlayerGrowth,     // level growth table (0x21df80)
+    // Creature menu: selection, status panel with draw 0x36e260,
+    // input 0x36ce10, learned slots (0xe38-byte records, 0x36f860) and lists.
+    CreatureSelection, CreatureStatusWindow, CreatureStatusDraw, CreatureStatusInput, CreatureLearned,
+    CreatureCommands, CreatureCommandCount, CreatureAutoAbilities, CreatureAutoCount,
+    // Equip status panel draw callbacks and its command/auto-ability lists.
+    StatusDraw, StatusCommandDraw, StatusAutoDraw, StatusAbilityLists,
+    KernelMonsterCommandText, // creature commands 4xxx
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -58,6 +149,131 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldController, 0xd924d8},
     {Ffx2Only::ControlledActor, 0xd6e260},
     {Ffx2Only::BattlePhase, 0x9f68a0},
+    {Ffx2Only::ConfigInput, 0x388c40},
+    {Ffx2Only::ConfigCursor, 0x12d5f38},
+    {Ffx2Only::ConfigTable, 0x12d5f40},
+    {Ffx2Only::ConfigCount, 0x12d5f48},
+    {Ffx2Only::ConfigMainTable, 0x9638b4},
+    {Ffx2Only::MenuTextSpaces, 0xa103a8},
+    {Ffx2Only::ShopBuyInput, 0x383070},
+    {Ffx2Only::ShopSellInput, 0x384270},
+    {Ffx2Only::ShopBuyAmountInput, 0x383fd0},
+    {Ffx2Only::ShopSellAmountInput, 0x3842e0},
+    {Ffx2Only::MessageWindow, 0x38a6f0},
+    {Ffx2Only::ShopLimitReturn, 0x382eb3},
+    {Ffx2Only::ShopBuyList, 0x12d5e20},
+    {Ffx2Only::ShopSellList, 0x12d5e24},
+    {Ffx2Only::ShopBuyAmount, 0x12d5e28},
+    {Ffx2Only::ShopSellAmount, 0x12d5e2c},
+    {Ffx2Only::ShopStockTable, 0x12d5e18},
+    {Ffx2Only::ShopStockKey, 0x12d5e0c},
+    {Ffx2Only::CommandBar, 0x18ce804},
+    {Ffx2Only::SubBar, 0x18ce800},
+    {Ffx2Only::KernelItemText, 0x9f8170},
+    {Ffx2Only::KernelAccessoryText, 0x9f8190},
+    {Ffx2Only::ItemRows, 0xdb8e00},
+    {Ffx2Only::AccessoryRows, 0xdb9400},
+    {Ffx2Only::ItemCounts, 0xdb9200},
+    {Ffx2Only::AccessoryCounts, 0xdb9800},
+    {Ffx2Only::GilMultiplier, 0xd934a0},
+    {Ffx2Only::ItemsInput, 0x37e100},
+    {Ffx2Only::BarInput, 0x38ab20},
+    {Ffx2Only::ItemsWindow, 0x12bf514},
+    {Ffx2Only::KeyItemWindow, 0x12bf518},
+    {Ffx2Only::AccessoryCount, 0x12bf504},
+    {Ffx2Only::FieldAbilityRows, 0xdb9a00},
+    {Ffx2Only::KeyItemRows, 0xdb9e00},
+    {Ffx2Only::KernelAbilityText, 0x9f8164},
+    {Ffx2Only::KernelKeyItemText, 0xa12044},
+    {Ffx2Only::ItemTargetInput, 0x37e870},
+    {Ffx2Only::ItemTargetWindow, 0x12bf51c},
+    {Ffx2Only::ItemTargetCount, 0x12bdb0c},
+    {Ffx2Only::ItemTargetAll, 0x12bf522},
+    {Ffx2Only::ItemTargetMask, 0x12bf524},
+    {Ffx2Only::ItemTargetAllToggle, 0x12bf528},
+    {Ffx2Only::DressphereListInput, 0x377190},
+    {Ffx2Only::DressphereListWindow, 0x12bf268},
+    {Ffx2Only::DressphereRows, 0xdba210},
+    {Ffx2Only::AbilityCharacter, 0x12bf266},
+    {Ffx2Only::CharacterBlocks, 0x962e78},
+    {Ffx2Only::AbilityListInput, 0x376ea0},
+    {Ffx2Only::AbilityListWindow, 0x12bf26c},
+    {Ffx2Only::AbilityRows, 0xdbc400},
+    {Ffx2Only::KernelDressphereText, 0x9f8188},
+    {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
+    {Ffx2Only::GridListSelect, 0x1f30d0},
+    {Ffx2Only::GridListPanel, 0x16c9b80},
+    {Ffx2Only::GarmentGridChooserPanel, 0x16c9ac0},
+    {Ffx2Only::GarmentGridChooserCallback, 0x1f1c10},
+    {Ffx2Only::GarmentGridChooserIds, 0x9f4fd8},
+    {Ffx2Only::AbilityDressphereChooserCallback, 0x75c630},
+    {Ffx2Only::DressphereMenuSelect, 0x75e6b0},
+    {Ffx2Only::DressphereMenuPanel, 0x16c9a00},
+    {Ffx2Only::PanelIds, 0x9f4fc4},
+    {Ffx2Only::PanelIdCount, 0x9f502c},
+    {Ffx2Only::DressphereTextRemap, 0x948288},
+    {Ffx2Only::MenuCharacter, 0x9f5d80},
+    {Ffx2Only::PanelUpdate, 0x1f0870},
+    {Ffx2Only::GridNodePanel, 0x16c9a60},
+    {Ffx2Only::GridNodes, 0x9f4fc0},
+    {Ffx2Only::GridResources, 0x9f5c3c},
+    {Ffx2Only::KernelGridText, 0x9f818c},
+    {Ffx2Only::EquipPanel, 0x16c9b20},
+    {Ffx2Only::EquipSelect, 0x75c420},
+    {Ffx2Only::EquipGridPanel, 0x16c9be0},
+    {Ffx2Only::EquipGridSelect, 0x75aef0},
+    {Ffx2Only::EquipDressPanel, 0x16c9c40},
+    {Ffx2Only::EquipDressSelect, 0x75c490},
+    {Ffx2Only::EquipAccessoryPanel, 0x16c9ca0},
+    {Ffx2Only::EquipAccessorySelect, 0x75c520},
+    {Ffx2Only::EquipGrid, 0x1665b18},
+    {Ffx2Only::EquipDress, 0x9f5d84},
+    {Ffx2Only::EquipAccessories, 0x9f5eac},
+    {Ffx2Only::EquipAccessoryIds, 0x9f5030},
+    {Ffx2Only::CurrentGrid, 0x9f5d78},
+    {Ffx2Only::GridQuestionPanel, 0x16c9c40},
+    {Ffx2Only::GridQuestionDraw, 0x1f1eb0},
+    {Ffx2Only::GridQuestionConfirm, 0x1f3800},
+    {Ffx2Only::GridLayoutQuestionPanel, 0x16c9ca0},
+    {Ffx2Only::GridLayoutQuestionDraw, 0x1f2150},
+    {Ffx2Only::GridLayoutQuestionConfirm, 0x1f3830},
+    {Ffx2Only::GridUserFlags, 0x9f5fb4},
+    {Ffx2Only::GridModifiedPanel, 0x16c9d00},
+    {Ffx2Only::GridModifiedDraw, 0x1f23a0},
+    {Ffx2Only::GridModifiedConfirm, 0x1f3880},
+    {Ffx2Only::GridModifiedFlags, 0x9f5fe4},
+    {Ffx2Only::ChooseDressPanel, 0x16c9dc0},
+    {Ffx2Only::ChooseDressDraw, 0x75b000},
+    {Ffx2Only::ChooseDressConfirm, 0x75e2c0},
+    {Ffx2Only::ChooseGridPanel, 0x16c9e20},
+    {Ffx2Only::ChooseGridDraw, 0x75b200},
+    {Ffx2Only::ChooseGridConfirm, 0x75e2f0},
+    {Ffx2Only::PartySlotCount, 0x12bdb48},
+    {Ffx2Only::PartySlots, 0x12bdb10},
+    {Ffx2Only::NameTableIndex, 0x12bf6d4},
+    {Ffx2Only::NameTables, 0xa0eb74},
+    {Ffx2Only::CharacterNames, 0xa04ffc},
+    {Ffx2Only::CharacterSelectInput, 0x385f50},
+    {Ffx2Only::CharacterSelectWindow, 0x12d5e48},
+    {Ffx2Only::CharacterRosterCount, 0x12bdaf8},
+    {Ffx2Only::CharacterRoster, 0x12bdac0},
+    {Ffx2Only::PartyCursorCount, 0x12bdb64},
+    {Ffx2Only::PlayerStatus, 0xa006c0},
+    {Ffx2Only::PlayerGrowth, 0x9f816c},
+    {Ffx2Only::CreatureSelection, 0x962cf4},
+    {Ffx2Only::CreatureStatusWindow, 0x12bed04},
+    {Ffx2Only::CreatureStatusDraw, 0x36e260},
+    {Ffx2Only::CreatureStatusInput, 0x36ce10},
+    {Ffx2Only::CreatureLearned, 0x9f8538},
+    {Ffx2Only::CreatureCommands, 0x12bece0},
+    {Ffx2Only::CreatureCommandCount, 0x12bde24},
+    {Ffx2Only::CreatureAutoAbilities, 0x12becf0},
+    {Ffx2Only::CreatureAutoCount, 0x12bed00},
+    {Ffx2Only::StatusDraw, 0x75d200},
+    {Ffx2Only::StatusCommandDraw, 0x75c6a0},
+    {Ffx2Only::StatusAutoDraw, 0x75c9c0},
+    {Ffx2Only::StatusAbilityLists, 0x1665b34},
+    {Ffx2Only::KernelMonsterCommandText, 0x9f8168},
 };
 #endif
 // Only the hashed Installed image has evidence for this optional group.

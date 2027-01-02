@@ -92,6 +92,68 @@ F11 repeats the complete row and help. Latest-focus tickets retire queued
 speech and F11 history when a row or context changes. Existing unticketed
 FFX and Will repeat behavior uses the shared queue as before.
 
+The main-story Config reader hooks the Config input phase after checking its
+prologue. It reads only with the main-story nine-row table active and the
+input phase ready. On entry and on a row move it speaks "Label: Value. Help";
+on a setting change it speaks "Value. Help". The help is the selected
+value's help line, as the game shows it. The native owner copies the encoded
+label, value and help from the loaded menu text table, plus the charset; the
+worker decodes them. Other story modes and Last Mission stay silent here.
+
+The main-story shop reader hooks the Buy and Sell list inputs, the two
+quantity inputs and the shared message constructor after checking all five
+prologues; one mismatch installs none of them. A list speaks only while its
+parent bar has handed it focus and the list is in its input phase. A row
+speaks "Item. Price: N gil. Owned: N", with "Equipped: N" for accessories and
+the item help as the description. Buy prices apply the game's price
+multiplier; Sell prices are a quarter of the base price, and Sell leaves out
+the owned count where the game hides it. The quantity window speaks
+"Quantity N. Total: N gil". Only the shop's own call to the message
+constructor is read, which carries the capacity and insufficient-gil text.
+The Buy/Sell/Done bar and the Sell category bar belong to the shared command
+bar reader and are not spoken by this reader.
+
+The main-story Items reader hooks the Items window input and the shared
+command bar input after checking both prologues; one mismatch installs
+neither. The Items window speaks only in its input phase while the command bar
+has handed it focus. A use-list row speaks "Item, N" with the held count; an
+accessory row speaks its stock, a field ability row its MP cost ("Libra, 2 MP")
+when the game draws one, and a key item its name. A greyed row adds
+"unavailable" and has no help line, as in the game; other rows add the item
+help as the description. The row speaks again when its count changes in
+place, as after Use. An accessory list with no populated rows speaks "No
+accessories." once. The command bar reader speaks the focused label and help
+of the Items bar, the shop bar and the Sell category bar; a parent bar stays
+silent while its child bar or list owns focus. Item icons are not spoken: the
+upstream text decoder does not name them.
+
+The Abilities reader hooks the dressphere-slot list and the ability list. A
+learn row speaks the ability with "Learning" while it is the one being learned
+and "Master" or "current/max AP"; an unused slot says "Empty slot". The learn
+confirmation message phase speaks the native message with the ability name.
+
+The Garment Grid reader hooks the grid dressphere list, the Dresspheres menu
+and the shared panel update. Dressphere rows speak the name and help through
+the character's dressphere remap; the action rows speak their label. The grid
+node panel speaks the grid name when it changes, then the node's dressphere or
+"Empty", and "Cannot place a dressphere." on a node whose layout forbids one.
+The Garment Grid chooser and the Abilities dressphere chooser speak the name
+and help. Equip names the slot ("Garment Grid: Vanguard"), its grid,
+dressphere and accessory pickers speak like the choosers, and the accessory
+picker's last row speaks Remove. Equip and the Abilities chooser add the status
+panel beside the list: the eight stats and the shown abilities. The two Yes/No
+questions speak the native prompt, with the party members who use the grid,
+followed by the focused choice; a cursor move speaks the choice only.
+
+The party reader hooks the character selector and the Creature status input.
+A character speaks with dressphere, level, HP and MP; the level comes from
+class EXP and the growth record as the game computes it. The party column
+speaks its slot; the roster action speaks its label. Abilities marks creatures
+"unavailable" and Creature marks the heroines; a creature speaks its stats and
+abilities once the Creature panel shows it. The Creature ability list speaks
+"Ability N" or "Auto-ability N", the ability or "Empty", "unavailable" when
+not yet learned, and the help.
+
 The normal installer continues to ship the FFX and Will build. The opt-in
 X-2 title and main-story menu checks cover synthetic state, identity refusal,
 settings input and the production speech queue. Build-matched gameplay on the

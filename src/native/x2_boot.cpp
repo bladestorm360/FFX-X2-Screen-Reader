@@ -62,6 +62,12 @@ void startFfx2(bool& initializedHooks) {
     // Menu readers are optional: a refused signature leaves keyboard speech intact.
     if(!installFfx2TopMenu()) recordLog("FFX-2 top menu reader unavailable");
     if(!installFfx2Title()) recordLog("FFX-2 title reader unavailable");
+    if(!installFfx2Config()) recordLog("FFX-2 Config reader unavailable");
+    if(!installFfx2Shop()) recordLog("FFX-2 shop reader unavailable");
+    if(!installFfx2Items()) recordLog("FFX-2 items reader unavailable");
+    if(!installFfx2Abilities()) recordLog("FFX-2 abilities reader unavailable");
+    if(!installFfx2Grid()) recordLog("FFX-2 garment grid reader unavailable");
+    if(!installFfx2Party()) recordLog("FFX-2 party reader unavailable");
     if(!enableHooks()) {recordLog("FFX-2 keyboard and load hooks unavailable");return;}
     modToggleOnOwner=inputBoundary;
     if(!output(L"FFX-2 screen reader loaded. F8 opens speech settings.",false,"x2-boot"))
